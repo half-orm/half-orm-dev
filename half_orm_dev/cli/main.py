@@ -16,6 +16,64 @@ from half_orm import utils
 from .commands import ALL_COMMANDS
 
 
+# What a mirror (a clone whose origin is not the reference repository, see
+# HGit.is_mirror) may run: a command, with None for all of it, or the tuple
+# of its subcommands. Everything else is reserved to the reference, and a
+# command added later is reserved until it is listed here.
+MIRROR_COMMANDS = {
+    'patch': ('apply',),
+    'check': None,
+    'restore': None,
+}
+
+
+def _refuse_in_mirror(hgit, command_path):
+    """Explain why `command_path` is not run here, and exit."""
+    allowed = ', '.join(
+        f"{name} {' '.join(subs)}" if subs else name
+        for name, subs in MIRROR_COMMANDS.items())
+    click.echo(
+        f"\n⚠️  '{command_path}' is not available in a mirror.\n\n"
+        f"  This clone's origin is not the project's reference repository:\n"
+        f"    origin:    {hgit.remote_origin}\n"
+        f"    reference: {hgit.origin_url}\n\n"
+        f"  A mirror runs only: {allowed}.\n"
+        f"  Run '{command_path}' in a clone of the reference repository.\n",
+        err=True)
+    sys.exit(1)
+
+
+def _refusal_command(cmd_name, refuse):
+    """A placeholder that accepts any arguments and runs `refuse`."""
+    @click.command(
+        cmd_name,
+        context_settings={'allow_extra_args': True, 'ignore_unknown_options': True},
+    )
+    def _refused():
+        refuse()
+    return _refused
+
+
+class _MirrorGroup(click.Group):
+    """A command group cut down to the subcommands a mirror may run."""
+
+    def __init__(self, full_group, allowed, hgit):
+        super().__init__(
+            name=full_group.name, help=full_group.help,
+            callback=full_group.callback, params=full_group.params,
+            commands={name: full_group.commands[name] for name in allowed})
+        self.__full_group = full_group
+        self.__hgit = hgit
+
+    def get_command(self, ctx, cmd_name):
+        cmd = super().get_command(ctx, cmd_name)
+        if cmd is None and cmd_name in self.__full_group.commands:
+            return _refusal_command(
+                cmd_name,
+                lambda: _refuse_in_mirror(self.__hgit, f"{self.name} {cmd_name}"))
+        return cmd
+
+
 class Hop:
     """Sets the options available to the hop command"""
 
@@ -55,6 +113,13 @@ class Hop:
         if self.__repo.database.production:
             return ['upgrade', 'rollback']
 
+        # MIRROR — a migration commits and pushes on every branch: it is the
+        # reference repository's to run (see get_command for the message).
+        if self.is_mirror:
+            if self.__repo.needs_migration():
+                return []
+            return list(MIRROR_COMMANDS)
+
         if self.__repo.needs_migration():
             return ['migrate']
 
@@ -71,6 +136,17 @@ class Hop:
     def repo_checked(self):
         """Returns whether we are in a repo or not."""
         return self.__repo and self.__repo.checked
+
+    @property
+    def is_mirror(self):
+        """Whether this clone is a mirror of the reference repository."""
+        hgit = self.__repo.hgit if self.repo_checked else None
+        return bool(hgit and hgit.is_mirror)
+
+    @property
+    def hgit(self):
+        """The repository's HGit, if any."""
+        return self.__repo.hgit if self.repo_checked else None
 
     @property
     def needs_hop_upgrade(self):
@@ -158,6 +234,25 @@ def create_cli_group():
                     sys.exit(1)  # not reached: the callback exits or restarts
 
                 return _outdated
+            if hop.is_mirror and hop._Hop__repo.needs_migration():
+                config_version = hop._Hop__repo.config.hop_version
+
+                def refuse():
+                    click.echo(
+                        f"\n⚠️  Command '{cmd_name}' is not available: this repository "
+                        f"is at half-orm-dev {config_version}, and its migration "
+                        f"to {hop_version()} is run in the reference repository, "
+                        f"not in a mirror.\n\n"
+                        f"  Either pull the migrated repository, or install the "
+                        f"version it requires:\n"
+                        f"    pip install half-orm-dev=={config_version}\n",
+                        err=True)
+                    sys.exit(1)
+
+                return _refusal_command(cmd_name, refuse)
+            if hop.is_mirror and cmd_name in ALL_COMMANDS:
+                return _refusal_command(
+                    cmd_name, lambda: _refuse_in_mirror(hop.hgit, cmd_name))
             # Unknown command — show a specific message when migration is needed.
             if hop.repo_checked and hop._Hop__repo.needs_migration():
                 installed_version = hop_version()
@@ -238,7 +333,20 @@ def create_cli_group():
 
         if ctx.invoked_subcommand is None:
             # Show repo state when no subcommand is provided
-            if hop.repo_checked:
+            if hop.is_mirror:
+                click.echo(hop.state)
+                click.echo(f"\n{utils.Color.bold('Mirror')}: this clone's origin is not "
+                           "the reference repository.")
+                if hop._Hop__repo.needs_migration():
+                    click.echo("  Its migration is run in the reference repository: "
+                               "pull it once migrated.")
+                else:
+                    click.echo(f"\n{utils.Color.bold('Available commands:')}")
+                    for name, subs in MIRROR_COMMANDS.items():
+                        label = f"{name} {' '.join(subs)}" if subs else name
+                        click.echo(f"  • {utils.Color.bold(label)}")
+                click.echo()
+            elif hop.repo_checked:
                 # Check if migration is needed
                 if hop._Hop__repo.needs_migration():
                     # Propose automatic migration
@@ -348,6 +456,10 @@ def create_cli_group():
     # Add only available commands to the group
     for cmd_name in hop.available_commands:
         if cmd_name in ALL_COMMANDS:
-            dev.add_command(ALL_COMMANDS[cmd_name])
+            cmd = ALL_COMMANDS[cmd_name]
+            subcommands = MIRROR_COMMANDS.get(cmd_name) if hop.is_mirror else None
+            if subcommands:
+                cmd = _MirrorGroup(cmd, subcommands, hop.hgit)
+            dev.add_command(cmd)
 
     return dev

@@ -121,6 +121,7 @@ class TestCommandBlocking:
         with patch('half_orm_dev.cli.main.Repo') as MockRepo:
             mock_repo = Mock()
             mock_repo.checked = True
+            mock_repo.hgit.is_mirror = False
             mock_repo.needs_migration.return_value = True
             mock_repo.database.production = False
             MockRepo.return_value = mock_repo
@@ -137,6 +138,7 @@ class TestCommandBlocking:
         with patch('half_orm_dev.cli.main.Repo') as MockRepo:
             mock_repo = Mock()
             mock_repo.checked = True
+            mock_repo.hgit.is_mirror = False
             mock_repo.needs_migration.return_value = False
             mock_repo.devel = True
 

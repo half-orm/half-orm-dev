@@ -68,7 +68,7 @@ def set_git_origin(new_origin):
     # The lock mechanism pushes a tag — this requires the remote to already
     # have at least one ref. Pushing ho-prod first seeds the new remote.
     try:
-        repo.hgit._HGit__git_repo.git.push('--force', 'origin', 'ho-prod')
+        repo.hgit.push('--force', 'origin', 'ho-prod')
         click.echo(f"  ✓ ho-prod pushed to new remote")
     except Exception as e:
         click.echo(f"  ⚠️  Could not push ho-prod to new remote: {e}", err=True)

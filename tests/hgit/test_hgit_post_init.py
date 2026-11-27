@@ -40,9 +40,8 @@ class TestPostInitSimplified:
         assert exc_info.value.code == 1
 
     @patch('git.Repo')
-    def test_post_init_origin_mismatch_raises_system_exit(self, mock_git_repo, mock_repo):
-        """Test __post_init raises SystemExit on origin mismatch."""
-        # Setup conflicting origins
+    def test_post_init_origin_mismatch_is_a_mirror(self, mock_git_repo, mock_repo):
+        """An origin other than git_origin makes a mirror instead of exiting."""
         mock_repo.git_origin = "https://github.com/user/project.git"
 
         mock_git_repo_instance = Mock()
@@ -50,12 +49,7 @@ class TestPostInitSimplified:
         mock_git_repo_instance.git.remote.return_value = "https://github.com/other/repo.git"
         mock_git_repo_instance.active_branch = "ho-prod"
 
-        # Should raise SystemExit due to utils.error(exit_code=1)
-        with pytest.raises(SystemExit) as exc_info:
-            HGit(mock_repo)
-
-        # Verify exit code
-        assert exc_info.value.code == 1
+        assert HGit(mock_repo).is_mirror
 
     @patch('git.Repo')
     def test_post_init_success_when_origins_match(self, mock_git_repo, mock_repo):
@@ -87,7 +81,7 @@ class TestPostInitSimplified:
         mock_git_repo_instance.git.remote.return_value = "https://github.com/discovered/repo.git"
         mock_git_repo_instance.active_branch = "ho-prod"
 
-        # Should raise SystemExit (mismatch: '' != 'https://...')
+        # A config without git_origin is broken, not a mirror
         with pytest.raises(SystemExit) as exc_info:
             HGit(mock_repo)
 

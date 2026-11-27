@@ -15,7 +15,54 @@ import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from urllib.parse import urlparse, unquote
+
 from half_orm import utils
+
+
+class MirrorRepositoryError(Exception):
+    """An operation that writes to origin was attempted from a mirror.
+
+    Deliberately not a GitCommandError: callers that treat a failed push as
+    best effort (lock clean-up, for instance) must not swallow this one.
+    """
+
+
+_SCP_LIKE = re.compile(r'^(?:[^@/]+@)?(?P<host>[^:/]+):(?P<path>(?!//).*)$')
+
+
+def _repository_key(url: str):
+    """What identifies a repository in a remote URL, for comparison.
+
+    The same repository is written in several ways: git@host:a/b.git,
+    ssh://git@host:22/a/b, https://host/a/b.git, or for a local one a
+    path, ~/path, file:///path. Scheme, user, port, a trailing '/' and
+    '.git' do not change which repository it is; host and path do.
+    """
+    url = (url or '').strip()
+    parsed = urlparse(url)
+    if parsed.scheme in ('http', 'https', 'ssh', 'git', 'git+ssh', 'ssh+git'):
+        host, path = (parsed.hostname or '').lower(), unquote(parsed.path)
+    elif parsed.scheme == 'file':
+        host, path = '', os.path.realpath(unquote(parsed.path))
+    elif _SCP_LIKE.match(url) and not os.path.isabs(url):
+        match = _SCP_LIKE.match(url)
+        host, path = match.group('host').lower(), match.group('path')
+    else:
+        host, path = '', os.path.realpath(os.path.expanduser(url))
+    path = path.rstrip('/')
+    if path.endswith('.git'):
+        path = path[:-len('.git')]
+    if host:
+        path = path.lstrip('/')
+    return host, path
+
+
+def same_repository(url_a: str, url_b: str) -> bool:
+    """Whether two remote URLs name the same repository."""
+    if not url_a or not url_b:
+        return False
+    return _repository_key(url_a) == _repository_key(url_b)
 
 class HGit:
     "Manages the git operations on the repo."
@@ -25,6 +72,7 @@ class HGit:
         self.__base_dir = None
         self.__git_repo: git.Repo = None
         self.__snapshot: dict = {}
+        self.__remote_origin = None
         if repo:
             self.__origin = repo.git_origin
             self.__base_dir = repo.base_dir
@@ -34,11 +82,13 @@ class HGit:
         """
         Initialize HGit for existing repository.
 
-        Verifies that Git remote origin matches configuration.
+        Requires a git remote 'origin'. When it is not the configured
+        git_origin, the clone is a mirror (see is_mirror): it is not
+        refused, but nothing is pushed from it.
         For new projects, remote is configured during init().
 
         Raises:
-            SystemExit: If no remote configured or remote mismatch detected
+            SystemExit: If no remote origin is configured
         """
         self.__git_repo = git.Repo(self.__base_dir)
 
@@ -62,29 +112,66 @@ class HGit:
                 exit_code=1
             )
 
-        # Verify remote matches configuration
-        if self.__origin != git_remote_origin:
+        if not self.__origin:
             utils.error(
-                f"❌ Git remote origin mismatch detected!\n\n"
-                f"Configuration (.hop/config): {self.__origin}\n"
-                f"Git remote (git remote -v):  {git_remote_origin}\n\n"
-                "This mismatch can cause issues with patch management.\n\n"
-                "To fix this, choose one:\n\n"
-                "Option 1: Update Git remote to match config\n"
-                f"  cd {self.__base_dir}\n"
-                f"  git remote set-url origin {self.__origin}\n\n"
-                "Option 2: Update config to match Git remote\n"
-                f"  Edit {self.__base_dir}/.hop/config\n"
-                f"  Set: git_origin = {git_remote_origin}",
+                "❌ git_origin is not set in .hop/config.\n\n"
+                "It names the project's reference repository, where patch\n"
+                "numbers are reserved and branches locked. Set it to the URL\n"
+                f"of that repository (this clone's origin is {git_remote_origin}).",
                 exit_code=1
             )
+
+        # A remote other than the configured origin makes this clone a
+        # mirror: it can apply a patch and be committed to, but never
+        # write to origin (see is_mirror).
+        self.__remote_origin = git_remote_origin
 
         self.__current_branch = self.branch
         self.__snapshot = self.capture_branches_snapshot()
 
+    @property
+    def is_mirror(self) -> bool:
+        """Whether this clone's origin is not the project's reference repository.
+
+        The reference repository (git_origin in .hop/config) is where patch
+        numbers are reserved and branches locked. A clone whose origin is
+        something else -- typically another clone it pulls from -- is a
+        mirror: what it pushed would land outside the reference, where
+        reservations and locks mean nothing.
+        """
+        return (self.__remote_origin is not None
+                and not same_repository(self.__origin, self.__remote_origin))
+
+    @property
+    def origin_url(self) -> Optional[str]:
+        """The reference repository's URL (git_origin in .hop/config)."""
+        return self.__origin
+
+    @property
+    def remote_origin(self) -> Optional[str]:
+        """The URL of this clone's git remote 'origin'."""
+        return self.__remote_origin
+
+    def _ensure_reference(self) -> None:
+        """Refuse any write to origin from a mirror.
+
+        Raises:
+            MirrorRepositoryError: if this clone is a mirror.
+        """
+        if self.is_mirror:
+            raise MirrorRepositoryError(
+                "This clone is a mirror: its origin is not the project's "
+                "reference repository, so nothing is pushed from it.\n"
+                f"  Reference (.hop/config): {self.__origin}\n"
+                f"  origin of this clone:    {self.__remote_origin}\n"
+                "Run this command in a clone of the reference repository.")
+
     def __str__(self):
         res = ['[Git]']
         res.append(f'- origin: {self.__origin or utils.Color.red("No origin")}')
+        if self.is_mirror:
+            res.append(f'- mirror of: {self.__remote_origin} '
+                       f'({utils.Color.bold("patch apply only")})')
         res.append(f'- current branch: {self.__current_branch}')
         clean = self.repos_is_clean()
         clean = utils.Color.green(clean) \
@@ -438,6 +525,7 @@ class HGit:
 
     def push(self, *args, **kwargs):
         "Proxy to git.push method"
+        self._ensure_reference()
         return self.__git_repo.git.push(*args, **kwargs)
 
     def merge(self, *args, **kwargs):
@@ -479,6 +567,7 @@ class HGit:
         Raises:
             GitCommandError: if any ref was refused or failed.
         """
+        self._ensure_reference()
         infos = self.__git_repo.remote(remote).push(*args, **kwargs)
         failed_flags = (
             git.PushInfo.ERROR | git.PushInfo.REJECTED
@@ -1129,7 +1218,7 @@ class HGit:
                         # Stale lock - delete it
                         print(f"⚠️  Cleaning up stale lock: {lock_name} (age: {age_minutes:.1f} min)")
                         try:
-                            self.__git_repo.git.push("origin", "--delete", lock_name)
+                            self.push("origin", "--delete", lock_name)
                             self.delete_local_tag(lock_name)
                         except GitCommandError as e:
                             print(f"Warning: Failed to delete stale lock: {e}")
@@ -1189,7 +1278,7 @@ class HGit:
         # Best effort - continue even if fails
         try:
             # Delete remote tag
-            self.__git_repo.git.push("origin", "--delete", lock_tag)
+            self.push("origin", "--delete", lock_tag)
         except GitCommandError as e:
             print(f"⚠️  Warning: Failed to delete remote lock tag {lock_tag}: {e}")
 

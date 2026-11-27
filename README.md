@@ -157,6 +157,16 @@ bare repository is then your only copy besides the working tree: back it up.
 To move to a server later, push it there and run
 `half_orm dev set-git-origin <url>`.
 
+**Mirrors.** The `git_origin` recorded in `.hop/config` is the project's
+reference repository. A clone whose own `origin` is another repository -
+for instance `git clone` of a colleague's working tree, to apply their patch
+on another machine - is a *mirror*. It runs `patch apply`, `check` and
+`restore`, and its `ho-patch/*` branch can be committed to with git, but
+half-orm-dev pushes nothing from it: reserving a patch number, merging,
+releasing and migrating are refused there, with a message naming both
+repositories. The same repository written another way (SSH or HTTPS,
+with or without `.git`, path or `file://`) is still the reference.
+
 ### Clone Existing Project
 
 ```bash

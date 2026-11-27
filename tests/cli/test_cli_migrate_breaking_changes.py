@@ -24,6 +24,7 @@ def _make_mock_repo(config_version='0.17.0', installed_version='1.0.0'):
 
     mock_hgit = Mock()
     mock_hgit.branch = 'ho-prod'
+    mock_hgit.is_mirror = False
     repo.hgit = mock_hgit
 
     repo.run_migrations_if_needed = Mock(return_value={

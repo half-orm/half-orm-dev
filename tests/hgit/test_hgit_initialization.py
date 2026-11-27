@@ -85,9 +85,8 @@ class TestHGitInitialization:
 
     @patch('git.Repo')
     @patch('half_orm_dev.hgit.utils.error')
-    def test_post_init_origin_mismatch_error(self, mock_error, mock_git_repo, mock_repo):
-        """Test __post_init raises error on origin mismatch."""
-        # Setup conflicting origins
+    def test_post_init_origin_mismatch_makes_a_mirror(self, mock_error, mock_git_repo, mock_repo):
+        """An origin other than git_origin is a mirror, not an error."""
         mock_repo.git_origin = "https://github.com/user/project.git"
 
         mock_git_repo_instance = Mock()
@@ -97,11 +96,9 @@ class TestHGitInitialization:
 
         hgit = HGit(mock_repo)
 
-        # Should have called error
-        assert mock_error.called
-        error_call_args = mock_error.call_args[0][0]
-        assert "mismatch" in error_call_args
-        assert "git remote set-url" in error_call_args
+        assert not mock_error.called
+        assert hgit.is_mirror
+        assert hgit.remote_origin == "https://github.com/other/repo.git"
 
     @patch('git.Repo')
     def test_post_init_stores_current_branch(self, mock_git_repo, mock_repo):
