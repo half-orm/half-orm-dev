@@ -77,6 +77,27 @@ class TestApplyPatchFiles:
         # No SQL execution
         assert mock_database.execute_query.call_count == 0
 
+    def test_apply_patch_files_python_imports_project_package(self, patch_manager, mock_database):
+        """A patch script can import the project's package from the repository root.
+
+        It runs with the patch directory as working directory, so without
+        the root on its PYTHONPATH, `import <package>` fails.
+        """
+        patch_mgr, repo, temp_dir, patches_dir = patch_manager
+
+        package = Path(repo.base_dir) / "hop_test_pkg"
+        package.mkdir()
+        (package / "__init__.py").write_text("VALUE = 'from the project package'")
+
+        patch_path = patches_dir / "456-import-project"
+        patch_path.mkdir()
+        (patch_path / "use_package.py").write_text(
+            "import hop_test_pkg\nprint(hop_test_pkg.VALUE)")
+
+        applied_files = patch_mgr.apply_patch_files("456-import-project", mock_database)
+
+        assert applied_files == ["use_package.py"]
+
     def test_apply_patch_files_empty_patch(self, patch_manager, mock_database):
         """Test applying empty patch."""
         patch_mgr, repo, temp_dir, patches_dir = patch_manager

@@ -687,7 +687,11 @@ class PatchManager:
             elif patch_file.is_python:
                 click.echo(f"  • {patch_file.name}")
                 try:
-                    output = execute_python_file(patch_file.path)
+                    # The script runs from the patch directory: the root
+                    # goes on its PYTHONPATH so it can import the project's
+                    # package, as bootstrap scripts already can.
+                    output = execute_python_file(
+                        patch_file.path, project_root=Path(self._base_dir))
                     if output:
                         print(f"Python output from {patch_file.name}: {output}")
                 except FileExecutionError as e:
