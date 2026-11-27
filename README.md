@@ -143,6 +143,20 @@ half_orm dev init myproject --database mydb --git-origin git@github.com:user/myp
 cd myproject
 ```
 
+**Working locally, without a Git server.** The origin can be a bare
+repository on the same disk: half-orm-dev keeps its patch number
+reservations and branch locks there, as it would on a server.
+
+```bash
+git init --bare ~/repos/myproject.git
+half_orm dev init myproject --database mydb --git-origin ~/repos/myproject.git
+```
+
+This is how half-orm-dev's own end-to-end tests run. Keep in mind that the
+bare repository is then your only copy besides the working tree: back it up.
+To move to a server later, push it there and run
+`half_orm dev set-git-origin <url>`.
+
 ### Clone Existing Project
 
 ```bash
