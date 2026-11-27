@@ -24,8 +24,23 @@ def add_commands(main_group):
     # Create the dev CLI group with all commands
     dev_group = create_cli_group()
 
+    class DevGroup(CustomGroup):
+        """The registered `dev` group, answering like dev_group does.
+
+        Only commands, callback and options are copied below: a name
+        dev_group resolves without registering it (a command refused in a
+        mirror, any command while a migration is pending, while
+        half_orm_dev is too old) would otherwise be "No such command".
+        """
+
+        def get_command(self, ctx, cmd_name):
+            cmd = super().get_command(ctx, cmd_name)
+            if cmd is not None:
+                return cmd
+            return dev_group.get_command(ctx, cmd_name)
+
     # Register it as an extension
-    @main_group.group(name='dev', cls=CustomGroup)
+    @main_group.group(name='dev', cls=DevGroup)
     def dev():
         """halfORM development tools - project management, patches, and database synchronization"""
         pass
