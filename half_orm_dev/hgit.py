@@ -1910,13 +1910,36 @@ class HGit:
             'release_branches': release_branch_infos
         }
 
+    def _fast_forward_in_place(self, branch: str, current_branch: Optional[str]) -> None:
+        """Move `branch` forward to origin/`branch` without leaving the current branch.
+
+        Checking a branch out to pull it, then coming back, loses uncommitted
+        work: a file deleted in the working tree but absent from that branch
+        is restored from the current branch on the way back. The current
+        branch is merged --ff-only, which keeps local changes (or refuses);
+        any other branch only has its ref moved, checked as a fast-forward.
+
+        Raises:
+            GitCommandError: if it is not a fast-forward, or the merge refuses.
+        """
+        remote_sha = self.__git_repo.remotes.origin.refs[branch].commit.hexsha
+        if branch == current_branch:
+            self.__git_repo.git.merge('--ff-only', f'origin/{branch}')
+            return
+        local_sha = self.__git_repo.heads[branch].commit.hexsha
+        # Exits non-zero (GitCommandError) unless local is an ancestor.
+        self.__git_repo.git.merge_base('--is-ancestor', local_sha, remote_sha)
+        # The old value makes the update conditional: nothing moved meanwhile.
+        self.__git_repo.git.update_ref(f'refs/heads/{branch}', remote_sha, local_sha)
+
     def sync_active_branches(self, pattern: str = "ho-*") -> dict:
         """
         Synchronize local branches with remote (origin is the source of truth).
 
         Remote-first approach:
         1. For each remote branch matching pattern:
-           - If local exists and is behind → fast-forward pull
+           - If local exists and is behind → fast-forward, in place (no
+             checkout: see _fast_forward_in_place)
            - If local exists and is synced → skip
            - If local exists and is ahead → skip (user must push)
            - If local exists and diverged → skip (conflict to resolve)
@@ -2003,10 +2026,8 @@ class HGit:
                         continue
 
                     if status == 'behind':
-                        # Fast-forward pull
                         try:
-                            self.__git_repo.heads[branch].checkout()
-                            self.__git_repo.remotes.origin.pull(branch, ff_only=True)
+                            self._fast_forward_in_place(branch, original_branch)
                             synced.append(branch)
                         except GitCommandError as e:
                             errors.append((branch, str(e)))
@@ -2025,12 +2046,6 @@ class HGit:
                 except GitCommandError as e:
                     errors.append((branch, f"create failed: {e}"))
 
-        # Return to original branch
-        if original_branch:
-            try:
-                self.__git_repo.heads[original_branch].checkout()
-            except GitCommandError:
-                pass  # Best effort
 
         return {
             'synced': synced,

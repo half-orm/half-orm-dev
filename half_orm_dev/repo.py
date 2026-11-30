@@ -1838,49 +1838,19 @@ class Repo:
 
         result = {}
 
-        # 0. Update ho-prod from remote and fetch all branches
-        # This ensures we have the latest hop_version and branch status
-        # Must run in BOTH silent and non-silent modes for hop_version validation
-        if self.hgit:
-            current_branch = None
-            git_repo = None
-            try:
-                git_repo = self.hgit.git_repo
-                current_branch = git_repo.active_branch.name
-
-                # Check if working directory is clean (only in non-silent mode)
-                if not silent and git_repo.is_dirty(untracked_files=False):
-                    raise RepoError(
-                        f"Working directory has uncommitted changes.\n"
-                        f"Please commit or stash your changes before running check:\n"
-                        f"  git stash\n"
-                        f"  OR\n"
-                        f"  git add . && git commit -m \"your message\""
-                    )
-
-                # Switch to ho-prod temporarily
-                git_repo.heads['ho-prod'].checkout()
-
-                # Pull ho-prod from origin
-                git_repo.remotes.origin.pull('ho-prod')
-
-                # Fetch all other branches with prune
-                git_repo.remotes.origin.fetch(prune=True)
-
-                # Switch back to original branch
-                git_repo.heads[current_branch].checkout()
-
-            except RepoError:
-                # Re-raise RepoError (dirty working directory)
-                raise
-            except Exception as e:
-                # If we're in detached HEAD or any error, try to return to original state
-                # and continue (offline mode, no remote, etc.)
-                try:
-                    if current_branch and git_repo:
-                        git_repo.heads[current_branch].checkout()
-                except (GitCommandError, IndexError, TypeError):
-                    pass
+        # 0. Refuse a dirty working tree for an explicit check. ho-prod is
+        # brought up to date with the other branches below, in place: it
+        # used to be checked out, pulled, and left again, which restored
+        # files deleted but not committed on the current branch.
+        if self.hgit and not silent:
+            if self.hgit.git_repo.is_dirty(untracked_files=False):
+                raise RepoError(
+                    f"Working directory has uncommitted changes.\n"
+                    f"Please commit or stash your changes before running check:\n"
+                    f"  git stash\n"
+                    f"  OR\n"
+                    f"  git add . && git commit -m \"your message\""
+                )
 
         # 0b. Sync all active branches that are behind remote
         # Origin is the source of truth - always sync to match remote
@@ -1890,6 +1860,12 @@ class Repo:
                 sync_result = self.hgit.sync_active_branches(pattern="ho-*")
             except GitCommandError:
                 pass  # Best effort - continue even if sync fails
+        elif self.hgit:
+            # Dry run: learn what origin has, move no local branch.
+            try:
+                self.hgit.git_repo.remotes.origin.fetch(prune=True)
+            except (GitCommandError, IndexError, AttributeError):
+                pass  # offline, no remote: report from what is known
 
         result['branch_sync'] = sync_result
 
