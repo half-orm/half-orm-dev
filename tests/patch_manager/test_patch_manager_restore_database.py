@@ -43,7 +43,6 @@ def mock_restore_environment(patch_manager):
 
     # Mock Model methods
     mock_model = Mock()
-    # Mock desc() for _reset_database_schemas
     mock_model.desc = Mock(return_value=[
         ('r', ('test_database', 'public', 'users'), [])
     ])
@@ -62,349 +61,127 @@ def mock_restore_environment(patch_manager):
     return patch_mgr, repo, schema_file, mock_model, mock_execute
 
 
+def _restored_files(repo):
+    """The files restore_database_from_schema handed over, in order."""
+    repo._replace_database_contents.assert_called_once()
+    return [Path(f) for f in repo._replace_database_contents.call_args.args[0]]
+
+
+def _model_dir(temp_dir):
+    model_dir = Path(temp_dir) / ".hop" / "model"
+    model_dir.mkdir(parents=True)
+    return model_dir
+
+
 class TestRestoreDatabaseFromSchema:
-    """Test database restoration from model/schema.sql."""
+    """Test database restoration from model/schema.sql.
+
+    The restore itself (drops and loads, in one transaction) is
+    _replace_database_contents, tested in tests/repo/test_repo_replace_database_contents.py:
+    what is tested here is which files it is given.
+    """
 
     def test_restore_database_success(self, mock_restore_environment):
-        """Test successful database restoration workflow."""
+        """The schema file is handed over for one atomic restore."""
         patch_mgr, repo, schema_file, mock_model, mock_execute = mock_restore_environment
 
-        # Patch _reset_database_schemas to track calls
-        with patch.object(repo, '_reset_database_schemas') as mock_reset:
-            # Execute restoration
-            repo.restore_database_from_schema()
+        repo.restore_database_from_schema()
 
-            # Verify workflow steps
-            # 1. _reset_database_schemas called
-            mock_reset.assert_called_once()
-
-            # 2. Schema loaded via psql -f
-            psql_call = call('psql', '-v', 'ON_ERROR_STOP=1', '-d', 'test_database', '-f', str(schema_file))
-            assert psql_call in mock_execute.call_args_list
-
-            # 3. Model metadata cache reloaded
-            mock_model.reconnect.assert_called_once_with(reload=True)
-
-            # 4. Verify psql was called (at least once for schema.sql, maybe twice with metadata)
-            assert mock_execute.call_count >= 1
+        assert _restored_files(repo) == [schema_file]
 
     def test_restore_database_schema_file_missing(self, patch_manager):
         """Test restoration fails when model/schema.sql doesn't exist."""
         patch_mgr, repo, temp_dir, patches_dir = patch_manager
-
-        # DEBUG: Afficher les chemins
-        print(f"\nDEBUG temp_dir: {temp_dir}")
-        print(f"DEBUG repo.base_dir: {repo.base_dir}")
-        print(f"DEBUG model exists: {(Path(temp_dir) / 'model').exists()}")
-
-        schema_path = Path(temp_dir) / "model" / "schema.sql"
-        print(f"DEBUG schema_path: {schema_path}")
-        print(f"DEBUG schema exists: {schema_path.exists()}")
-
-        # model/ directory doesn't exist
-        # No schema.sql file
-
-        # Mock Model (shouldn't be called)
-        mock_model = Mock()
-        repo.model = mock_model
         repo.model_dir = str(Path(temp_dir) / ".hop" / "model")
 
-        # Should raise RepoError
         with pytest.raises(RepoError, match="Schema file not found"):
             repo.restore_database_from_schema()
+
+        repo._replace_database_contents.assert_not_called()
 
     def test_restore_database_model_dir_missing(self, patch_manager):
         """Test restoration fails when model/ directory doesn't exist."""
         patch_mgr, repo, temp_dir, patches_dir = patch_manager
-
-        # model/ directory doesn't exist at all
-
-        # Mock Model
-        mock_model = Mock()
-        repo.model = mock_model
         repo.model_dir = str(Path(temp_dir) / ".hop" / "model")
 
-        # Should raise RepoError
         with pytest.raises(RepoError, match="Model.*not found|Schema file not found"):
             repo.restore_database_from_schema()
 
-    def test_restore_database_dropdb_fails(self, mock_restore_environment):
-        """Test restoration fails when schema drop fails."""
+    def test_restore_failure_raises_repo_error(self, mock_restore_environment):
+        """A failed restore is reported, as a RepoError."""
         patch_mgr, repo, schema_file, mock_model, mock_execute = mock_restore_environment
+        repo._replace_database_contents.side_effect = RepoError(
+            "Failed to restore the database from schema.sql; it was left unchanged")
 
-        # Mock _reset_database_schemas to fail
-        with patch.object(repo, '_reset_database_schemas', side_effect=RepoError("Failed to reset database schemas: DROP SCHEMA failed")):
-            # Should raise RepoError
-            with pytest.raises(RepoError, match="schema.*failed|Database restoration failed"):
-                repo.restore_database_from_schema()
-
-            # reconnect should not be called (restoration failed)
-            mock_model.reconnect.assert_not_called()
-
-    def test_restore_database_createdb_fails(self, mock_restore_environment):
-        """Test restoration fails when schema load (psql) fails."""
-        patch_mgr, repo, schema_file, mock_model, mock_execute = mock_restore_environment
-
-        # Mock execute_pg_command: schema drop succeeds, psql fails
-        mock_execute.side_effect = Exception("psql failed: syntax error in schema.sql")
-
-        # Should raise RepoError
-        with pytest.raises(RepoError, match="schema load.*failed|Failed to load schema|Database restoration failed"):
+        with pytest.raises(RepoError, match="left unchanged"):
             repo.restore_database_from_schema()
-
-        # execute_pg_command should have been called (psql attempt)
-        assert mock_execute.called
-
-        # reconnect not called (restoration failed)
-        mock_model.reconnect.assert_not_called()
-
-    def test_restore_database_psql_fails(self, mock_restore_environment):
-        """Test restoration fails when psql schema load fails."""
-        patch_mgr, repo, schema_file, mock_model, mock_execute = mock_restore_environment
-
-        # Mock execute_pg_command: schema drop succeeds, psql fails
-        mock_execute.side_effect = Exception("psql failed: syntax error")
-
-        # Should raise RepoError
-        with pytest.raises(RepoError, match="psql.*failed|schema load.*failed|Failed to load schema|Database restoration failed"):
-            repo.restore_database_from_schema()
-
-        # execute_pg_command should have been called
-        assert mock_execute.called
-
-        # reconnect not called (restoration failed)
-        mock_model.reconnect.assert_not_called()
 
     def test_restore_database_with_symlink(self, patch_manager):
-        """Test restoration works with schema.sql as symlink."""
+        """schema.sql as a symlink is handed over as is (psql follows it)."""
         patch_mgr, repo, temp_dir, patches_dir = patch_manager
-
-        # Create model/ directory
-        model_dir = Path(temp_dir) / ".hop" / "model"
-        model_dir.mkdir(parents=True)
-
-        # Create versioned schema file
-        versioned_schema = model_dir / "schema-1.2.3.sql"
-        versioned_schema.write_text("CREATE TABLE users (id SERIAL PRIMARY KEY);")
-
-        # Create symlink schema.sql -> schema-1.2.3.sql
+        model_dir = _model_dir(temp_dir)
+        (model_dir / "schema-1.2.3.sql").write_text("CREATE TABLE users (id SERIAL PRIMARY KEY);")
         schema_symlink = model_dir / "schema.sql"
         schema_symlink.symlink_to("schema-1.2.3.sql")
-
-        # Verify symlink created correctly
-        assert schema_symlink.is_symlink()
-        assert schema_symlink.exists()
-
-        # Mock Model
-        mock_model = Mock()
-        # Mock desc() for _reset_database_schemas
-        mock_model.desc = Mock(return_value=[
-            ('r', ('test_database', 'public', 'users'), [])
-        ])
-        # Mock execute_query() for DROP SCHEMA
-        mock_model.execute_query = Mock()
-        # Mock reconnect(reload=True)
-        mock_model.reconnect = Mock()
-        repo.model = mock_model
         repo.model_dir = str(model_dir)
 
-        # Mock execute_pg_command
-        mock_execute = Mock()
-        repo.database.execute_pg_command = mock_execute
-        repo.database.model.get_relation_class.return_value.return_value = []
-
-        # Execute restoration
         repo.restore_database_from_schema()
 
-        # Should work with symlink (psql follows symlinks automatically)
-        psql_call = call('psql', '-v', 'ON_ERROR_STOP=1', '-d', 'test_database', '-f', str(schema_symlink))
-        assert psql_call in mock_execute.call_args_list
-
-        # Workflow should complete successfully
-        mock_model.reconnect.assert_called_once_with(reload=True)
+        assert _restored_files(repo) == [schema_symlink]
 
     def test_restore_database_with_regular_file(self, patch_manager):
-        """Test restoration works with schema.sql as regular file."""
+        """schema.sql as a regular file works too."""
         patch_mgr, repo, temp_dir, patches_dir = patch_manager
-
-        # Create model/schema.sql as regular file (no symlink)
-        model_dir = Path(temp_dir) / ".hop" / "model"
-        model_dir.mkdir(parents=True)
+        model_dir = _model_dir(temp_dir)
         schema_file = model_dir / "schema.sql"
         schema_file.write_text("CREATE TABLE test (id SERIAL PRIMARY KEY);")
-
-        # Verify it's a regular file, not a symlink
-        assert not schema_file.is_symlink()
-        assert schema_file.is_file()
-
-        # Mock Model
-        mock_model = Mock()
-        # Mock desc() for _reset_database_schemas
-        mock_model.desc = Mock(return_value=[
-            ('r', ('test_database', 'public', 'test'), [])
-        ])
-        # Mock execute_query() for DROP SCHEMA
-        mock_model.execute_query = Mock()
-        # Mock reconnect(reload=True)
-        mock_model.reconnect = Mock()
-        repo.model = mock_model
         repo.model_dir = str(model_dir)
 
-        # Mock execute_pg_command
-        mock_execute = Mock()
-        repo.database.execute_pg_command = mock_execute
-        repo.database.model.get_relation_class.return_value.return_value = []
-
-        # Execute restoration
         repo.restore_database_from_schema()
 
-        # Should work with regular file
-        psql_call = call('psql', '-v', 'ON_ERROR_STOP=1', '-d', 'test_database', '-f', str(schema_file))
-        assert psql_call in mock_execute.call_args_list
-
-        # Workflow should complete
-        mock_model.reconnect.assert_called_once_with(reload=True)
+        assert _restored_files(repo) == [schema_file]
 
 
 class TestRestoreDatabaseFromSchemaDataFile:
-    """Test the data-X.Y.Z.sql loading step of restore_database_from_schema."""
+    """Test which data-X.Y.Z.sql restore_database_from_schema adds."""
 
-    def test_loads_matching_data_file(self, patch_manager):
-        """Test loading the single data file matching the schema version."""
+    def _versioned_model(self, patch_manager, with_data=True):
         patch_mgr, repo, temp_dir, patches_dir = patch_manager
-
         # Unmock _deduce_data_path (patch_manager fixture stubs it to (None, None))
         repo._deduce_data_path = Repo._deduce_data_path.__get__(repo, type(repo))
-
-        # Create model directory with schema symlink
-        model_dir = Path(temp_dir) / ".hop" / "model"
-        model_dir.mkdir(parents=True)
-
-        # Create versioned schema file
-        versioned_schema = model_dir / "schema-1.0.0.sql"
-        versioned_schema.write_text("CREATE TABLE test (id SERIAL);")
-
-        # Create symlink schema.sql -> schema-1.0.0.sql
-        schema_symlink = model_dir / "schema.sql"
-        schema_symlink.symlink_to("schema-1.0.0.sql")
-
-        # Create the matching data file
-        data_file = model_dir / "data-1.0.0.sql"
-        data_file.write_text("INSERT INTO test (id) VALUES (1);")
-
+        model_dir = _model_dir(temp_dir)
+        (model_dir / "schema-1.0.0.sql").write_text("CREATE TABLE test (id SERIAL);")
+        (model_dir / "schema.sql").symlink_to("schema-1.0.0.sql")
+        if with_data:
+            (model_dir / "data-1.0.0.sql").write_text("INSERT INTO test (id) VALUES (1);")
         repo.model_dir = str(model_dir)
+        return repo, model_dir
 
-        # Mock Model methods used by _reset_database_schemas/reconnect
-        mock_model = Mock()
-        mock_model.desc = Mock(return_value=[])
-        mock_model.execute_query = Mock()
-        mock_model.reconnect = Mock()
-        repo.model = mock_model
-
-        # Mock execute_pg_command
-        mock_execute = Mock()
-        repo.database.execute_pg_command = mock_execute
+    def test_loads_matching_data_file(self, patch_manager):
+        """The data file matching the schema version follows the schema."""
+        repo, model_dir = self._versioned_model(patch_manager)
 
         repo.restore_database_from_schema()
 
-        # Verify data file was loaded
-        psql_call = call('psql', '-v', 'ON_ERROR_STOP=1', '-d', 'test_database', '-f', str(data_file))
-        assert psql_call in mock_execute.call_args_list
+        assert _restored_files(repo) == [
+            model_dir / "schema.sql", model_dir / "data-1.0.0.sql"]
 
     def test_missing_data_file_is_not_an_error(self, patch_manager):
-        """Test that no error occurs when the matching data file doesn't exist."""
-        patch_mgr, repo, temp_dir, patches_dir = patch_manager
-
-        repo._deduce_data_path = Repo._deduce_data_path.__get__(repo, type(repo))
-
-        model_dir = Path(temp_dir) / ".hop" / "model"
-        model_dir.mkdir(parents=True)
-
-        versioned_schema = model_dir / "schema-1.0.0.sql"
-        versioned_schema.write_text("CREATE TABLE test (id SERIAL);")
-
-        schema_symlink = model_dir / "schema.sql"
-        schema_symlink.symlink_to("schema-1.0.0.sql")
-
-        # No data-1.0.0.sql created
-
-        repo.model_dir = str(model_dir)
-
-        mock_model = Mock()
-        mock_model.desc = Mock(return_value=[])
-        mock_model.execute_query = Mock()
-        mock_model.reconnect = Mock()
-        repo.model = mock_model
-
-        mock_execute = Mock()
-        repo.database.execute_pg_command = mock_execute
+        repo, model_dir = self._versioned_model(patch_manager, with_data=False)
 
         repo.restore_database_from_schema()  # must not raise
 
-        # Only the schema load call was made, no data call
-        assert mock_execute.call_count == 1
-        mock_model.reconnect.assert_called_once_with(reload=True)
+        assert _restored_files(repo) == [model_dir / "schema.sql"]
 
     def test_regular_schema_file_skips_data_loading(self, patch_manager):
-        """Test that data loading is skipped for a regular schema file (no symlink)."""
+        """A data file can't be matched without a version symlink."""
         patch_mgr, repo, temp_dir, patches_dir = patch_manager
-
         repo._deduce_data_path = Repo._deduce_data_path.__get__(repo, type(repo))
-
-        model_dir = Path(temp_dir) / ".hop" / "model"
-        model_dir.mkdir(parents=True)
-
-        schema_file = model_dir / "schema.sql"
-        schema_file.write_text("CREATE TABLE test (id SERIAL);")
-
-        # A data file exists but can't be matched without a version symlink
-        data_file = model_dir / "data-1.0.0.sql"
-        data_file.write_text("INSERT INTO test (id) VALUES (1);")
-
+        model_dir = _model_dir(temp_dir)
+        (model_dir / "schema.sql").write_text("CREATE TABLE test (id SERIAL);")
+        (model_dir / "data-1.0.0.sql").write_text("INSERT INTO test (id) VALUES (1);")
         repo.model_dir = str(model_dir)
-
-        mock_model = Mock()
-        mock_model.desc = Mock(return_value=[])
-        mock_model.execute_query = Mock()
-        mock_model.reconnect = Mock()
-        repo.model = mock_model
-
-        mock_execute = Mock()
-        repo.database.execute_pg_command = mock_execute
 
         repo.restore_database_from_schema()
 
-        # Only the schema load call was made, no data call
-        assert mock_execute.call_count == 1
-
-    def test_data_load_failure_raises_repo_error(self, patch_manager):
-        """Test error handling when data file loading fails."""
-        patch_mgr, repo, temp_dir, patches_dir = patch_manager
-
-        repo._deduce_data_path = Repo._deduce_data_path.__get__(repo, type(repo))
-
-        model_dir = Path(temp_dir) / ".hop" / "model"
-        model_dir.mkdir(parents=True)
-
-        versioned_schema = model_dir / "schema-1.0.0.sql"
-        versioned_schema.write_text("CREATE TABLE test (id SERIAL);")
-
-        schema_symlink = model_dir / "schema.sql"
-        schema_symlink.symlink_to("schema-1.0.0.sql")
-
-        data_file = model_dir / "data-1.0.0.sql"
-        data_file.write_text("INVALID SQL;")
-
-        repo.model_dir = str(model_dir)
-
-        mock_model = Mock()
-        mock_model.desc = Mock(return_value=[])
-        mock_model.execute_query = Mock()
-        repo.model = mock_model
-
-        # Schema load succeeds, data load fails
-        mock_execute = Mock(side_effect=[None, Exception("psql failed: syntax error")])
-        repo.database.execute_pg_command = mock_execute
-
-        with pytest.raises(RepoError, match="Failed to load data"):
-            repo.restore_database_from_schema()
+        assert _restored_files(repo) == [model_dir / "schema.sql"]

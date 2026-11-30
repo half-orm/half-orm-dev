@@ -2677,8 +2677,12 @@ INSERT INTO public.roles (name) VALUES ('admin'), ('user');
         # Validation passed
         return True
 
-    def _reset_database_schemas(self) -> None:
-        """Drop all user schemas with CASCADE (including half_orm_meta).
+    def _reset_schemas_statements(self) -> list:
+        """The statements that drop all user schemas with CASCADE (including
+        half_orm_meta), then recreate an empty public schema.
+
+        They are run by _replace_database_contents, in the same transaction
+        as the files restored after them.
 
         Note: Database-level objects persist and are NOT reset:
         - Extensions (will be recreated by schema.sql with IF NOT EXISTS)
@@ -2706,15 +2710,68 @@ INSERT INTO public.roles (name) VALUES ('admin'), ('user');
         for row in cursor:
             schemas_to_drop.add(row['nspname'])
 
-        # Drop each schema with CASCADE
-        for schema_name in schemas_to_drop:
-            self.model.execute_query(f'DROP SCHEMA IF EXISTS "{schema_name}" CASCADE')
+        statements = []
+        for schema_name in sorted(schemas_to_drop):
+            quoted = schema_name.replace('"', '""')
+            statements.append(f'DROP SCHEMA IF EXISTS "{quoted}" CASCADE')
 
         # Recreate public schema (PostgreSQL standard schema)
         # The public schema is expected to exist by many applications and tools
         if 'public' in schemas_to_drop:
-            self.model.execute_query('CREATE SCHEMA public')
-            self.model.execute_query('GRANT ALL ON SCHEMA public TO public')
+            statements.append('CREATE SCHEMA public')
+            statements.append('GRANT ALL ON SCHEMA public TO public')
+        return statements
+
+    def _replace_database_contents(self, sql_files) -> None:
+        """Replace every user schema with what `sql_files` create, atomically.
+
+        The drops and the files run in one psql transaction (`-1`, with
+        ON_ERROR_STOP): when any statement fails, PostgreSQL rolls all of
+        it back and the database is left as it was. Dropping through the
+        Model and then loading with psql used to be separate steps, so a
+        file that failed to load left a database with no schema at all --
+        not even half_orm_meta, without which half_orm dev does not start.
+
+        The files are concatenated into one script after the drops: psql -f
+        through Docker reads a single file (from stdin).
+
+        Raises:
+            RepoError: if the restore fails (the database is unchanged), or
+                for any unexpected error around it.
+        """
+        import tempfile
+
+        names = ' + '.join(Path(f).name for f in sql_files)
+        script = None
+        try:
+            statements = self._reset_schemas_statements()
+            script = tempfile.NamedTemporaryFile(
+                'w', encoding='utf-8', suffix='.sql', prefix='hop-restore-', delete=False)
+            with script:
+                script.write(''.join(f'{statement};\n' for statement in statements))
+                for sql_file in sql_files:
+                    script.write(f'\n-- {Path(sql_file).name}\n')
+                    with open(sql_file, encoding='utf-8') as source:
+                        shutil.copyfileobj(source, script)
+                    script.write('\n')
+            try:
+                self.database.execute_pg_command(
+                    'psql', '-X', '-1', '-v', 'ON_ERROR_STOP=1',
+                    '-d', self.database_name, '-f', script.name
+                )
+            except Exception as e:
+                raise RepoError(
+                    f"Failed to restore the database from {names}; it was left "
+                    f"unchanged: {_pg_command_error_detail(e)}"
+                ) from e
+            self.model.reconnect(reload=True)
+        except RepoError:
+            raise
+        except Exception as e:
+            raise RepoError(f"Database restoration failed: {e}") from e
+        finally:
+            if script is not None:
+                os.unlink(script.name)
 
     def restore_database_from_schema(self) -> None:
         """
@@ -2748,7 +2805,8 @@ INSERT INTO public.roles (name) VALUES ('admin'), ('user');
         - Raises RepoError if model/schema.sql not found
         - Raises RepoError if schema drop fails
         - Raises RepoError if psql schema/data load fails
-        - Database state rolled back on any failure
+        - On any failure the database is left unchanged (one transaction,
+          see _replace_database_contents)
 
         Usage Context:
         - Called by clone_repo workflow (from-scratch installation)
@@ -2791,45 +2849,20 @@ INSERT INTO public.roles (name) VALUES ('admin'), ('user');
                 "Cannot restore database without model/schema.sql."
             )
 
-        try:
-            # 2. Drop all schemas (no superuser privileges needed)
-            self._reset_database_schemas()
+        # A regular schema.sql (no version to deduce) has no data file.
+        data_path, _ = self._deduce_data_path(schema_path)
+        self._restore_snapshot(schema_path, data_path)
 
-            # 3. Load schema from model/schema.sql
-            try:
-                self.database.execute_pg_command(
-                    'psql', '-v', 'ON_ERROR_STOP=1', '-d', self.database_name, '-f', str(schema_path)
-                )
-            except Exception as e:
-                raise RepoError(
-                    f"Failed to load schema from {schema_path.name}: "
-                    f"{_pg_command_error_detail(e)}"
-                ) from e
+    def _restore_snapshot(self, schema_path: Path, data_path: Optional[Path]) -> None:
+        """Restore a schema snapshot and, when it exists, its data file.
 
-            # 4. Load data from model/data-X.Y.Z.sql (if exists)
-            data_path, version = self._deduce_data_path(schema_path)
-
-            if data_path and data_path.exists():
-                try:
-                    self.database.execute_pg_command(
-                        'psql', '-v', 'ON_ERROR_STOP=1', '-d', self.database_name, '-f', str(data_path)
-                    )
-                except Exception as e:
-                    raise RepoError(
-                        f"Failed to load data from {data_path.name}: "
-                        f"{_pg_command_error_detail(e)}"
-                    ) from e
-            # else: data file doesn't exist, continue without error (backward compatibility)
-
-            # 5. Reload half_orm metadata cache
-            self.model.reconnect(reload=True)
-
-        except RepoError:
-            # Re-raise RepoError as-is
-            raise
-        except Exception as e:
-            # Catch any unexpected errors
-            raise RepoError(f"Database restoration failed: {e}") from e
+        A missing data file is not an error (backward compatibility: older
+        releases published the schema only).
+        """
+        files = [schema_path]
+        if data_path is not None and data_path.exists():
+            files.append(data_path)
+        self._replace_database_contents(files)
 
     def restore_database_from_version_schema(self, version: str) -> None:
         """
@@ -2859,37 +2892,7 @@ INSERT INTO public.roles (name) VALUES ('admin'), ('user');
                 f"No published schema snapshot for version {version}."
             )
 
-        try:
-            self._reset_database_schemas()
-
-            try:
-                self.database.execute_pg_command(
-                    'psql', '-v', 'ON_ERROR_STOP=1', '-d', self.database_name, '-f', str(schema_path)
-                )
-            except Exception as e:
-                raise RepoError(
-                    f"Failed to load schema from {schema_path.name}: "
-                    f"{_pg_command_error_detail(e)}"
-                ) from e
-
-            data_path = Path(self.model_dir) / f"data-{version}.sql"
-            if data_path.exists():
-                try:
-                    self.database.execute_pg_command(
-                        'psql', '-v', 'ON_ERROR_STOP=1', '-d', self.database_name, '-f', str(data_path)
-                    )
-                except Exception as e:
-                    raise RepoError(
-                        f"Failed to load data from {data_path.name}: "
-                        f"{_pg_command_error_detail(e)}"
-                    ) from e
-
-            self.model.reconnect(reload=True)
-
-        except RepoError:
-            raise
-        except Exception as e:
-            raise RepoError(f"Database restoration failed: {e}") from e
+        self._restore_snapshot(schema_path, Path(self.model_dir) / f"data-{version}.sql")
 
     def restore_database_from_dump(self, dump_file: Path) -> None:
         """
@@ -2927,30 +2930,8 @@ INSERT INTO public.roles (name) VALUES ('admin'), ('user');
                 "Please provide a valid pg_dump SQL file."
             )
 
-        try:
-            # 1. Drop all schemas (no superuser privileges needed)
-            self._reset_database_schemas()
-
-            # 2. Load dump using psql
-            try:
-                self.database.execute_pg_command(
-                    'psql', '-v', 'ON_ERROR_STOP=1', '-d', self.database_name, '-f', str(dump_path)
-                )
-            except Exception as e:
-                raise RepoError(
-                    f"Failed to load dump from {dump_path.name}: "
-                    f"{_pg_command_error_detail(e)}"
-                ) from e
-
-            # 3. Reload half_orm metadata cache
-            self.model.reconnect(reload=True)
-
-            # Note: Bootstrap scripts are NOT executed - dump contains data
-
-        except RepoError:
-            raise
-        except Exception as e:
-            raise RepoError(f"Database restoration from dump failed: {e}") from e
+        # Bootstrap scripts are NOT executed - the dump contains the data
+        self._replace_database_contents([dump_path])
 
     def _deduce_data_path(self, schema_path: Path) -> Tuple[Optional[Path], Optional[str]]:
         """

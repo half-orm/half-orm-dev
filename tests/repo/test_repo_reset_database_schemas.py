@@ -1,5 +1,6 @@
 """
-Regression tests for Repo._reset_database_schemas().
+Regression tests for Repo._reset_schemas_statements() (formerly
+_reset_database_schemas(), which ran the drops itself).
 
 Bug scenario (observed in production on a real project):
   _reset_database_schemas() used to build its list of schemas to drop
@@ -39,9 +40,10 @@ def _make_repo(catalog_schemas, relations=None):
             to prove the method no longer depends on it
     """
     repo = Mock()
-    repo._reset_database_schemas = (
-        Repo._reset_database_schemas.__get__(repo, Repo)
-    )
+    statements = Repo._reset_schemas_statements.__get__(repo, Repo)
+    # The statements are now returned, to run in the restore's transaction:
+    # record them after the catalog query, in the order they would run.
+    repo._reset_database_schemas = lambda: executed.extend(statements())
 
     mock_model = Mock()
     mock_model.desc = Mock(return_value=relations or [])

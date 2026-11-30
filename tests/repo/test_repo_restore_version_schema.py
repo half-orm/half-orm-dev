@@ -30,6 +30,7 @@ def mock_version_restore_environment(temp_repo):
     repo.restore_database_from_version_schema = (
         Repo.restore_database_from_version_schema.__get__(repo, type(repo))
     )
+    repo._restore_snapshot = Repo._restore_snapshot.__get__(repo, type(repo))
 
     mock_model = Mock()
     mock_model.desc = Mock(return_value=[])
@@ -43,6 +44,12 @@ def mock_version_restore_environment(temp_repo):
     return repo, model_dir, mock_model, mock_execute
 
 
+def _restored_files(repo):
+    """The files restore_database_from_version_schema handed over, in order."""
+    repo._replace_database_contents.assert_called_once()
+    return [Path(f) for f in repo._replace_database_contents.call_args.args[0]]
+
+
 class TestRestoreDatabaseFromVersionSchema:
     def test_missing_schema_file_raises(self, mock_version_restore_environment):
         repo, model_dir, mock_model, mock_execute = mock_version_restore_environment
@@ -50,6 +57,7 @@ class TestRestoreDatabaseFromVersionSchema:
         with pytest.raises(RepoError, match="schema-0.3.5.sql"):
             repo.restore_database_from_version_schema("0.3.5")
 
+        repo._replace_database_contents.assert_not_called()
         mock_execute.assert_not_called()
 
     def test_restores_exact_version_not_current_schema(self, mock_version_restore_environment):
@@ -63,17 +71,9 @@ class TestRestoreDatabaseFromVersionSchema:
         (model_dir / "schema-0.3.13.sql").write_text("-- current prod schema")
         (model_dir / "schema-0.3.5.sql").write_text("-- old schema")
 
-        with patch.object(repo, '_reset_database_schemas') as mock_reset:
-            repo.restore_database_from_version_schema("0.3.5")
+        repo.restore_database_from_version_schema("0.3.5")
 
-            mock_reset.assert_called_once()
-            expected = call('psql', '-v', 'ON_ERROR_STOP=1', '-d', 'test_database', '-f',
-                             str(model_dir / "schema-0.3.5.sql"))
-            assert expected in mock_execute.call_args_list
-            not_expected = call('psql', '-v', 'ON_ERROR_STOP=1', '-d', 'test_database', '-f',
-                                 str(model_dir / "schema-0.3.13.sql"))
-            assert not_expected not in mock_execute.call_args_list
-            mock_model.reconnect.assert_called_once_with(reload=True)
+        assert _restored_files(repo) == [model_dir / "schema-0.3.5.sql"]
 
     def test_loads_matching_data_file(self, mock_version_restore_environment):
         repo, model_dir, mock_model, mock_execute = mock_version_restore_environment
@@ -81,20 +81,19 @@ class TestRestoreDatabaseFromVersionSchema:
         (model_dir / "schema-0.3.5.sql").write_text("-- schema")
         (model_dir / "data-0.3.5.sql").write_text("-- data")
 
-        with patch.object(repo, '_reset_database_schemas'):
-            repo.restore_database_from_version_schema("0.3.5")
+        repo.restore_database_from_version_schema("0.3.5")
 
-            expected = call('psql', '-v', 'ON_ERROR_STOP=1', '-d', 'test_database', '-f',
-                             str(model_dir / "data-0.3.5.sql"))
-            assert expected in mock_execute.call_args_list
+        assert _restored_files(repo) == [
+            model_dir / "schema-0.3.5.sql", model_dir / "data-0.3.5.sql"]
 
     def test_missing_data_file_is_not_an_error(self, mock_version_restore_environment):
         repo, model_dir, mock_model, mock_execute = mock_version_restore_environment
 
         (model_dir / "schema-0.3.5.sql").write_text("-- schema")
 
-        with patch.object(repo, '_reset_database_schemas'):
-            repo.restore_database_from_version_schema("0.3.5")  # no raise
+        repo.restore_database_from_version_schema("0.3.5")  # no raise
+
+        assert _restored_files(repo) == [model_dir / "schema-0.3.5.sql"]
 
     def test_does_not_load_unrelated_version_data_file(self, mock_version_restore_environment):
         """A data-X.Y.Z.sql for a different version must never be picked up."""
@@ -103,19 +102,16 @@ class TestRestoreDatabaseFromVersionSchema:
         (model_dir / "schema-0.3.5.sql").write_text("-- schema")
         (model_dir / "data-0.3.13.sql").write_text("-- unrelated version data")
 
-        with patch.object(repo, '_reset_database_schemas'):
-            repo.restore_database_from_version_schema("0.3.5")
+        repo.restore_database_from_version_schema("0.3.5")
 
-            not_expected = call('psql', '-v', 'ON_ERROR_STOP=1', '-d', 'test_database', '-f',
-                                 str(model_dir / "data-0.3.13.sql"))
-            assert not_expected not in mock_execute.call_args_list
+        assert _restored_files(repo) == [model_dir / "schema-0.3.5.sql"]
 
-    def test_psql_failure_raises_repo_error(self, mock_version_restore_environment):
+    def test_restore_failure_raises_repo_error(self, mock_version_restore_environment):
         repo, model_dir, mock_model, mock_execute = mock_version_restore_environment
 
         (model_dir / "schema-0.3.5.sql").write_text("-- schema")
-        mock_execute.side_effect = Exception("psql exploded")
+        repo._replace_database_contents.side_effect = RepoError(
+            "Failed to restore the database from schema-0.3.5.sql; it was left unchanged")
 
-        with patch.object(repo, '_reset_database_schemas'):
-            with pytest.raises(RepoError, match="Failed to load schema"):
-                repo.restore_database_from_version_schema("0.3.5")
+        with pytest.raises(RepoError, match="left unchanged"):
+            repo.restore_database_from_version_schema("0.3.5")
