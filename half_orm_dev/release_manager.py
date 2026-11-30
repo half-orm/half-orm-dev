@@ -9,6 +9,7 @@ import fnmatch
 import os
 import re
 import sys
+import shutil
 import subprocess
 
 from pathlib import Path
@@ -22,6 +23,11 @@ from packaging.version import Version, InvalidVersion
 from half_orm_dev.decorators import with_dynamic_branch_lock
 from half_orm import utils
 from half_orm_dev.release_file import ReleaseFile
+from half_orm_dev.venv_setup import (
+    sync_project_venv, VenvSetupError, DEPENDENCY_FILES, fingerprint_of,
+    recorded_fingerprint, has_project_venv, requirements_of,
+    backup_venv, restore_venv, install_requirements,
+)
 
 
 class ReleaseManagerError(Exception):
@@ -1618,6 +1624,9 @@ class ReleaseManager:
                 'final_version': upgrade_path[-1] if upgrade_path else current_version
             }
 
+        # === 3b. Project dependencies, before anything else is touched ===
+        venv_backup = self._prepare_project_venv(current_version, upgrade_path)
+
         # === 4. SNAPSHOT OR BACKUP (last step before any destructive operation) ===
         # Preferred: instant snapshot via CREATE DATABASE ... TEMPLATE (requires CREATEDB).
         # Fallback: full pg_dump.
@@ -1692,17 +1701,26 @@ class ReleaseManager:
                 )
             else:
                 restore_hint = f"Restore dump: psql -d {db_name} -f {backup_path}"
+            steps = [
+                restore_hint,
+                f"git checkout ho-prod-{current_version}",
+            ]
+            if venv_backup:
+                relative = venv_backup.relative_to(self._repo.base_dir)
+                steps.append(f"Restore .venv: rm -rf .venv && mv {relative} .venv")
+            steps += [
+                "Verify: SELECT * FROM half_orm_meta.hop_release ORDER BY id DESC LIMIT 1;",
+                "Fix the failing patch and retry upgrade",
+            ]
             raise ReleaseManagerError(
                 f"Failed to apply release {version}: {e}\n\n"
                 f"ROLLBACK INSTRUCTIONS:\n"
-                f"1. {restore_hint}\n"
-                f"2. git checkout ho-prod-{current_version}\n"
-                f"3. Verify: SELECT * FROM half_orm_meta.hop_release ORDER BY id DESC LIMIT 1;\n"
-                f"4. Fix the failing patch and retry upgrade"
+                + "\n".join(f"{i}. {step}" for i, step in enumerate(steps, 1))
             ) from e
 
         # Prune local ho-prod-* branches whose remote counterpart was deleted at promote time
         self._repo.hgit.prune_local_branches(pattern="ho-prod-*", exclude_current=True)
+        self._prune_venv_backups()
 
         # Keep snapshot for rollback — suggest archival dump for long-term storage
         if snapshot_name:
@@ -1810,6 +1828,96 @@ class ReleaseManager:
 
         return backup_file
 
+
+    def _read_release_file(self, version: str, path: str) -> Optional[str]:
+        """A file of release `version`, read from its ho-prod-X.Y.Z branch
+        without checking it out (fetched by _release_hop_version).
+
+        Raises:
+            KeyError: The branch cannot be read
+        Returns:
+            The file's text, or None when the release has no such file.
+        """
+        git_repo = self._repo.hgit._HGit__git_repo
+        branch = f"ho-prod-{version}"
+        for ref in (f'origin/{branch}', branch):
+            try:
+                git_repo.git.rev_parse('--verify', '--quiet', f'{ref}^{{commit}}')
+            except Exception:
+                continue
+            try:
+                return git_repo.git.show(f'{ref}:{path}')
+            except Exception:
+                return None
+        raise KeyError(branch)
+
+    def _prune_venv_backups(self) -> None:
+        """Remove the copies of .venv whose release can no longer be rolled
+        back to: .hop/backups/venv-X.Y.Z goes with branch ho-prod-X.Y.Z."""
+        backups_dir = Path(self._repo.base_dir) / '.hop' / 'backups'
+        if not backups_dir.is_dir():
+            return
+        branches = {head.name for head in self._repo.hgit._HGit__git_repo.heads}
+        for backup in backups_dir.glob('venv-*'):
+            version = backup.name[len('venv-'):]
+            if backup.is_dir() and f'ho-prod-{version}' not in branches:
+                shutil.rmtree(backup)
+
+    def _prepare_project_venv(
+        self, current_version: str, upgrade_path: List[str]
+    ) -> Optional[Path]:
+        """
+        Install the target release's dependencies into .venv before the
+        database is touched, after copying .venv aside.
+
+        Nothing is done without .venv, or when no release of the path
+        changes the dependencies. Otherwise .venv is copied to
+        .hop/backups/venv-<current version> -- releases applied before a
+        failing patch may still change it (each one is synced as it is
+        checked out), and the rollback instructions put the copy back --,
+        then the target's requirements are installed. If that fails, .venv
+        is restored at once and the upgrade stops: nothing has changed.
+        The copy is removed with branch ho-prod-<current version>
+        (_prune_venv_backups).
+
+        Returns:
+            The copy of .venv, or None when none was needed.
+
+        Raises:
+            ReleaseManagerError: The dependencies cannot be installed
+        """
+        base_dir = Path(self._repo.base_dir)
+        if not upgrade_path or not has_project_venv(base_dir):
+            return None
+
+        def contents(version):
+            return {name: self._read_release_file(version, name)
+                    for name in DEPENDENCY_FILES}
+
+        try:
+            releases = {version: contents(version) for version in upgrade_path}
+        except KeyError as e:
+            raise ReleaseManagerError(f"Cannot read branch {e.args[0]}") from e
+
+        installed = recorded_fingerprint(base_dir)
+        if all(fingerprint_of(c) == installed for c in releases.values()):
+            return None
+
+        target = upgrade_path[-1]
+        backup = backup_venv(
+            base_dir, base_dir / '.hop' / 'backups' / f'venv-{current_version}')
+        try:
+            install_requirements(base_dir, requirements_of(
+                releases[target], lambda path: self._read_release_file(target, path)))
+        except VenvSetupError as e:
+            restore_venv(base_dir, backup)
+            raise ReleaseManagerError(
+                f"The dependencies of release {target} cannot be installed; "
+                f".venv was restored, nothing was changed: {e}"
+            ) from e
+        click.echo(f"  ✓ Dependencies of release {target} installed "
+                   f"(.venv saved in {backup.relative_to(base_dir)})")
+        return backup
 
     def _release_hop_version(self, version: str) -> Optional[str]:
         """The half_orm_dev version release `version` was made with.
@@ -2005,6 +2113,15 @@ class ReleaseManager:
         # Read patches from release file
         release_file = f"{version}.txt"
         patches = self.read_release_patches(release_file)
+
+        # The release may change the application's dependencies, even
+        # without any patch to apply.
+        try:
+            sync_project_venv(Path(self._repo.base_dir))
+        except VenvSetupError as e:
+            raise ReleaseManagerError(
+                f"Failed to install the dependencies of release {version}: {e}"
+            ) from e
 
         # Apply each patch sequentially
         for patch_id in patches:

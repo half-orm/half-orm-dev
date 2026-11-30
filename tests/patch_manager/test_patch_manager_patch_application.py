@@ -7,6 +7,7 @@ d'exécution SQL/Python utilisant les fixtures du conftest.py.
 
 import pytest
 import subprocess
+import sys
 from pathlib import Path
 from unittest.mock import Mock, patch as mock_patch
 
@@ -14,10 +15,23 @@ from half_orm_dev.patch_manager import (
     PatchManager,
     PatchManagerError
 )
+from half_orm_dev.venv_setup import (
+    VenvSetupError, STAMP_FILE, dependencies_fingerprint, _venv_bin_paths)
 from half_orm_dev.file_executor import (
     execute_sql_file, execute_python_file,
     FileExecutionError
 )
+
+
+def _project_venv(project_dir):
+    """A .venv up to date with the project's dependencies; its python is a
+    link to the current interpreter."""
+    python, _ = _venv_bin_paths(project_dir / '.venv')
+    python.parent.mkdir(parents=True)
+    python.symlink_to(sys.executable)
+    (project_dir / '.venv' / STAMP_FILE).write_text(
+        dependencies_fingerprint(project_dir))
+    return python
 
 
 class TestApplyPatchFiles:
@@ -97,6 +111,45 @@ class TestApplyPatchFiles:
         applied_files = patch_mgr.apply_patch_files("456-import-project", mock_database)
 
         assert applied_files == ["use_package.py"]
+
+    def test_apply_patch_files_python_runs_in_project_venv(
+            self, patch_manager, mock_database, capsys):
+        """With a .venv, patch scripts run with its interpreter: they see the
+        project's dependencies, not half_orm_dev's environment."""
+        patch_mgr, repo, temp_dir, patches_dir = patch_manager
+        venv_python = _project_venv(Path(repo.base_dir))
+
+        patch_path = patches_dir / "456-venv"
+        patch_path.mkdir()
+        (patch_path / "which.py").write_text("import sys\nprint(sys.executable)")
+
+        patch_mgr.apply_patch_files("456-venv", mock_database)
+
+        assert f"which.py: {venv_python}" in capsys.readouterr().out
+
+    def test_apply_patch_files_installs_changed_dependencies_first(
+            self, patch_manager, mock_database):
+        patch_mgr, repo, temp_dir, patches_dir = patch_manager
+        (patches_dir / "456-deps").mkdir()
+
+        with mock_patch('half_orm_dev.patch_manager.sync_project_venv') as sync:
+            patch_mgr.apply_patch_files("456-deps", mock_database)
+
+        sync.assert_called_once_with(Path(repo.base_dir))
+
+    def test_apply_patch_files_dependencies_failure_stops_before_files(
+            self, patch_manager, mock_database):
+        patch_mgr, repo, temp_dir, patches_dir = patch_manager
+        patch_path = patches_dir / "456-deps-fail"
+        patch_path.mkdir()
+        (patch_path / "01.sql").write_text("SELECT 1;")
+
+        with mock_patch('half_orm_dev.patch_manager.sync_project_venv',
+                        side_effect=VenvSetupError("no matching distribution")):
+            with pytest.raises(PatchManagerError, match="no matching distribution"):
+                patch_mgr.apply_patch_files("456-deps-fail", mock_database)
+
+        mock_database.execute_query.assert_not_called()
 
     def test_apply_patch_files_empty_patch(self, patch_manager, mock_database):
         """Test applying empty patch."""

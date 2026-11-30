@@ -13,7 +13,8 @@ import pytest
 import subprocess
 from pathlib import Path
 
-from tests.e2e.conftest import run_cmd, pg_port
+from tests.e2e.conftest import (
+    run_cmd, pg_port, make_project_venv, make_local_package, add_dependency)
 
 
 @pytest.fixture(scope="function")
@@ -446,3 +447,88 @@ class TestProductionDataPreservationOnToolMigration:
 
         # THE CRITICAL ASSERTION: data must survive regardless of migration outcome
         assert not admin.ho_is_empty()
+
+def _release_adding_dependency(production_environment, requirement):
+    """Release 0.1.2: a dependency added to pyproject.toml, and a patch
+    script importing hop_e2e_dep."""
+    run_dev = production_environment['run_dev']
+    dev_project = production_environment['dev_env']['project_dir']
+
+    run_dev(['git', 'checkout', 'ho-prod'])
+    run_dev(['half_orm', 'dev', 'release', 'create', 'patch'])  # 0.1.2
+    run_dev(['half_orm', 'dev', 'patch', 'create', '3-new-dependency'])
+    add_dependency(dev_project, requirement)
+    patch_dir = dev_project / 'Patches' / '3-new-dependency'
+    (patch_dir / '01_comments.sql').write_text(
+        "CREATE TABLE public.comments (id SERIAL PRIMARY KEY, content TEXT);\n")
+    (patch_dir / '02_use_dependency.py').write_text(
+        "try:\n"
+        "    import hop_e2e_dep\n"
+        "except ImportError:\n"
+        "    pass  # development has no .venv\n"
+        "else:\n"
+        "    print(hop_e2e_dep.VALUE)\n")
+    run_dev(['half_orm', 'dev', 'patch', 'apply'])
+    run_dev(['git', 'add', '.'])
+    run_dev(['git', 'commit', '-m', 'New dependency', '--no-verify'])
+    run_dev(['half_orm', 'dev', 'patch', 'merge', '--force'])
+    run_dev(['git', 'checkout', 'ho-prod'])
+    run_dev(['half_orm', 'dev', 'release', 'promote', 'prod'])
+    run_dev(['git', 'push', 'origin', '--all'])
+    run_dev(['git', 'push', 'origin', '--tags'])
+
+
+def _tables(db_name):
+    from half_orm.model import Model
+    model = Model(db_name)
+    try:
+        return {row['table_name'] for row in model.execute_query(
+            "SELECT table_name FROM information_schema.tables "
+            "WHERE table_schema = 'public'")}
+    finally:
+        model.disconnect()
+
+
+@pytest.mark.integration
+class TestProductionDependencies:
+    """A release adding a dependency: installed into .venv before the
+    database is touched, with .venv saved for the rollback."""
+
+    def test_dependency_installed_and_venv_saved(self, production_environment):
+        prod_dir = production_environment['prod_project_dir']
+        run_prod = production_environment['run_prod']
+        make_project_venv(prod_dir)
+        dependency = make_local_package(prod_dir.parent.parent / 'hop_e2e_dep')
+        _release_adding_dependency(
+            production_environment, f"hop-e2e-dep @ {dependency.as_uri()}")
+
+        result = run_prod(['half_orm', 'dev', 'upgrade', '--skip-backup', '--yes'],
+                          check=False)
+
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert 'imported from hop_e2e_dep' in result.stdout
+        assert 'comments' in _tables(production_environment['prod_db_name'])
+        assert (prod_dir / '.hop' / 'backups' / 'venv-0.1.1' / 'bin' / 'python').exists()
+        status = run_prod(['git', 'status', '--porcelain']).stdout
+        assert status == ''
+
+    def test_missing_dependency_changes_nothing(self, production_environment):
+        prod_dir = production_environment['prod_project_dir']
+        run_prod = production_environment['run_prod']
+        make_project_venv(prod_dir)
+        venv_files = sorted(p.relative_to(prod_dir) for p in (prod_dir / '.venv').rglob('*'))
+        branch = run_prod(['git', 'branch', '--show-current']).stdout
+        missing = prod_dir.parent.parent / 'nowhere'
+        _release_adding_dependency(
+            production_environment, f"hop-e2e-dep @ {missing.as_uri()}")
+
+        result = run_prod(['half_orm', 'dev', 'upgrade', '--yes'], check=False)
+
+        output = result.stdout + result.stderr
+        assert result.returncode != 0, output
+        assert 'dependencies of release 0.1.2 cannot be installed' in output
+        assert '.venv was restored, nothing was changed' in output
+        assert 'comments' not in _tables(production_environment['prod_db_name'])
+        assert run_prod(['git', 'branch', '--show-current']).stdout == branch
+        assert sorted(p.relative_to(prod_dir) for p in (prod_dir / '.venv').rglob('*')) == venv_files
+        assert not any((prod_dir / '.hop' / 'backups').glob('*'))

@@ -10,8 +10,10 @@ Focused on testing:
 
 import pytest
 from pathlib import Path
-from unittest.mock import Mock, call
+from unittest.mock import Mock, call, patch
 from half_orm_dev.release_manager import ReleaseManager, ReleaseManagerError
+from half_orm_dev.venv_setup import (
+    VenvSetupError, STAMP_FILE, dependencies_fingerprint, _venv_bin_paths)
 
 
 # ============================================================================
@@ -119,6 +121,53 @@ class TestUpgradeProductionPatchFailures:
         assert "ROLLBACK INSTRUCTIONS" in error_msg
         assert "psql" in error_msg
         assert "1.3.5.sql" in error_msg
+
+    def test_dependencies_failure_rolls_back_before_patches(
+            self, release_manager_for_errors):
+        """A release whose dependencies cannot be installed is not applied."""
+        release_mgr, mock_repo, _, _ = release_manager_for_errors
+
+        with patch('half_orm_dev.release_manager.sync_project_venv',
+                   side_effect=VenvSetupError("No matching distribution for pillow")):
+            with pytest.raises(ReleaseManagerError) as exc_info:
+                release_mgr.upgrade_production()
+
+        error_msg = str(exc_info.value)
+        assert "dependencies of release 1.3.6" in error_msg
+        assert "No matching distribution for pillow" in error_msg
+        assert "ROLLBACK INSTRUCTIONS" in error_msg
+        mock_repo.patch_manager.apply_patch_files.assert_not_called()
+
+    def test_dependencies_synced_for_each_release_on_its_branch(
+            self, release_manager_for_errors):
+        """Each ho-prod-X.Y.Z may change them; synced even without patches."""
+        release_mgr, mock_repo, tmp_path, _ = release_manager_for_errors
+        (tmp_path / ".hop" / "releases" / "1.3.7.txt").write_text("")
+        events = []
+        git = mock_repo.hgit._HGit__git_repo.git
+        git.checkout.side_effect = lambda *a: events.append(('checkout', a[-1]))
+
+        with patch('half_orm_dev.release_manager.sync_project_venv',
+                   side_effect=lambda d: events.append(('sync', d))):
+            release_mgr.upgrade_production(skip_backup=True)
+
+        assert events == [
+            ('checkout', 'origin/ho-prod-1.3.6'), ('sync', tmp_path),
+            ('checkout', 'origin/ho-prod-1.3.7'), ('sync', tmp_path),
+        ]
+
+    def test_rollback_without_venv_has_no_dependencies_step(
+            self, release_manager_for_errors):
+        release_mgr, mock_repo, _, _ = release_manager_for_errors
+        mock_repo.patch_manager.apply_patch_files.side_effect = Exception("SQL error")
+
+        with pytest.raises(ReleaseManagerError) as exc_info:
+            release_mgr.upgrade_production()
+
+        error_msg = str(exc_info.value)
+        assert "Reinstall" not in error_msg
+        assert "3. Verify:" in error_msg
+        assert "4. Fix the failing patch" in error_msg
 
     def test_partial_failure_after_first_release(self, release_manager_for_errors):
         """Test failure on second release after first succeeds."""
@@ -445,3 +494,153 @@ class TestUpgradeProductionSnapshotErrors:
 
         assert 'snapshot_used' in result
         assert result['snapshot_used'] == "test_db_hop_snap_1_3_5"
+
+
+# ============================================================================
+# PROJECT .venv: TARGET DEPENDENCIES INSTALLED FIRST, .venv SAVED
+# ============================================================================
+
+OLD_PYPROJECT = '[project]\ndependencies = ["half_orm_dev==2.0.0"]\n'
+NEW_PYPROJECT = '[project]\ndependencies = ["half_orm_dev==2.0.0", "pillow==13.0.0"]\n'
+
+
+@pytest.fixture
+def with_venv(release_manager_for_errors):
+    """Production with a .venv installed for OLD_PYPROJECT; each release's
+    pyproject.toml is read from its branch by git show (`branches`)."""
+    release_mgr, mock_repo, tmp_path, backups_dir = release_manager_for_errors
+    (tmp_path / "pyproject.toml").write_text(OLD_PYPROJECT)
+    python, _ = _venv_bin_paths(tmp_path / ".venv")
+    python.parent.mkdir(parents=True)
+    python.write_text("old interpreter")
+    (tmp_path / ".venv" / STAMP_FILE).write_text(dependencies_fingerprint(tmp_path))
+
+    branches = {"1.3.6": OLD_PYPROJECT, "1.3.7": OLD_PYPROJECT}
+
+    def show(spec):
+        ref, path = spec.split(":", 1)
+        version = ref.rsplit("ho-prod-", 1)[1]
+        if path == "pyproject.toml":
+            return branches[version].rstrip("\n")  # as git show returns it
+        raise Exception(f"fatal: path '{path}' does not exist")
+
+    git = mock_repo.hgit._HGit__git_repo.git
+    git.show.side_effect = show
+    current = Mock()
+    current.name = "ho-prod-1.3.5"  # the branch production is on
+    mock_repo.hgit._HGit__git_repo.heads = [current]
+    mock_repo.base_dir = tmp_path
+    events = []
+    mock_repo.database.execute_pg_command.side_effect = (
+        lambda *a, **k: events.append("pg_dump"))
+    mock_repo.patch_manager.apply_patch_files.side_effect = (
+        lambda *a, **k: events.append("patch"))
+    with patch('half_orm_dev.release_manager.sync_project_venv'):
+        yield release_mgr, mock_repo, tmp_path, branches, events
+
+
+class TestUpgradeProductionProjectVenv:
+
+    def test_unchanged_dependencies_install_nothing(self, with_venv):
+        release_mgr, _, tmp_path, _, _ = with_venv
+
+        with patch('half_orm_dev.release_manager.install_requirements') as install:
+            release_mgr.upgrade_production()
+
+        install.assert_not_called()
+        assert not any((tmp_path / ".hop" / "backups").glob("venv-*"))
+
+    def test_target_dependencies_installed_before_the_database_backup(self, with_venv):
+        release_mgr, _, tmp_path, branches, events = with_venv
+        branches["1.3.7"] = NEW_PYPROJECT
+
+        with patch('half_orm_dev.release_manager.install_requirements',
+                   side_effect=lambda d, r: events.append(("install", r))):
+            release_mgr.upgrade_production()
+
+        assert events[0] == ("install", ["half_orm_dev==2.0.0", "pillow==13.0.0"])
+        assert events[1:] == ["pg_dump", "patch", "patch", "patch"]
+        backup = tmp_path / ".hop" / "backups" / "venv-1.3.5"
+        assert (backup / "bin" / "python").read_text() == "old interpreter"
+
+    def test_failed_install_restores_venv_and_changes_nothing(self, with_venv):
+        release_mgr, _, tmp_path, branches, events = with_venv
+        branches["1.3.7"] = NEW_PYPROJECT
+
+        def half_install(project_dir, requirements):
+            (project_dir / ".venv" / "bin" / "python").write_text("half installed")
+            raise VenvSetupError("No matching distribution for pillow==13.0.0")
+
+        with patch('half_orm_dev.release_manager.install_requirements',
+                   side_effect=half_install):
+            with pytest.raises(ReleaseManagerError) as exc_info:
+                release_mgr.upgrade_production()
+
+        error_msg = str(exc_info.value)
+        assert "dependencies of release 1.3.7 cannot be installed" in error_msg
+        assert ".venv was restored, nothing was changed" in error_msg
+        assert "ROLLBACK" not in error_msg
+        assert events == []
+        assert (tmp_path / ".venv" / "bin" / "python").read_text() == "old interpreter"
+        assert not (tmp_path / ".hop" / "backups" / "venv-1.3.5").exists()
+
+    def test_rollback_instructions_restore_the_saved_venv(self, with_venv):
+        release_mgr, mock_repo, _, branches, _ = with_venv
+        branches["1.3.7"] = NEW_PYPROJECT
+        mock_repo.patch_manager.apply_patch_files.side_effect = Exception("SQL error")
+
+        with patch('half_orm_dev.release_manager.install_requirements'):
+            with pytest.raises(ReleaseManagerError) as exc_info:
+                release_mgr.upgrade_production()
+
+        assert ("2. git checkout ho-prod-1.3.5\n"
+                "3. Restore .venv: rm -rf .venv && mv .hop/backups/venv-1.3.5 .venv\n"
+                "4. Verify:") in str(exc_info.value)
+
+    def test_change_in_an_intermediate_release_saves_venv(self, with_venv):
+        """Each release is synced as it is checked out: 1.3.6 changes .venv
+        even if 1.3.7 comes back to the installed dependencies."""
+        release_mgr, _, tmp_path, branches, _ = with_venv
+        branches["1.3.6"] = NEW_PYPROJECT
+
+        with patch('half_orm_dev.release_manager.install_requirements') as install:
+            release_mgr.upgrade_production()
+
+        assert (tmp_path / ".hop" / "backups" / "venv-1.3.5").is_dir()
+        install.assert_called_once_with(tmp_path, ["half_orm_dev==2.0.0"])
+
+    def test_saved_venv_goes_with_its_production_branch(self, with_venv):
+        """venv-X.Y.Z is kept as long as ho-prod-X.Y.Z, which the upgrade
+        prunes when origin deleted it."""
+        release_mgr, mock_repo, tmp_path, branches, _ = with_venv
+        branches["1.3.7"] = NEW_PYPROJECT
+        backups = tmp_path / ".hop" / "backups"
+        (backups / "venv-1.3.3").mkdir(parents=True)  # branch pruned
+        (backups / "venv-1.3.4").mkdir()               # branch kept
+        heads = []
+        for name in ("ho-prod", "ho-prod-1.3.4", "ho-prod-1.3.5", "ho-prod-1.3.7"):
+            head = Mock()
+            head.name = name
+            heads.append(head)
+        mock_repo.hgit._HGit__git_repo.heads = heads
+
+        with patch('half_orm_dev.release_manager.install_requirements'):
+            release_mgr.upgrade_production()
+
+        assert sorted(p.name for p in backups.glob("venv-*")) == [
+            "venv-1.3.4", "venv-1.3.5"]
+        mock_repo.hgit.prune_local_branches.assert_called_once_with(
+            pattern="ho-prod-*", exclude_current=True)
+
+    def test_copy_of_a_failed_attempt_is_replaced(self, with_venv):
+        release_mgr, _, tmp_path, branches, _ = with_venv
+        branches["1.3.7"] = NEW_PYPROJECT
+        stale = tmp_path / ".hop" / "backups" / "venv-1.3.5"
+        stale.mkdir(parents=True)
+        (stale / "stale").touch()
+
+        with patch('half_orm_dev.release_manager.install_requirements'):
+            release_mgr.upgrade_production()
+
+        assert not (stale / "stale").exists()
+        assert (stale / "bin" / "python").read_text() == "old interpreter"

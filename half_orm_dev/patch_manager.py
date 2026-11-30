@@ -23,6 +23,7 @@ from packaging.version import Version, InvalidVersion
 from half_orm import utils
 from half_orm_dev import modules
 from half_orm_dev.release_file import ReleaseFile, ReleaseFileError
+from half_orm_dev.venv_setup import sync_project_venv, VenvSetupError
 from half_orm_dev.file_executor import (
     execute_sql_file, execute_sql_file_psql, execute_python_file,
     FileExecutionError
@@ -668,6 +669,13 @@ class PatchManager:
             error_msg = "; ".join(structure.validation_errors)
             raise PatchManagerError(f"Cannot apply invalid patch {patch_id}: {error_msg}")
 
+        # The project's .venv gets the dependencies of the code being
+        # applied before any script runs, and runs its Python scripts.
+        try:
+            venv_python = sync_project_venv(Path(self._base_dir))
+        except VenvSetupError as e:
+            raise PatchManagerError(str(e)) from e
+
         # Apply files in lexicographic order
         for patch_file in structure.files:
             if patch_file.is_sql:
@@ -691,7 +699,8 @@ class PatchManager:
                     # goes on its PYTHONPATH so it can import the project's
                     # package, as bootstrap scripts already can.
                     output = execute_python_file(
-                        patch_file.path, project_root=Path(self._base_dir))
+                        patch_file.path, project_root=Path(self._base_dir),
+                        python=venv_python)
                     if output:
                         print(f"Python output from {patch_file.name}: {output}")
                 except FileExecutionError as e:

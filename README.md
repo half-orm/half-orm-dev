@@ -175,6 +175,23 @@ half_orm dev clone https://github.com/user/project.git
 cd project
 ```
 
+**Project dependencies.** When the project has a `requirements.txt`, the
+clone gets a `.venv` with the project installed in it (`pip install -e .`,
+plus `-r requirements.txt`). Whenever a `.venv` exists — made by the clone or
+by hand — applying patches (`patch apply`, `upgrade`) installs the
+dependencies again if `pyproject.toml` or `requirements.txt` changed, and
+runs the patches' Python scripts with `.venv`'s interpreter. A release adding
+a dependency therefore brings it in before its scripts run. Without `.venv`,
+nothing is created and scripts run with the interpreter of half-orm-dev.
+
+In production, when a release of the upgrade changes the dependencies,
+`upgrade` first copies `.venv` to `.hop/backups/venv-<current version>`,
+then installs the target release's dependencies — before the database backup
+and before any checkout. If they cannot be installed, `.venv` is put back and
+the upgrade stops: nothing was changed. If a patch fails later, the rollback
+instructions include putting the copy back. The copy is removed with its
+`ho-prod-X.Y.Z` branch.
+
 ### Basic Development Workflow
 
 ```bash

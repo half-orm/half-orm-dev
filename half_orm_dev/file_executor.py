@@ -67,7 +67,8 @@ def execute_sql_file_psql(file_path: Path, database, database_name: str) -> None
 
 
 def execute_python_file(
-    file_path: Path, cwd: Optional[Path] = None, project_root: Optional[Path] = None
+    file_path: Path, cwd: Optional[Path] = None, project_root: Optional[Path] = None,
+    python: Optional[Path] = None,
 ) -> str:
     """
     Execute Python script as subprocess.
@@ -80,6 +81,8 @@ def execute_python_file(
             `python file_path.py` already puts file_path's own directory on
             sys.path automatically - this is only needed for anything else,
             such as the project root.
+        python: Interpreter to run the script with, e.g. the project
+            venv's (default: the one running half_orm_dev)
 
     Returns:
         stdout from the script execution
@@ -100,7 +103,7 @@ def execute_python_file(
 
     try:
         result = subprocess.run(
-            [sys.executable, str(file_path)],
+            [str(python or sys.executable), str(file_path)],
             cwd=cwd,
             env=env,
             capture_output=True,

@@ -6,6 +6,8 @@ the complete half-orm-dev workflow with actual CLI commands.
 """
 
 import os
+import re
+import site
 import sys
 import pytest
 import subprocess
@@ -156,6 +158,45 @@ def _cli_is_the_working_tree():
             f"Fix it with: pip install -e {repo_root}",
             returncode=1,
         )
+
+
+def make_project_venv(project_dir):
+    """A .venv seeing half_orm_dev's environment, so that the project's
+    `half_orm_dev==X` requirement is already met there."""
+    subprocess.run([sys.executable, '-m', 'venv', str(project_dir / '.venv')],
+                   check=True)
+    venv_site = next((project_dir / '.venv' / 'lib').glob('python*/site-packages'))
+    (venv_site / 'half_orm_dev_env.pth').write_text(
+        ''.join(f"import site; site.addsitedir({path!r})\n"
+                for path in site.getsitepackages()))
+    return project_dir / '.venv' / 'bin' / 'python'
+
+
+def make_local_package(directory):
+    """A package outside any index: hop_e2e_dep."""
+    (directory / 'hop_e2e_dep').mkdir(parents=True)
+    (directory / 'hop_e2e_dep' / '__init__.py').write_text(
+        "VALUE = 'imported from hop_e2e_dep'\n")
+    (directory / 'pyproject.toml').write_text(
+        '[build-system]\n'
+        'requires = ["setuptools"]\n'
+        'build-backend = "setuptools.build_meta"\n'
+        '[project]\n'
+        'name = "hop-e2e-dep"\n'
+        'version = "1.0"\n')
+    return directory
+
+
+def add_dependency(project_dir, requirement):
+    """Add a requirement to the project's pyproject.toml."""
+    pyproject = project_dir / 'pyproject.toml'
+    text = pyproject.read_text()
+    # The test origin is a local path, which init copies as Homepage: not
+    # a URL setuptools accepts, so `pip install -e .` would fail.
+    text = re.sub(r'^Homepage = .*$', 'Homepage = "https://example.com/project"',
+                  text, flags=re.MULTILINE)
+    pyproject.write_text(text.replace(
+        'dependencies = [\n', f'dependencies = [\n    "{requirement}",\n', 1))
 
 
 def run_cmd(cmd, cwd=None, env=None, input_text=None, check=True):
