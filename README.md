@@ -4,6 +4,12 @@
 
 > **Please report any issues at [GitHub Issues](https://github.com/half-orm/half-orm-dev/issues)**
 
+> **Only the latest alpha is supported.** Upgrade regularly: each version
+> migrates projects from the previous ones (`half_orm dev migrate`), but
+> migrations from older alphas are best effort, and older alphas receive no
+> fixes. In particular, half-orm-dev 0.17 relies on half-orm 0.17, which is
+> no longer maintained.
+
 > ### ⚠️ 2.0.0-a3: `patch apply` and `patch merge` stop instead of losing work
 >
 > **`patch apply` no longer deletes uncommitted business code.** A module whose
