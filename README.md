@@ -155,7 +155,8 @@ half_orm dev init myproject --database mydb --git-origin ~/repos/myproject.git
 This is how half-orm-dev's own end-to-end tests run. Keep in mind that the
 bare repository is then your only copy besides the working tree: back it up.
 To move to a server later, push it there and run
-`half_orm dev set-git-origin <url>`.
+`half_orm dev set-git-origin <url>`. A local origin gives `pyproject.toml`
+no `Homepage` (setuptools only accepts a URL); `set-git-origin` adds it.
 
 **Mirrors.** The `git_origin` recorded in `.hop/config` is the project's
 reference repository. A clone whose own `origin` is another repository -

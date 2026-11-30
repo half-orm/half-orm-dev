@@ -38,8 +38,9 @@ class TestSetGitOrigin:
         run(['half_orm', 'dev', 'set-git-origin', new_origin])
 
         pyproject = (project_dir / 'pyproject.toml').read_text()
-        # new_origin is a local path — _git_origin_to_https passthrough
-        assert new_origin.rstrip('.git') in pyproject or 'Homepage' in pyproject
+        # A local path is no URL setuptools accepts as Homepage: none.
+        assert 'Homepage' not in pyproject
+        assert new_origin not in pyproject
 
     def test_set_git_origin_updates_git_remote(self, initialized_project):
         """git remote origin is updated."""

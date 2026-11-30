@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import filecmp
 import json
+import urllib.parse
 import urllib.request
 import time
 import keyword
@@ -41,29 +42,69 @@ def _git_origin_to_https(git_origin: str) -> str:
     """Convert a git remote URL to its HTTPS equivalent for use as Homepage.
 
     Handles:
-      - git@<host>:<path>  → https://<host>/<path>
-      - https://...        → unchanged
-      - git://...          → https://...
-      - ssh://git@<host>/  → https://<host>/
+      - [user@]<host>:<path>          → https://<host>/<path>  (scp-like)
+      - https://... / http://...      → unchanged, credentials removed
+      - git://...                     → https://...
+      - ssh://[user@]<host>[:port]/   → https://<host>/
     Strips trailing .git suffix.
+
+    An origin that is no network address -- a local path, file://... --
+    gives '': setuptools only accepts a URL with a host as Homepage, and
+    `pip install -e .` fails on anything else.
     """
-    if not git_origin:
+    if not git_origin or not git_origin.strip():
         return ''
-    url = git_origin.strip().removesuffix('.git')
-    if url.startswith('git@'):
-        # git@github.com:user/repo → https://github.com/user/repo
-        url = url[len('git@'):]
-        url = url.replace(':', '/', 1)
-        return f'https://{url}'
-    if url.startswith('git://'):
-        return 'https://' + url[len('git://'):]
-    if url.startswith('ssh://'):
-        # ssh://git@github.com/user/repo → https://github.com/user/repo
-        url = url[len('ssh://'):]
-        if url.startswith('git@'):
-            url = url[len('git@'):]
-        return f'https://{url}'
-    return url
+    url = git_origin.strip().removesuffix('/').removesuffix('.git')
+    if '://' in url:
+        try:
+            parts = urllib.parse.urlsplit(url)
+            host, port = parts.hostname, parts.port
+        except ValueError:  # invalid port
+            return ''
+        if not host or parts.scheme not in ('http', 'https', 'git', 'ssh'):
+            return ''
+        if parts.scheme in ('http', 'https'):
+            netloc = host + (f':{port}' if port else '')
+            return f'{parts.scheme}://{netloc}{parts.path}'
+        return f'https://{host}{parts.path}'
+    # scp-like [user@]host:path -- not a path (C:\..., ./a:b, /a:b)
+    match = re.match(r'^(?:[^@/]+@)?([^:/\\]{2,}):(.+)$', url)
+    if match:
+        host, path = match.groups()
+        return f'https://{host}/{path.lstrip("/")}'
+    return ''
+
+
+_HOMEPAGE_LINE = re.compile(r'^Homepage\s*=.*\n?', re.MULTILINE)
+
+
+def _set_pyproject_homepage(pyproject: str, homepage: str) -> str:
+    """
+    pyproject.toml text with its [project.urls] Homepage set to homepage,
+    or removed when homepage is '' -- with [project.urls], once empty.
+    """
+    if homepage:
+        line = f'Homepage = "{homepage}"\n'
+        if _HOMEPAGE_LINE.search(pyproject):
+            return _HOMEPAGE_LINE.sub(lambda m: line, pyproject, count=1)
+        header = re.search(r'^\[project\.urls\]\s*\n', pyproject, re.MULTILINE)
+        if header:
+            return pyproject[:header.end()] + line + pyproject[header.end():]
+        return pyproject.rstrip('\n') + '\n\n[project.urls]\n' + line
+    pyproject = _HOMEPAGE_LINE.sub('', pyproject, count=1)
+    # [project.urls] left with no entry before the next table or the end
+    return re.sub(r'^\[project\.urls\]\s*\n(?=\s*(?:\[|\Z))', '',
+                  pyproject, count=1, flags=re.MULTILINE)
+
+
+def _homepage_is_valid(pyproject: str) -> bool:
+    """False when [project.urls] Homepage is set to something setuptools
+    refuses (no scheme or no host); True when it is a URL or absent."""
+    match = re.search(r'^Homepage\s*=\s*"([^"]*)"', pyproject, re.MULTILINE)
+    if not match:
+        return True
+    parts = urllib.parse.urlsplit(match.group(1))
+    return bool(parts.scheme and parts.netloc)
 
 
 def _pg_command_error_detail(e: Exception) -> str:
@@ -2528,12 +2569,13 @@ INSERT INTO public.roles (name) VALUES ('admin'), ('user');
         # Format templates with project variables
         package_name = self.__config.package_name
 
-        pyproject = pyproject_template.format(
+        homepage = _git_origin_to_https(self.git_origin)
+        pyproject = _set_pyproject_homepage(pyproject_template.format(
             dbname=package_name,
             package_name=package_name,
             half_orm_dev_version=hop_version(),
-            homepage=_git_origin_to_https(self.git_origin)
-        )
+            homepage=homepage
+        ), homepage)
 
         readme = readme_template.format(
             hop_version=hop_version(),

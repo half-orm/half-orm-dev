@@ -6,7 +6,6 @@ the complete half-orm-dev workflow with actual CLI commands.
 """
 
 import os
-import re
 import site
 import sys
 import pytest
@@ -191,10 +190,6 @@ def add_dependency(project_dir, requirement):
     """Add a requirement to the project's pyproject.toml."""
     pyproject = project_dir / 'pyproject.toml'
     text = pyproject.read_text()
-    # The test origin is a local path, which init copies as Homepage: not
-    # a URL setuptools accepts, so `pip install -e .` would fail.
-    text = re.sub(r'^Homepage = .*$', 'Homepage = "https://example.com/project"',
-                  text, flags=re.MULTILINE)
     pyproject.write_text(text.replace(
         'dependencies = [\n', f'dependencies = [\n    "{requirement}",\n', 1))
 

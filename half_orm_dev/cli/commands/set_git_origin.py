@@ -2,10 +2,9 @@
 set-git-origin command - Update the git remote origin URL
 """
 
-import re
 import click
 from pathlib import Path
-from half_orm_dev.repo import Repo, _git_origin_to_https
+from half_orm_dev.repo import Repo, _git_origin_to_https, _set_pyproject_homepage
 
 
 @click.command('set-git-origin')
@@ -45,16 +44,14 @@ def set_git_origin(new_origin):
     if pyproject_path.exists():
         content = pyproject_path.read_text()
         new_homepage = _git_origin_to_https(new_origin)
-        new_content = re.sub(
-            r'^(Homepage\s*=\s*).*$',
-            f'\\1"{new_homepage}"',
-            content,
-            flags=re.MULTILINE
-        )
+        new_content = _set_pyproject_homepage(content, new_homepage)
         if new_content != content:
             pyproject_path.write_text(new_content)
             additional_files.append('pyproject.toml')
-            click.echo(f"  ✓ pyproject.toml Homepage → '{new_homepage}'")
+            if new_homepage:
+                click.echo(f"  ✓ pyproject.toml Homepage → '{new_homepage}'")
+            else:
+                click.echo("  ✓ pyproject.toml Homepage removed (the origin is no URL)")
 
     # 3. Update git remote
     try:
