@@ -2634,28 +2634,38 @@ class ReleaseManager:
         return result
 
     def _cleanup_old_prod_branches(self, current_version: str, retention: int = 3) -> list:
-        """Remove ho-prod-* branches from remote beyond the retention window.
+        """Remove ho-prod-* branches beyond the retention window.
 
         Keeps the last `retention` versions (including current_version).
         Called at promote-prod time so production servers get a clean slate
-        on the next fetch --prune.
+        on the next fetch --prune. The local copies older than the window
+        go too: left behind, `check` would report them as stale after
+        every promotion (#63).
         """
-        remote_branches = self._repo.hgit.get_remote_branches()
-        prod_branches = []
-        for rb in remote_branches:
-            name = rb.replace('origin/', '')
-            if name.startswith('ho-prod-'):
-                version_str = name[len('ho-prod-'):]
-                try:
-                    prod_branches.append((Version(version_str), name))
-                except InvalidVersion:
-                    pass
-        prod_branches.sort(key=lambda x: x[0])
-        to_delete = prod_branches[:-retention] if len(prod_branches) > retention else []
+        def prod_versions(names):
+            versions = {}
+            for name in names:
+                if name.startswith('ho-prod-'):
+                    try:
+                        versions[name] = Version(name[len('ho-prod-'):])
+                    except InvalidVersion:
+                        pass
+            return versions
+
+        hgit = self._repo.hgit
+        remote = prod_versions(rb.replace('origin/', '') for rb in hgit.get_remote_branches())
+        if len(remote) < retention:
+            return []
+        oldest_kept = sorted(remote.values())[-retention]
+        local = prod_versions(hgit.get_local_branches(pattern='ho-prod-*'))
+        prod_branches = sorted((v, n) for n, v in {**local, **remote}.items() if v < oldest_kept)
         deleted = []
-        for _, branch_name in to_delete:
+        for _, branch_name in prod_branches:
             try:
-                self._repo.hgit.delete_remote_branch(branch_name)
+                if branch_name in remote:
+                    hgit.delete_remote_branch(branch_name)
+                if branch_name in local:
+                    hgit.delete_branch(branch_name, force=True)
                 deleted.append(branch_name)
                 click.echo(f"  ✓ Removed old production branch {branch_name}")
             except Exception as e:
