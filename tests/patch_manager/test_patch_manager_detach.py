@@ -268,3 +268,32 @@ class TestDetachPatchEdgeCases:
         assert '123-feature' not in patches
         assert '456-staged' in patches  # Staged patch preserved
         assert '999-other' in patches    # Other candidate preserved
+
+class TestDetachExistingDestination:
+    """#62: git mv into an existing Patches/orphaned/<id> nested the directory."""
+
+    def test_detach_refuses_existing_orphaned_copy(self, patch_manager_for_detach):
+        pm, repo, tmp_path, releases_dir, patches_dir = patch_manager_for_detach
+        (patches_dir / 'orphaned' / '123-feature').mkdir()
+        toml_before = (releases_dir / '0.17.0-patches.toml').read_text()
+
+        with pytest.raises(PatchManagerError, match="two directories") as e:
+            pm.detach_patch('123-feature')
+
+        assert 'Patches/123-feature' in str(e.value)
+        assert 'Patches/orphaned/123-feature' in str(e.value)
+        assert 'Nothing was changed' in str(e.value)
+        repo.hgit.mv.assert_not_called()
+        repo.commit_and_sync_to_active_branches.assert_not_called()
+        assert (releases_dir / '0.17.0-patches.toml').read_text() == toml_before
+
+
+def test_move_into_existing_directory_refused(patch_manager_for_detach):
+    """#62: `git mv` into an existing directory nests the source in it."""
+    pm, repo, tmp_path, releases_dir, patches_dir = patch_manager_for_detach
+
+    with pytest.raises(PatchManagerError, match="two directories"):
+        pm._move_patch_directory(
+            '456-staged', patches_dir / '123-feature', patches_dir / 'staged' / '456-staged')
+
+    repo.hgit.mv.assert_not_called()

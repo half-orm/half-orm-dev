@@ -1919,6 +1919,8 @@ class PatchManager:
         except Exception as e:
             raise PatchManagerError(f"Failed to checkout {release_branch}: {e}")
 
+        release_head = self._repo.hgit._HGit__git_repo.head.commit.hexsha
+
         # 5. Merge patch branch into release branch
         try:
             self._repo.hgit.merge(patch_branch, message=f'''[HOP] Merge #{patch_id} into %"{version}"''')
@@ -1948,8 +1950,19 @@ class PatchManager:
         # 5b. Get merge commit hash
         merge_commit = self._repo.hgit.last_commit()
 
-        # 6. Move from candidates to stage (with merge commit hash)
-        self._move_patch_to_stage(patch_id, version, merge_commit)
+        # 6. Move from candidates to stage (with merge commit hash).
+        # Refused when the merge leaves the patch at both Patches/<id> and
+        # Patches/staged/<id> (#62): the merge is undone, the release
+        # branch is left as it was found.
+        try:
+            self._move_patch_to_stage(patch_id, version, merge_commit)
+        except PatchManagerError:
+            self._repo.hgit._HGit__git_repo.git.reset('--hard', release_head)
+            try:
+                self._repo.hgit.checkout(current_branch)
+            except GitCommandError:
+                pass
+            raise
 
         # 7. ATOMIC TRANSACTION: All commits local, then push all at once
         # Save current branch and prepare for atomic transaction
@@ -3036,9 +3049,7 @@ class PatchManager:
             new_path = self.get_patch_directory_path(patch_id, "staged")
 
             if old_path.exists():
-                staged_dir = new_path.parent
-                staged_dir.mkdir(exist_ok=True)
-                self._repo.hgit.mv(str(old_path), str(new_path))
+                self._move_patch_directory(patch_id, old_path, new_path)
             elif new_path.exists():
                 # Directory already in staged position — a previous partial run moved it
                 # but the commit was never completed (e.g. interrupted by hop migrate).
@@ -3117,6 +3128,12 @@ class PatchManager:
         # detachment is committed (cf. _check_patch_branch_movable).
         patch_branch = f"{PATCH_BRANCH_PREFIX}{patch_id}"
         self._check_patch_branch_movable(patch_branch, allow_ahead=True)
+        orphaned_path = self.get_patch_directory_path(patch_id, "orphaned")
+        if orphaned_path.exists():
+            raise self._two_copies_error(
+                patch_id,
+                [self._relative(self.get_patch_directory_path(patch_id, "candidate")),
+                 self._relative(orphaned_path)])
 
         # 3. Remove from TOML
         release_file = ReleaseFile(version, self._releases_dir)
@@ -3135,8 +3152,7 @@ class PatchManager:
             self._take_patch_directory_from(patch_branch, [old_path])
 
         if old_path.exists():
-            orphaned_dir.mkdir(exist_ok=True)
-            self._repo.hgit.mv(str(old_path), str(new_path))
+            self._move_patch_directory(patch_id, old_path, new_path)
 
         # 5. Update cache
         self._update_patch_status_cache(patch_id, "orphaned")
@@ -3241,13 +3257,16 @@ class PatchManager:
                 f"nor {patch_branch} exists, locally or on origin."
             )
 
+        orphaned_path = self._schema_patches_dir / "orphaned" / patch_id
+        new_path = self._schema_patches_dir / patch_id
+        if orphaned_path.exists() and new_path.exists():
+            raise self._two_copies_error(
+                patch_id, [self._relative(new_path), self._relative(orphaned_path)])
+
         release_file.add_patch(patch_id)
         self._repo.hgit.add(str(release_file.file_path))
 
         # 4. Move directory from orphaned/ to root
-        orphaned_path = self._schema_patches_dir / "orphaned" / patch_id
-        new_path = self._schema_patches_dir / patch_id
-
         # Not recorded on this branch (detached before the fix of #61 from
         # another branch): taken from the patch's own branch.
         if not orphaned_path.exists() and not new_path.exists():
@@ -3259,7 +3278,7 @@ class PatchManager:
                 self._repo.hgit.add(self._relative(new_path))
 
         if orphaned_path.exists():
-            self._repo.hgit.mv(str(orphaned_path), str(new_path))
+            self._move_patch_directory(patch_id, orphaned_path, new_path)
 
         # 5. Update cache
         self._update_patch_status_cache(patch_id, "candidate")
@@ -3288,6 +3307,29 @@ class PatchManager:
     # ------------------------------------------------------------------
     # Patch branch moves (detach / attach)
     # ------------------------------------------------------------------
+
+    def _two_copies_error(self, patch_id: str, paths: List[str]) -> PatchManagerError:
+        """
+        The patch is (or would be) at two paths: nothing is chosen for the
+        developer, nothing is deleted.
+        """
+        listed = '\n'.join(f"  {path}" for path in paths)
+        return PatchManagerError(
+            f"Patch '{patch_id}' has two directories:\n{listed}\n"
+            f"Nothing was changed. Keep the right copy (git rm -r the other, "
+            f"commit, push), then retry."
+        )
+
+    def _move_patch_directory(self, patch_id: str, source: Path, destination: Path) -> None:
+        """
+        git mv a patch directory. An existing destination is refused:
+        `git mv` would move the source into it (<destination>/<id>/).
+        """
+        if destination.exists():
+            raise self._two_copies_error(
+                patch_id, [self._relative(source), self._relative(destination)])
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        self._repo.hgit.mv(str(source), str(destination))
 
     def _relative(self, path: Path) -> str:
         """Path relative to the repository root, as git takes it."""

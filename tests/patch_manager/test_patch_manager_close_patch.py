@@ -385,3 +385,46 @@ class TestMergePatchPreflightCleanup:
 
         # No checkout should have happened — we aborted before any state change
         repo.hgit.checkout.assert_not_called()
+
+
+
+class TestMergePatchExistingStagedCopy:
+    """#62: the merge leaves the patch at Patches/<id> and Patches/staged/<id>:
+    the move would nest it. The merge is undone."""
+
+    def test_merge_refused_and_undone(self, patch_manager):
+        pm, repo, tmp_path, releases_dir, patches_dir = patch_manager
+        release_file = ReleaseFile('0.17.0', releases_dir)
+        release_file.create_empty()
+        release_file.add_patch('123-test')
+        (patches_dir / 'staged' / '123-test').mkdir(parents=True)
+        git_repo = repo.hgit._HGit__git_repo
+        git_repo.head.commit.hexsha = 'releasehead'
+        repo.hgit.mv = Mock()
+
+        with patch.object(pm, '_validate_patch_before_merge'):
+            with pytest.raises(PatchManagerError, match="two directories") as e:
+                pm.merge_patch()
+
+        assert 'Patches/staged/123-test' in str(e.value)
+        repo.hgit.mv.assert_not_called()
+        git_repo.git.reset.assert_called_once_with('--hard', 'releasehead')
+        assert repo.hgit.checkout.call_args_list[-1].args == ('ho-patch/123-test',)
+        repo.commit_and_sync_to_active_branches.assert_not_called()
+
+    def test_already_staged_without_root_copy_merges(self, patch_manager):
+        """A re-merge: only Patches/staged/<id> after the merge, nothing moved."""
+        pm, repo, tmp_path, releases_dir, patches_dir = patch_manager
+        release_file = ReleaseFile('0.17.0', releases_dir)
+        release_file.create_empty()
+        release_file.add_patch('123-test')
+        (patches_dir / '123-test').rmdir()
+        (patches_dir / 'staged' / '123-test').mkdir(parents=True)
+        repo.hgit.mv = Mock()
+
+        with patch.object(pm, '_validate_patch_before_merge'):
+            with patch.object(pm, '_sync_release_files_to_ho_prod'):
+                pm.merge_patch()
+
+        repo.hgit.mv.assert_not_called()
+        repo.hgit._HGit__git_repo.git.reset.assert_not_called()

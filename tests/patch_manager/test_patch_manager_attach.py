@@ -263,3 +263,19 @@ class TestAttachPatchEdgeCases:
         assert '123-feature' in patches
         assert '456-active' in patches
         assert '789-staged' in patches
+
+class TestAttachExistingDestination:
+    """#62: git mv into an existing Patches/<id> nested the directory."""
+
+    def test_attach_refuses_existing_root_copy(self, patch_manager_for_attach):
+        pm, repo, tmp_path, releases_dir, patches_dir = patch_manager_for_attach
+        (patches_dir / '123-feature').mkdir()
+        toml_before = (releases_dir / '0.17.0-patches.toml').read_text()
+
+        with pytest.raises(PatchManagerError, match="two directories") as e:
+            pm.attach_patch('123-feature', '0.17.0')
+
+        assert 'Patches/orphaned/123-feature' in str(e.value)
+        repo.hgit.mv.assert_not_called()
+        repo.commit_and_sync_to_active_branches.assert_not_called()
+        assert (releases_dir / '0.17.0-patches.toml').read_text() == toml_before

@@ -285,3 +285,42 @@ print(f"PATH:{path}")
 
         assert 'Patches/staged/1-path-test' in result.stdout, \
             "get_patch_directory_path should return staged/ path for TXT patches"
+
+
+@pytest.mark.integration
+class TestPatchDirectoryAtTwoPaths:
+    """#62: a patch already at Patches/staged/<id> (left there by a version
+    before 2.0.0a5). The merge used to nest the directory in it
+    (Patches/staged/<id>/<id>); it is now undone, the release branch left
+    as it was. Nothing is removed."""
+
+    def test_merge_stops_and_is_undone(self, initialized_project):
+        env = initialized_project
+        run = env['run']
+        project_dir = env['project_dir']
+        patch_id = '1-two-copies'
+
+        run(['git', 'checkout', 'ho-prod'])
+        run(['half_orm', 'dev', 'release', 'create', 'minor'])  # 0.1.0
+        run(['half_orm', 'dev', 'patch', 'create', patch_id])
+        patch_dir = project_dir / 'Patches' / patch_id
+        (patch_dir / '01_test.sql').write_text("CREATE TABLE two_copies (id INT);")
+        run(['half_orm', 'dev', 'patch', 'apply'])
+        stale = project_dir / 'Patches' / 'staged' / patch_id
+        stale.mkdir(parents=True)
+        (stale / '01_test.sql').write_text("CREATE TABLE stale_copy (id INT);")
+        run(['git', 'add', '.'])
+        run(['git', 'commit', '-m', 'Patch, and a stale staged copy', '--no-verify'])
+        run(['git', 'push', '--no-verify'])
+        release_head = run(['git', 'rev-parse', 'ho-release/0.1.0']).stdout
+
+        result = run(['half_orm', 'dev', 'patch', 'merge', '--force'], check=False)
+
+        output = result.stdout + result.stderr
+        assert result.returncode != 0, output
+        assert 'two directories' in output
+        assert f'Patches/staged/{patch_id}' in output
+        assert run(['git', 'rev-parse', 'ho-release/0.1.0']).stdout == release_head
+        assert run(['git', 'branch', '--show-current']).stdout.strip() == f'ho-patch/{patch_id}'
+        assert (stale / '01_test.sql').exists()
+        assert not (stale / patch_id).exists()
