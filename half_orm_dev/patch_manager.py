@@ -1378,6 +1378,127 @@ class PatchManager:
             # Tag may not exist yet or deletion may fail - continue
             pass
 
+    def select_release_for_new_patch(
+        self,
+        patch_id: str,
+        release: Optional[str] = None,
+        new_release: Optional[str] = None,
+        interactive: bool = False,
+    ) -> str:
+        """
+        Choose the release a new patch goes into and check out its branch (#60).
+
+        On ho-release/X.Y.Z without option, nothing changes: X.Y.Z. Otherwise:
+        - `release`: that release in progress;
+        - `new_release` (patch, minor or major): a release created for it;
+        - interactively: the release of the current patch branch is offered
+          first; otherwise the releases in progress are listed, or the
+          creation of one is offered when there is none.
+
+        Like a locked command, it first refuses after an interrupted
+        operation ('hop recover') and syncs ho-prod. The patch number is
+        checked next, before anything is created.
+
+        Returns:
+            The version of the release, whose branch is now checked out.
+
+        Raises:
+            PatchManagerError: number taken, unknown release, no choice
+                possible without a terminal, or choice declined.
+        """
+        if release and new_release:
+            raise PatchManagerError("--release and --new-release are mutually exclusive.")
+        self._repo.sync_and_validate_ho_prod()
+        try:
+            normalized_id = self._validator.validate_patch_id(patch_id).normalized_id
+        except Exception as e:
+            raise PatchManagerError(f"Invalid patch ID: {e}")
+        self._validate_repo_clean()
+        self._validate_has_remote()
+        self._check_patch_id_available(normalized_id)
+
+        current_branch = self._repo.hgit.branch
+        if release is None and new_release is None and current_branch.startswith("ho-release/"):
+            return current_branch[len("ho-release/"):]
+
+        release_mgr = self._repo.release_manager
+        if new_release:
+            return self._create_release_for_patch(new_release)
+
+        in_progress = release_mgr.releases_in_preparation()
+        if release is None:
+            if not interactive:
+                raise PatchManagerError(
+                    "Not on a release branch: choose the release of the patch with\n"
+                    "  --release X.Y.Z (a release in progress"
+                    + (f": {', '.join(in_progress)}" if in_progress else ", there is none")
+                    + ")\n  --new-release patch|minor|major (a new release)"
+                )
+            release = self._ask_release(current_branch, in_progress)
+            if release in ('patch', 'minor', 'major'):
+                return self._create_release_for_patch(release)
+
+        if release not in in_progress:
+            raise PatchManagerError(
+                f"Release {release} is not in progress. "
+                + (f"Releases in progress: {', '.join(in_progress)}."
+                   if in_progress else "No release in progress: use --new-release.")
+            )
+        self._fetch_from_remote()
+        self._repo.hgit.checkout(f"ho-release/{release}")
+        return release
+
+    def _create_release_for_patch(self, level: str) -> str:
+        """Create a release of `level`; its branch is checked out."""
+        from half_orm_dev.release_manager import ReleaseManagerError
+        try:
+            result = self._repo.release_manager.create_release(level)
+        except ReleaseManagerError as e:
+            raise PatchManagerError(f"Release creation failed: {e}")
+        click.echo(f"✓ Created release {utils.Color.bold(result['version'])} "
+                   f"(branch {result['branch']})")
+        return result['version']
+
+    def _ask_release(self, current_branch: str, in_progress: List[str]) -> str:
+        """
+        Ask which release the new patch goes into.
+
+        Returns a version in progress, or a level (patch, minor, major)
+        for a release to create.
+        """
+        if not in_progress:
+            if not click.confirm("No release in progress. Create one?", default=True):
+                raise PatchManagerError("Patch creation cancelled: no release.")
+            return click.prompt(
+                "Release level",
+                type=click.Choice(['patch', 'minor', 'major']),
+                default='patch',
+            )
+
+        if current_branch.startswith("ho-patch/"):
+            other_id = current_branch[len("ho-patch/"):]
+            info = self.get_patch_status_map().get(other_id, {})
+            version = info.get('version')
+            if info.get('status') in ('candidate', 'staged') and version in in_progress:
+                if click.confirm(
+                    f"Create the patch in release {version} (that of {other_id})?",
+                    default=True,
+                ):
+                    return version
+
+        if len(in_progress) == 1:
+            if click.confirm(f"Create the patch in release {in_progress[0]}?", default=True):
+                return in_progress[0]
+            raise PatchManagerError("Patch creation cancelled: no release chosen.")
+
+        click.echo("Releases in progress:")
+        for i, version in enumerate(in_progress, 1):
+            click.echo(f"  {i}. {version}")
+        choice = click.prompt(
+            "Release of the patch", type=click.IntRange(1, len(in_progress))
+        )
+        return in_progress[choice - 1]
+
     @with_dynamic_branch_lock(lambda self, patch_id, description=None, before=None: "ho-prod")
     def create_patch(self, patch_id: str, description: Optional[str] = None, before: Optional[str] = None) -> dict:
         """

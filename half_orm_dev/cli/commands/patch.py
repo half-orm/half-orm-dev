@@ -13,6 +13,8 @@ Replaces legacy commands:
 - add-to-release → patch merge
 """
 
+import sys
+
 import click
 from pathlib import Path
 from typing import Optional
@@ -54,15 +56,41 @@ def patch():
     default=None,
     help='Insert patch before this patch ID in the application order'
 )
-def patch_create(patch_id: str, description: Optional[str] = None, before: Optional[str] = None) -> None:
+@click.option(
+    '--release', 'release',
+    type=str,
+    default=None,
+    help='Release in progress (X.Y.Z) the patch goes into'
+)
+@click.option(
+    '--new-release', 'new_release',
+    type=click.Choice(['patch', 'minor', 'major'], case_sensitive=False),
+    default=None,
+    help='Create a release of this level for the patch'
+)
+def patch_create(
+    patch_id: str,
+    description: Optional[str] = None,
+    before: Optional[str] = None,
+    release: Optional[str] = None,
+    new_release: Optional[str] = None,
+) -> None:
     """
     Create new patch branch and directory structure.
 
-    Creates a new ho-patch/PATCH_ID branch from ho-prod and sets up the
-    corresponding Patches/PATCH_ID/ directory structure for schema changes.
+    Adds PATCH_ID to the candidates of a release, creates the
+    ho-patch/PATCH_ID branch from the release branch and its
+    Patches/PATCH_ID/ directory.
 
-    This command must be run from the ho-prod branch. All business logic
-    is delegated to PatchManager.
+    \b
+    Release of the patch:
+    • On ho-release/X.Y.Z: release X.Y.Z.
+    • Elsewhere, interactively: on a patch branch, its release is offered
+      first; otherwise the releases in progress are listed to choose
+      from, or, when there is none, the creation of one is offered.
+    • --release X.Y.Z or --new-release LEVEL choose up front, from any
+      branch. Without a terminal and off a release branch, one of them
+      is required.
 
     \b
     Args:
@@ -72,14 +100,14 @@ def patch_create(patch_id: str, description: Optional[str] = None, before: Optio
 
     \b
     Examples:
-        Create patch with numeric ID:
         $ half_orm dev patch create 456
-
-        Create patch with full ID and description:
         $ half_orm dev patch create 456-user-auth -d "Add user authentication"
-
-        Insert patch before another patch (to control application order):
+        Insert before another patch (application order):
         $ half_orm dev patch create 457-hotfix --before 456-user-auth
+        In release 1.4.0, from any branch:
+        $ half_orm dev patch create 458-fix --release 1.4.0
+        In a new minor release:
+        $ half_orm dev patch create 459-feature --new-release minor
 
     \b
     Raises:
@@ -88,6 +116,13 @@ def patch_create(patch_id: str, description: Optional[str] = None, before: Optio
     try:
         # Get repository instance
         repo = Repo()
+
+        # Choose the release and check out its branch
+        repo.patch_manager.select_release_for_new_patch(
+            patch_id, release=release,
+            new_release=new_release.lower() if new_release else None,
+            interactive=sys.stdin.isatty(),
+        )
 
         # Delegate to PatchManager
         result = repo.patch_manager.create_patch(patch_id, description, before=before)
