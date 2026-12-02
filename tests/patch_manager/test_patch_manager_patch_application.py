@@ -217,6 +217,48 @@ class TestApplyPatchFiles:
         with pytest.raises(PatchManagerError, match="SQL execution failed in bad.sql"):
             patch_mgr.apply_patch_files("456-sql-error", mock_database)
 
+    def test_apply_patch_files_psql_runs_with_psql(self, patch_manager, mock_database):
+        """A .psql file is run by psql on the project's database, not on the
+        connection, in its lexicographic place among the other files."""
+        patch_mgr, repo, temp_dir, patches_dir = patch_manager
+        repo.database = Mock()
+        repo.database_name = "my_db"
+
+        patch_path = patches_dir / "456-psql"
+        patch_path.mkdir()
+        (patch_path / "01_schema.sql").write_text("CREATE SCHEMA blog;")
+        dump = patch_path / "02_dump.psql"
+        dump.write_text("\\restrict abc\nCREATE TABLE blog.t (id int);\n")
+        (patch_path / "03_index.sql").write_text("CREATE INDEX ON blog.t (id);")
+
+        applied_files = patch_mgr.apply_patch_files("456-psql", mock_database)
+
+        assert applied_files == ["01_schema.sql", "02_dump.psql", "03_index.sql"]
+        assert mock_database.execute_query.call_count == 2
+        executed = [c.args[0] for c in mock_database.execute_query.call_args_list]
+        assert not any("restrict" in sql for sql in executed)
+        repo.database.execute_pg_command.assert_called_once_with(
+            'psql', '-v', 'ON_ERROR_STOP=1', '-d', 'my_db', '-f', str(dump))
+
+    def test_apply_patch_files_psql_execution_error(self, patch_manager, mock_database):
+        """A psql failure stops the patch, with psql's stderr in the message."""
+        patch_mgr, repo, temp_dir, patches_dir = patch_manager
+        repo.database = Mock()
+        repo.database_name = "my_db"
+        error = subprocess.CalledProcessError(3, ['psql'])
+        error.stderr = 'ERROR:  relation "blog.t" already exists\n'
+        repo.database.execute_pg_command.side_effect = error
+
+        patch_path = patches_dir / "456-psql-error"
+        patch_path.mkdir()
+        (patch_path / "01_dump.psql").write_text("CREATE TABLE blog.t (id int);")
+        (patch_path / "02_after.sql").write_text("SELECT 1;")
+
+        with pytest.raises(PatchManagerError,
+                           match=r'(?s)psql execution failed for 01_dump\.psql.*already exists'):
+            patch_mgr.apply_patch_files("456-psql-error", mock_database)
+        mock_database.execute_query.assert_not_called()
+
     def test_apply_patch_files_python_execution_error(self, patch_manager, mock_database):
         """Test Python execution error during patch application."""
         patch_mgr, repo, temp_dir, patches_dir = patch_manager
