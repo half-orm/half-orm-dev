@@ -1,0 +1,54 @@
+% Layout of a half-orm-dev project, for the documentation site.
+% Built by `make figures` into docs/assets/project-layout.svg.
+% Italic: generated; underlined italic: generated with a developer zone;
+% regular: written by the developers.
+\documentclass[border=8pt,varwidth=11cm]{standalone}
+\usepackage{xcolor}
+\usepackage{dirtree}
+\begin{document}
+% White background: the site has a dark theme, and the figure draws in black.
+\colorbox{white}{\begin{minipage}{10.5cm}
+\dirtree{%
+.1 blog/.
+.2 \normalfont .hop/.
+.3 \normalfont\textit{config}.
+.3 \normalfont releases/.
+.4 \normalfont\textit{0.1.0.txt, 0.2.0-patches.toml}.
+.3 \normalfont model/.
+.4 \normalfont\textit{schema-X.Y.Z.sql, data-X.Y.Z.sql}.
+.2 bootstrap/.
+.3 \normalfont\texttt{(per-instance init scripts)}.
+.2 blog/\quad\textrm{(the package)}.
+.3 \normalfont\textit{\_\_init\_\_.py}.
+.3 \normalfont\textit{ho\_baseclasses.py}.
+.3 \normalfont\textit{ho\_typeddicts.py}.
+.3 \normalfont sql\_adapter.py.
+.3 blog/\quad\textrm{(the schema)}.
+.4 \normalfont\underline{\textit{author.py}}.
+.4 \normalfont\underline{\textit{comment.py}}.
+.4 \normalfont\underline{\textit{comment\_type.py}}.
+.4 \normalfont\underline{\textit{post.py}}.
+.2 Patches/.
+.3 \normalfont\texttt{8-add-tag-table/}\quad\textrm{(candidate)}.
+.3 staged/.
+.4 \normalfont\texttt{7-post-author-id-not-null/}.
+.3 orphaned/.
+.2 tests/.
+.3 blog/.
+.4 author/.
+.5 \normalfont\textit{test\_blog\_author.py}.
+.5 test\_blog\_author\_fkeys.py.
+.5 test\_blog\_author\_methods.py.
+.4 comment/.
+.5 \normalfont\textit{test\_blog\_comment.py}.
+.5 test\_blog\_comment\_fkeys.py.
+.4 comment\_type/.
+.5 \normalfont\textit{test\_blog\_comment\_type.py}.
+.4 post/.
+.5 \normalfont\textit{test\_blog\_post.py}.
+.5 test\_blog\_post\_fkeys.py.
+.3 \normalfont\textit{conftest.py}.
+.2 \normalfont\textit{pyproject.toml}.
+}
+\end{minipage}}
+\end{document}

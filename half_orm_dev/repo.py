@@ -579,7 +579,7 @@ class Repo:
             raise RepoError(
                 "Repository migration is not available on a production server.\n\n"
                 "  Production servers are read-only: no commits or pushes to origin.\n"
-                "  Run 'hop migrate' on a development machine first, then deploy."
+                "  Run 'half_orm dev migrate' on a development machine first, then deploy."
             )
 
         self.check_and_update(silent=False)
@@ -923,7 +923,7 @@ class Repo:
                     raise RepoError(
                         f"Sync commit failed on '{branch}': {e}\n"
                         f"All local sync commits have been rolled back.\n"
-                        f"Run 'hop check' to diagnose."
+                        f"Run 'half_orm dev check' to diagnose."
                     ) from e
 
         # Return to source branch before pushing
@@ -1137,7 +1137,7 @@ class Repo:
         if os.path.exists(_sync_lock):
             raise RepoError(
                 "A previous sync operation was interrupted (crash or network failure).\n"
-                "Run 'hop recover' to complete or clean up the interrupted operation."
+                "Run 'half_orm dev recover' to complete or clean up the interrupted operation."
             )
 
         current_branch = None
@@ -2349,83 +2349,52 @@ class Repo:
         with open(patches_readme, 'w', encoding='utf-8') as f:
             f.write("""# Patches Directory
 
-This directory contains schema patch files for database evolution.
+Each patch is a directory `Patches/<patch-id>/`, created by
+`half_orm dev patch create <patch-id>` on its branch `ho-patch/<patch-id>`.
+Once merged, it moves to `Patches/staged/<patch-id>/`; a detached patch is
+in `Patches/orphaned/<patch-id>/`.
 
-## Structure
+## Files
 
-Each patch is stored in its own directory:
-```
-Patches/
-├── 001-initial-schema/
-│   ├── 01_create_users.sql
-│   ├── 02_add_indexes.sql
-│   └── 03_seed_data.py
-├── 002-add-authentication/
-│   └── 01_auth_tables.sql
-```
+Executed in the lexicographic order of their names (use `01_`, `02_`...):
+
+- `*.sql`: run on the database connection
+- `*.psql`: run with psql (meta-commands allowed)
+- `*.py`: run with the project's Python
 
 ## Workflow
 
-1. Create release: `half_orm dev release create <level>`
-2. Create patch branch: `half_orm dev patch create <patch-id>`
-3. Add SQL/Python files to Patches/<patch-id>/
-4. Apply patch: `half_orm dev patch apply`
-5. Test your changes
-6. Merge patch: `git checkout ho-patch/<patch-id> && half_orm dev patch merge`
+1. `half_orm dev patch create <patch-id>`
+2. Add the files to `Patches/<patch-id>/`
+3. `half_orm dev patch apply`, write the code and the tests, commit
+4. `half_orm dev patch merge`
 
-## File Naming
-
-- Use numeric prefixes for ordering: `01_`, `02_`, etc.
-- SQL files: `*.sql`
-- Python scripts: `*.py`
-- Files executed in lexicographic order
-
-See docs/half_orm_dev.md for complete documentation.
+Documentation: https://half-orm.github.io/half-orm-dev/
 """)
 
         releases_readme = os.path.join(releases_dir, 'README.md')
         with open(releases_readme, 'w', encoding='utf-8') as f:
             f.write("""# Releases Directory
 
-This directory manages release workflows through text files.
-
-## Structure
+The content of every release of the project.
 
 ```
-releases/
-├── 1.0.0-stage.txt      # Development release (stage)
-├── 1.0.0-rc.txt         # Release candidate
-└── 1.0.0-production.txt # Production release
+.hop/releases/
+├── 1.3.5.txt            # production 1.3.5: its patches, in order
+├── 1.3.5.post1.txt      # hotfix 1 of 1.3.5
+├── 1.3.6-rc1.txt        # release candidate 1 of 1.3.6
+└── 1.3.6-patches.toml   # 1.3.6 in preparation: its patches and their state
 ```
 
-## Release Files
+Managed by half-orm-dev: do not edit these files.
 
-Each file contains patch IDs, one per line:
-```
-001-initial-schema
-002-add-authentication
-003-user-profiles
-```
+- `half_orm dev release create patch|minor|major`: new X.Y.Z-patches.toml
+- `half_orm dev patch merge`: a candidate patch becomes staged
+- `half_orm dev release promote rc`: X.Y.Z-rcN.txt, tag vX.Y.Z-rcN
+- `half_orm dev release promote prod`: X.Y.Z.txt, tag vX.Y.Z
+- `half_orm dev upgrade`: applies the releases on a production server
 
-## Workflow
-
-1. **Development**: Patch development
-- `half_orm dev patch create <patch-id>`
-- `half_orm dev patch apply`
-- `half_orm dev patch merge` (from ho-patch/<patch-id> branch)
-- Patches added to X.Y.Z-patches.toml
-
-2. **RC**: Release candidate
-- `half_orm dev release promote rc`
-- Creates X.Y.Z-rc.txt
-- Deletes patch branches
-
-3. **Production**: Final release
-- `half_orm dev promote-to prod`
-- Creates X.Y.Z-production.txt
-- Apply to production: `half_orm dev deploy-to-prod`
-
-See docs/half_orm_dev.md for complete documentation.
+Documentation: https://half-orm.github.io/half-orm-dev/
 """)
 
         bootstrap_readme = os.path.join(bootstrap_dir, 'README.md')
@@ -2458,7 +2427,7 @@ reference/system data that every instance should have.
 Reference/system data that every instance should ship with (e.g. a new
 system role) does NOT belong in `bootstrap/`: write it as ordinary
 idempotent DML in a **patch** instead. It reaches existing instances
-through the normal `hop upgrade` path, and gets captured automatically
+through the normal `half_orm dev upgrade` path, and gets captured automatically
 in `model/data-X.Y.Z.sql` (the schema+data snapshot restored by every
 `patch apply`) once shipped - `bootstrap/` scripts never are.
 

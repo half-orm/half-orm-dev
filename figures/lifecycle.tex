@@ -1,0 +1,155 @@
+% Life cycle of a half-orm-dev project, for the documentation site.
+% Built by `make figures` into docs/assets/lifecycle.svg.
+\documentclass[border=8pt]{standalone}
+\usepackage{tikz}
+\usetikzlibrary{positioning,decorations.pathreplacing}
+\begin{document}
+% White background: the site has a dark theme, and the figure draws in black.
+\colorbox{white}{%
+\begin{tikzpicture}[
+  font=\small,
+  hdr/.style={draw, rounded corners=2pt, minimum width=2.0cm,
+              minimum height=0.52cm, align=center, inner sep=3pt,
+              text width=1.9cm},
+  cmd/.style={draw=orange!50, fill=orange!8, rounded corners=2pt,
+              font=\scriptsize\ttfamily, inner sep=2.5pt, anchor=center},
+  msg/.style={->, >=stealth, thick},
+  ret/.style={->, >=stealth, thick, dashed},
+  dot/.style={circle, inner sep=0pt, minimum size=5pt, fill},
+]
+
+\def\xHop{0}
+\def\xProd{2.4}
+\def\xRel{4.8}
+\def\xPatch{7.2}
+\def\xDBA{9.0}
+\def\xDev{10.8}
+
+% Headers
+\node[hdr, fill=orange!10, draw=orange!40]          at (\xHop,  0) {\texttt{half\_orm dev}};
+\node[hdr, fill=green!12,  draw=green!50!black]     at (\xProd, 0) {\texttt{ho-prod}};
+\node[hdr, fill=blue!8,    draw=blue!40]            at (\xRel,  0) {\texttt{ho-release/}\\\texttt{X.Y.Z}};
+\node[hdr, fill=purple!8,  draw=purple!40]          at (\xPatch,0) {\texttt{ho-patch/}\\\texttt{N-name}};
+\node[hdr, fill=gray!8,    draw=gray!40, minimum width=1.2cm, text width=1.1cm] at (\xDBA,  0) {DBA};
+\node[hdr, fill=gray!8,    draw=gray!40]            at (\xDev,  0) {Developers};
+
+% Brace over git branch columns
+\draw[decorate, decoration={brace, amplitude=4pt}]
+  (\xProd-1.1, 0.68) -- (\xPatch+1.1, 0.68)
+  node[midway, above=5pt, font=\scriptsize\itshape]{git branches};
+
+% Lifelines
+% ho-prod starts at init; ho-release and ho-patch start at their fork point
+% ho-release and ho-patch are cut at their branch termination
+\draw[gray!30] (\xHop,  -0.35) -- (\xHop,  -14.7);
+\draw[gray!30, line width=1.5pt] (\xProd, -1.0)  -- (\xProd, -14.7);
+\draw[gray!30] (\xRel,  -2.0)  -- (\xRel,  -12.6);
+\draw[gray!30] (\xPatch,-3.5)  -- (\xPatch,-12.6);
+\draw[gray!30, dashed] (\xDBA,  -0.35) -- (\xDBA,  -12.98);
+\draw[gray!30] (\xDev,  -0.35) -- (\xDev,  -12.98);
+
+% Branch termination markers (X): ho-release and ho-staged both end at release promote prod
+\draw[gray!60, thick, line cap=round]
+  (\xRel-0.1,-12.65) -- (\xRel+0.1,-12.85);
+\draw[gray!60, thick, line cap=round]
+  (\xRel+0.1,-12.65) -- (\xRel-0.1,-12.85);
+\draw[gray!60, thick, line cap=round]
+  (\xPatch-0.1,-12.65) -- (\xPatch+0.1,-12.85);
+\draw[gray!60, thick, line cap=round]
+  (\xPatch+0.1,-12.65) -- (\xPatch-0.1,-12.85);
+
+% ══ init (create ho-prod) ═════════════════════════════════
+\node[cmd] at (\xHop,-0.75) {init};
+\draw[msg] (\xHop,-1.0) --
+  node[above, pos=0.65, font=\scriptsize]{create \texttt{ho-prod}} (\xProd,-1.0);
+\node[dot, fill=green!50!black] at (\xProd,-1.0) {};
+
+% ══ release create minor ══════════════════════════════════
+\node[cmd] at (\xHop,-1.4) {release create <level>};
+% ho-prod → ho-release (branch fork)
+\node[dot, fill=green!50!black] at (\xProd,-2.0) {};
+\draw[msg] (\xProd,-2.0) --
+  node[above,font=\scriptsize]{fork \texttt{ho-release/X.Y.Z}} (\xRel,-2.0);
+\node[dot, fill=blue!60] at (\xRel,-2.0) {};
+
+% ══ patch create N-name ═══════════════════════════════════
+\node[cmd] at (\xHop,-2.9) {patch create N-name};
+% ho-release → ho-patch (branch fork)
+\node[dot, fill=blue!60] at (\xRel,-3.5) {};
+\draw[msg] (\xRel,-3.5) --
+  node[above,font=\scriptsize]{fork \texttt{ho-patch/N-name}} (\xPatch,-3.5);
+\node[dot, fill=purple!60] at (\xPatch,-3.5) {};
+
+% DBA → ho-patch: write SQL patch + git commit
+\draw[msg] (\xDBA,-4.1) --
+  node[above, font=\scriptsize]{edit \texttt{Patches/N-name/}} (\xPatch,-4.1);
+\draw[msg] (\xDBA,-4.8) --
+  node[above, font=\scriptsize]{\texttt{git commit}} (\xPatch,-4.8);
+\node[dot, fill=purple!60] at (\xPatch,-4.8) {};
+
+% ══ patch apply ═══════════════════════════════════════════
+\node[cmd] at (\xHop,-5.3) {patch apply};
+% ho-release → ho-patch (restore from .hop/model snapshot)
+\draw[ret] (\xRel,-5.9) --
+  node[above,font=\scriptsize]{restore prod/release state} (\xPatch,-5.9);
+% hop → ho-patch (apply + regen)
+\draw[msg] (\xHop,-6.5) --
+  node[above,font=\scriptsize]{apply \texttt{Patches/N-name/} (lex.) + regenerate} (\xPatch,-6.5);
+% Developer → ho-patch: write tests & business code (after regen)
+\draw[msg] (\xDev,-7.0) --
+  node[above,font=\scriptsize]{write tests \& business code} (\xPatch,-7.0);
+% Developer → ho-patch: git commit
+\draw[msg] (\xDev,-7.7) --
+  node[above,font=\scriptsize]{\texttt{git commit}} (\xPatch,-7.7);
+\node[dot, fill=purple!60] at (\xPatch,-7.7) {};
+
+% ══ patch merge ═══════════════════════════════════════════
+\node[cmd] at (\xHop,-8.3) {patch merge};
+% hop ← ho-prod (validation state)
+\draw[ret] (\xProd,-9.0) --
+  node[above,font=\scriptsize]{restore prod state} (\xHop,-9.0);
+% hop ← ho-release (all staged patches)
+\draw[ret] (\xRel,-9.6) --
+  node[above,font=\scriptsize]{all staged patches} (\xHop,-9.6);
+% pytest activity box on hop (external tool, not a hop command)
+\draw[fill=gray!12, draw=gray!50, rounded corners=2pt]
+  (\xHop-0.55,-9.9) rectangle (\xHop+0.55,-10.35);
+\node[font=\scriptsize\itshape] at (\xHop,-10.12) {pytest};
+\node[font=\scriptsize\itshape, text=gray!60, anchor=west]
+  at (\xHop+0.6,-10.12) {(fail $\Rightarrow$ abort)};
+% ho-patch → ho-release (merge if pass); branch renamed to ho-staged
+\node[dot, fill=purple!60] at (\xPatch,-10.9) {};
+\draw[msg] (\xPatch,-10.9) --
+  node[above,font=\scriptsize]{merge} (\xRel,-10.9);
+\node[dot, fill=blue!60] at (\xRel,-10.9) {};
+% Rename annotation: ho-patch → ho-staged
+\node[draw=purple!40, fill=purple!4, rounded corners=2pt,
+      font=\tiny\ttfamily, inner sep=2.5pt, anchor=north]
+  at (\xPatch,-11.05) {\texttt{ho-staged/N-name}};
+
+% ══ release promote prod ══════════════════════════════════
+\node[cmd] at (\xHop,-11.8) {release promote prod};
+% ho-release → ho-prod (merge + tag)
+\node[dot, fill=blue!60] at (\xRel,-12.4) {};
+\draw[msg] (\xRel,-12.4) --
+  node[above,font=\scriptsize]{merge + tag \texttt{vX.Y.Z}} (\xProd,-12.4);
+\node[dot, fill=green!50!black] at (\xProd,-12.4) {};
+% immutable production branch cut from the tag, in the same operation
+\node[draw=green!50!black, fill=green!6, rounded corners=2pt,
+      font=\tiny\ttfamily, inner sep=2.5pt, anchor=north]
+  at (\xProd,-12.55) {\texttt{ho-prod-X.Y.Z}};
+
+% ── production server boundary ────────────────────────────
+\draw[dashed, gray!50] (-0.7,-12.98) -- (\xDev+0.8,-12.98);
+\node[font=\scriptsize\itshape, text=gray!60, anchor=east]
+  at (-0.7,-12.98) {prod};
+
+% ══ upgrade (production) ══════════════════════════════════
+\node[cmd] at (\xHop,-13.3) {upgrade};
+% hop ← ho-prod (get release)
+\draw[ret] (\xProd,-13.98) --
+  node[above,font=\scriptsize]{apply patches} (\xHop,-13.98);
+
+\end{tikzpicture}
+}
+\end{document}

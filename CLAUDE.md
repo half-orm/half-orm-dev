@@ -16,10 +16,10 @@ The repository uses a strict branching model:
 
 - **ho-prod**: Main production branch (stable, source of truth)
 - **ho-release/X.Y.Z**: Integration branches for releases (temporary, deleted after production promotion)
-- **ho-patch/ID**: Patch development branches (temporary, deleted after merge)
+- **ho-patch/ID**: Patch development branches (renamed ho-staged/ID by `patch merge`, deleted at `release promote prod`)
 - **ho-detached/ID**: Branch of a detached patch (frozen: no `.hop/` sync, no commits; renamed back to ho-patch/ID by `release attach-patch`)
 
-Exception: Hotfix branches reopen existing releases from tags for urgent production fixes.
+Exception: `release hotfix` recreates ho-release/X.Y.Z from the tag vX.Y.Z of the production version.
 
 ### Key Components
 
@@ -133,16 +133,22 @@ ReleaseManagerError → ReleaseVersionError, ReleaseFileError
 
 1. Create function in `half_orm_dev/cli/commands/mycommand.py`
 2. Register in `ALL_COMMANDS` dict (`cli/commands/__init__.py`)
-3. Update `create_cli_group()` in `cli/main.py`
-4. Add tests in `tests/cli/test_mycommand.py`
+3. Add it to the contexts in `Hop._determine_available_commands()` (`cli/main.py`)
+4. Add it to `cli/reference.py` (documentation command reference)
+5. Add tests in `tests/cli/test_mycommand.py`
+
+### Documentation
+
+The site is `docs/` + `mkdocs.yml` (`make docs`, `make docs-serve`). The
+Commands page is generated from the Click help texts: keep them accurate.
 
 ### Modifying Release Workflow
 
 Update `ReleaseManager` methods and corresponding CLI commands:
 - `_calculate_next_version()` - Version calculation
 - `create_release()` - Release creation
-- `promote_stage_to_rc()` - Stage → RC promotion
-- `promote_stage_to_production()` - RC → Production
+- `promote_to_rc()` / `promote_to_prod()` (both through `_promote()`)
+- `reopen_for_hotfix()` / `promote_to_hotfix()`
 
 ### Adding Database Operations
 
@@ -157,7 +163,7 @@ Add methods to `Database` class (`database.py`):
 ## Dependencies
 
 - **Python 3.11+** required
-- **PostgreSQL 12+** recommended
+- **PostgreSQL 13+**
 - **GitPython** - Git operations
 - **click** - CLI framework
 - **pytest** - Testing
@@ -169,15 +175,15 @@ Add methods to `Database` class (`database.py`):
 
 ### TOML (Mutable - Development)
 ```toml
-# .hop/releases/0.17.0-patches.toml
+# .hop/releases/0.17.0-patches.toml (order = application order)
 [patches]
-"456-user-auth" = "candidate"   # In development
-"457-email" = "staged"           # Ready for RC/prod
+"456-user-auth" = { status = "candidate" }
+"457-email" = { status = "staged", merge_commit = "abc123def" }
 ```
 
-### TXT (Immutable - RC/Production)
+### TXT (Immutable - RC/Production/Hotfix)
 ```
-# .hop/releases/0.17.0.txt
+# .hop/releases/0.17.0.txt (X.Y.Z-rcN.txt adds the merge commit: 457-email:abc123def)
 456-user-auth
 457-email
 ```
@@ -187,7 +193,7 @@ Add methods to `Database` class (`database.py`):
 ## Resources
 
 - **CONTRIBUTING.md** - Development setup, testing, contribution guidelines
-- **docs/ARCHITECTURE.md** - Technical architecture and implementation details
+- **docs/development/architecture.md** - Technical architecture and implementation details
 - **Repository**: https://github.com/half-orm/half-orm-dev
 - **Issues**: https://github.com/half-orm/half-orm-dev/issues
 - **half-orm**: https://github.com/half-orm/half-orm

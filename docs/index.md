@@ -1,0 +1,72 @@
+# half-orm-dev
+
+**Git-centric patch management and PostgreSQL database versioning for
+[halfORM](https://half-orm.github.io/half-orm/latest/) projects.**
+
+[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
+[![License: GPLv3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
+[![PyPI Downloads](https://static.pepy.tech/personalized-badge/half-orm-dev?period=total&units=INTERNATIONAL_SYSTEM&left_color=BLACK&right_color=GREEN&left_text=downloads)](https://pepy.tech/projects/half-orm-dev)
+
+!!! warning "half-orm-dev is in alpha development phase"
+
+    **Only the latest alpha is supported.** Upgrade regularly: each version
+    migrates projects from the previous ones (`half_orm dev migrate`), but
+    migrations from older alphas are best effort, and older alphas receive no
+    fixes. In particular, half-orm-dev 0.17 relies on half-orm 0.17, which is
+    no longer maintained.
+
+    Please report any issues at
+    [GitHub Issues](https://github.com/half-orm/half-orm-dev/issues).
+
+## What it does
+
+half-orm-dev manages the life of a PostgreSQL database and of the halfORM
+package generated from it, with Git as the only source of truth.
+
+- **A patch is a database change**: SQL and Python files in
+  `Patches/<patch_id>/`, developed on their own branch `ho-patch/<patch_id>`,
+  with the tests and the business code that go with them.
+- **Patches are grouped into releases**, numbered with semantic versioning
+  (`patch`, `minor`, `major`), each integrated on its branch
+  `ho-release/X.Y.Z`. Several releases can be prepared at once; they reach
+  production in order.
+- **The database is rebuilt, never patched by hand**: `patch apply` restores
+  the production schema, replays the patches of the release, and regenerates
+  the Python classes.
+- **Tests guard the release**: `patch merge` replays the release with the
+  patch on a temporary branch and runs the tests; if they fail, nothing is
+  merged.
+- **Production is upgraded release by release**, on the existing data, after
+  a snapshot or a backup, with `upgrade` and `rollback`.
+- **Teams share one origin repository**: patch numbers are reserved there,
+  and the shared branches are locked while a command changes them.
+- **No superuser needed**: the database is reset with `DROP SCHEMA ... CASCADE`,
+  which works on managed services (RDS, Azure, GCP).
+
+[Get started](get-started.md) walks through a first project. The ideas behind
+it are in [Concepts](concepts.md); every command is in [Commands](commands.md).
+
+## Installation
+
+- **Python**: [active versions](https://devguide.python.org/versions/) (currently 3.11+)
+- **PostgreSQL**: [supported versions](https://www.postgresql.org/support/versioning/) (currently 13+)
+- **Git**
+
+```bash
+pip install half-orm-dev
+half_orm dev --version
+```
+
+half-orm-dev is an extension of halfORM: its commands are under `half_orm dev`.
+Run `half_orm dev` alone in a project to see its state and the commands
+available there.
+
+## Getting help
+
+- **Issues**: [GitHub Issues](https://github.com/half-orm/half-orm-dev/issues)
+- **halfORM**: [halfORM documentation](https://half-orm.github.io/half-orm/latest/)
+
+## License
+
+half-orm-dev is licensed under the
+[GPL-3.0](https://github.com/half-orm/half-orm-dev/blob/main/LICENSE).

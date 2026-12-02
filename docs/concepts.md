@@ -1,0 +1,170 @@
+# Concepts
+
+## Patches and releases
+
+A **patch** is one change to the database: the files of its directory,
+executed in the lexicographic order of their names (`.sql` on the database
+connection, `.psql` with `psql`, for its meta-commands, `.py` with the
+project's Python), together with
+the generated code, the business code and the tests that go with it. Its
+identifier starts with a number reserved on the origin repository
+(`456-user-auth`); on its branch, the commit hook appends `(#456)` to the
+commit messages, which links them to the issue of that number on the forge.
+
+A **release** is a version `X.Y.Z` of the database, made of patches. It is
+created with `release create patch|minor|major`, from the latest production
+version. Several releases can be in preparation at once (say 1.3.6 and
+1.4.0); they reach production in increasing order, and a patch cannot be
+merged into a release while a smaller one still holds patches.
+
+## Life cycle of a patch
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> candidate: patch create
+    candidate --> staged: patch merge
+    staged --> released: release promote prod
+    released --> [*]
+    candidate --> orphaned: patch detach
+    orphaned --> candidate: release attach-patch
+```
+
+`patch merge` stages a patch only if the tests pass. At `release promote prod`,
+the candidates left in the release are detached: they become orphaned.
+
+| State | Recorded in | Directory | Branch |
+|---|---|---|---|
+| candidate | `X.Y.Z-patches.toml` | `Patches/<id>/` (on the patch branch) | `ho-patch/<id>` |
+| staged | `X.Y.Z-patches.toml` | `Patches/staged/<id>/` | `ho-staged/<id>` |
+| orphaned (detached) | nowhere | `Patches/orphaned/<id>/` | `ho-detached/<id>` |
+| released | `X.Y.Z.txt` | `Patches/staged/<id>/` | none |
+
+## Branches
+
+| Branch | Role | Lifetime |
+|---|---|---|
+| `ho-prod` | Production history: what is released, plus `.hop/`. No direct commits. | Permanent |
+| `ho-release/X.Y.Z` | Integration branch of a release: staged patches are merged into it. | Until `promote prod` (or `promote hotfix`) |
+| `ho-patch/<id>` | Development of a candidate patch. | Until `patch merge` or `patch detach` |
+| `ho-staged/<id>` | The patch branch once merged, kept for reference. | Until `promote prod` |
+| `ho-detached/<id>` | A detached patch, frozen: no `.hop/` sync, commits refused by the hook. | Until `release attach-patch` |
+| `ho-prod-X.Y.Z` | The state of production version X.Y.Z, for `upgrade` and `rollback`. | The three latest are kept |
+
+Temporary branches also appear while a command runs: `ho-validate/<id>`
+(`patch merge`), `ho-validate/release-X.Y.Z` (`release apply`),
+`ho-promote/X.Y.Z-<target>` (`release promote`). They are deleted at the end.
+
+```
+ho-prod
+├── ho-release/1.3.6
+│   ├── ho-patch/12-fix-index
+│   └── ho-staged/11-add-email        (merged)
+└── ho-release/1.4.0
+    └── ho-patch/15-orders
+
+ho-detached/14-later                  (detached, waiting)
+ho-prod-1.3.4  ho-prod-1.3.5          (production versions)
+```
+
+## Release files
+
+`.hop/releases/` records the content of every release:
+
+```
+.hop/releases/
+├── 1.3.5.txt              # production 1.3.5: its patches, in order (immutable)
+├── 1.3.5.post1.txt        # hotfix 1 of 1.3.5 (immutable)
+├── 1.3.6-rc1.txt          # release candidate 1 of 1.3.6 (immutable)
+├── 1.3.6-patches.toml     # 1.3.6 in preparation: its patches and their state
+└── 1.4.0-patches.toml     # 1.4.0 in preparation
+```
+
+```toml
+# .hop/releases/1.3.6-patches.toml
+[patches]
+"11-add-email" = { status = "staged", merge_commit = "3f2a9c1e" }
+"12-fix-index" = { status = "candidate" }
+```
+
+The order of the patches is their order of application. A staged patch
+records the commit that merged it into the release: its Python files are run
+with the code of that commit.
+
+The `.txt` files list one patch per line (`X.Y.Z-rcN.txt` adds the merge
+commit: `11-add-email:3f2a9c1e`). At `release promote prod`, the TOML file is
+replaced by `X.Y.Z.txt`.
+
+## The database is rebuilt
+
+`.hop/model/` holds, for each production version, `schema-X.Y.Z.sql` and
+`data-X.Y.Z.sql` (the data of the release: half-orm-dev's metadata and what
+the patches inserted), and `schema.sql`, a link to the latest version.
+
+In development the database is never modified by hand. `patch apply` drops
+the user schemas (`DROP SCHEMA ... CASCADE`: no superuser needed), restores
+the latest production version, replays the patches staged in the releases in
+preparation, applies the current patch, and regenerates the Python package.
+What is in the database is therefore always what is in Git.
+
+In production, the opposite: `upgrade` applies the patches of each new release
+to the existing database, after a snapshot or a backup. See
+[Production](guides/production.md).
+
+## Tests block integration
+
+`patch merge` does not trust the patch branch. On a temporary branch it
+merges the patch into the release, replays the release, checks that
+`patch apply` changes no file (the generated code is up to date), and runs
+`pytest` in the project. If any step fails, nothing is committed.
+
+The tests run as soon as the project has a `tests/` directory or a test
+configuration file; a failing test blocks the merge. If `pytest` is not
+installed, the merge goes on with a warning.
+
+## Working together
+
+All developers share the **origin** repository recorded in `.hop/config`
+(`git_origin`). half-orm-dev relies on it:
+
+- **Patch numbers** are reserved there by pushing a tag `ho-patch/<number>`:
+  two developers cannot take the same number.
+- **Locks**: a command that changes a shared branch (`ho-prod`, a release
+  branch) first pushes a tag `lock-<branch>-<timestamp>`, and removes it at
+  the end. A lock older than its timeout (30 minutes by default) is
+  considered stale and removed.
+- **`.hop/` is the same on every branch**: when a command changes it (a
+  patch added to a release, a promotion, a migration), the change is
+  committed on every active branch (`ho-prod`, `ho-release/*`, `ho-patch/*`)
+  and pushed. If this is interrupted, `half_orm dev recover` completes it.
+
+A clone whose `origin` is another repository is a *mirror*: it can apply
+patches but pushes nothing. See [Git origin and mirrors](guides/git-origin.md).
+
+## Git hooks
+
+`init`, `clone` and `check` install hooks in `.git/hooks/`:
+
+- `pre-commit` refuses commits on `ho-prod` (only half-orm-dev commits there),
+  on `ho-detached/*`, and on a `ho-*` branch deleted from the origin.
+- `prepare-commit-msg` appends the patch number to commit messages on
+  `ho-patch/*`.
+- On a production server, `pre-commit`, `pre-push` and `reference-transaction`
+  refuse commits, pushes and tags: production only follows the origin.
+
+## The whole cycle
+
+<figure markdown="span">
+  ![The half-orm-dev life cycle](assets/lifecycle.svg)
+  <figcaption markdown>
+  Click to enlarge.
+  Columns are Git branches, plus who acts; time flows downward. Orange boxes
+  are `half_orm dev` commands; filled dots are commits; rightward arrows fork
+  a branch, leftward arrows merge or read. *pytest* is run by `patch merge`.
+  The DBA column is optional: a patch without schema change is written by
+  developers alone. On `patch merge`, `ho-patch/N-name` becomes
+  `ho-staged/N-name`; `release promote prod` ends it and `ho-release/X.Y.Z`
+  (×), and cuts `ho-prod-X.Y.Z` from the tag. Below the dashed line, the
+  production server.
+  </figcaption>
+</figure>

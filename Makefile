@@ -101,3 +101,31 @@ release: check-main-branch check-repo-clean
 .PHONY: clean-e2e
 clean-e2e:
 	@python scripts/drop-stale-e2e-databases.py
+
+# Documentation site (mkdocs.yml). The package is installed too: the command
+# reference is generated from it. `docs` builds with --strict, as the docs
+# workflow does, into site/.
+.PHONY: docs-deps
+docs-deps:
+	python -m pip install -q -r docs/requirements.txt -e .
+
+.PHONY: docs
+docs: docs-deps
+	mkdocs build --strict
+
+.PHONY: docs-serve
+docs-serve: docs-deps
+	mkdocs serve
+
+# Figures of the documentation: LaTeX sources in figures/, SVG in docs/assets/
+# (committed, so that building the site needs no LaTeX). Text is converted to
+# paths: the SVG depends on no font.
+FIGURES := $(patsubst figures/%.tex,docs/assets/%.svg,$(wildcard figures/*.tex))
+
+.PHONY: figures
+figures: $(FIGURES)
+
+docs/assets/%.svg: figures/%.tex
+	@mkdir -p build/figures docs/assets
+	latex -interaction=nonstopmode -halt-on-error -output-directory=build/figures $< >/dev/null
+	dvisvgm --no-fonts --exact-bbox -o $@ build/figures/$*.dvi

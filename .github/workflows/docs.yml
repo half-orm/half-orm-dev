@@ -1,0 +1,101 @@
+name: Documentation
+
+# Builds the site on every push and pull request (mkdocs --strict), and
+# publishes it to gh-pages with mike:
+#   - main          -> version `dev`
+#   - tag X.Y.Z...  -> version `X.Y` (prereleases included), aliased `latest`
+#                      when X.Y is the highest released line
+#
+# Manual rebuild: gh workflow run docs.yml -f version=2.0 -f alias=latest
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ '[0-9]*' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to publish (e.g. "2.0", "dev")'
+        required: true
+      alias:
+        description: 'Alias to set on it (e.g. "latest"). Empty for none.'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: docs-gh-pages
+  cancel-in-progress: false
+
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      - name: Install dependencies
+        # The package itself: the command reference is generated from it.
+        run: pip install -r docs/requirements.txt -e .
+
+      - name: Validate documentation
+        run: mkdocs build --strict --site-dir /tmp/docs-validation
+
+      - name: Get version
+        id: version
+        env:
+          # Inputs are read from the environment, never substituted into the
+          # script: a dispatch input written in `run:` would be code.
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_ALIAS: ${{ inputs.alias }}
+        run: |
+          set -eu
+          VERSION='' ALIAS=''
+          if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
+            VERSION="$INPUT_VERSION" ALIAS="$INPUT_ALIAS"
+          elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            VERSION=$(echo "$GITHUB_REF_NAME" | cut -d. -f1,2)
+            # `latest` goes to the highest release line, not to whichever
+            # tag was pushed last.
+            HIGHEST=$(git tag --list '[0-9]*' | cut -d. -f1,2 | sort -uV | tail -1)
+            [[ "$VERSION" == "$HIGHEST" ]] && ALIAS=latest
+          elif [[ "$GITHUB_REF" == refs/heads/main && "$EVENT_NAME" == push ]]; then
+            VERSION=dev
+          fi
+          for v in "$VERSION" "$ALIAS"; do
+            if [[ -n "$v" && ! "$v" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+              echo "::error::invalid version or alias: $v"; exit 1
+            fi
+          done
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "alias=$ALIAS" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy
+        if: steps.version.outputs.version != ''
+        env:
+          DOC_VERSION: ${{ steps.version.outputs.version }}
+          DOC_ALIAS: ${{ steps.version.outputs.alias }}
+        run: |
+          git config user.name "GitHub Actions"
+          git config user.email "actions@github.com"
+          git fetch origin gh-pages:gh-pages || true
+          if [[ -n "$DOC_ALIAS" ]]; then
+            mike deploy --push --update-aliases "$DOC_VERSION" "$DOC_ALIAS"
+            mike set-default --push "$DOC_ALIAS"
+          else
+            mike deploy --push "$DOC_VERSION"
+            # Until a release is published, the root leads to `dev`.
+            git show-ref --quiet refs/heads/gh-pages && \
+              git show gh-pages:versions.json | grep -q '"latest"' || \
+              mike set-default --push "$DOC_VERSION"
+          fi

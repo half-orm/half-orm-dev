@@ -53,7 +53,6 @@ def todo(ctx):
         f"Command '{command_name}' not implemented in v0.16.0\n"
         f"Description: {description}\n\n"
         f"Legacy commands removed - use new patch-centric workflow:\n"
-        f"See docs/half_orm_dev.md for architecture details.\n"
         f"Current working: PatchManager (102 tests), HGit, Repo integration."
     )
 

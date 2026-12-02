@@ -70,40 +70,19 @@ def confirm_breaking_migration() -> bool:
 )
 def migrate(verbose: bool) -> None:
     """
-    Apply repository migrations after half_orm_dev upgrade.
+    Migrate the repository to the installed half-orm-dev.
 
-    This command updates the repository structure and configuration files
-    when you upgrade to a newer version of half_orm_dev.
-
-    Requirements:
-      • Must be on ho-prod branch
-      • Repository must be clean (no uncommitted changes)
-
-    \b
-    Process:
-      1. Detects version mismatch between installed half_orm_dev and repository
-      2. Applies any migration scripts for intermediate versions
-      3. Updates hop_version in .hop/config
-      4. Creates migration commit on ho-prod
-      5. Syncs .hop/ directory to all active branches
+    Run after upgrading half-orm-dev, from ho-prod, with a clean working
+    tree. Runs the migrations between the repository's version (hop_version
+    in .hop/config) and the installed one, commits them on ho-prod, and
+    syncs .hop/ to the active branches. Breaking changes, if any, are shown
+    first and must be confirmed with "yes". `half_orm dev` alone offers the
+    same migration.
 
     \b
     Examples:
-        # After upgrading half_orm_dev
-        $ pip install --upgrade half_orm_dev
+        $ pip install --upgrade half-orm-dev
         $ half_orm dev migrate
-        ⚠️  Migration needed: half_orm_dev 0.17.2 → 0.18.0
-          Current branch: ho-prod
-
-    \b
-          Running migrations...
-          ✓ Applied migration: 0.17.2 → 0.18.0
-          ✓ Updated .hop/config: hop_version = 0.18.0
-          ✓ Synced .hop/ to active branches
-
-    \b
-        # View detailed migration info
-        $ half_orm dev migrate --verbose
     """
     try:
         repo = Repo()

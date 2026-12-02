@@ -97,7 +97,7 @@ def with_dynamic_branch_lock(branch_getter, timeout_minutes: int = 30):
                 if _keep_lock_for_recovery:
                     print(
                         "Warning: Sync partially failed. "
-                        "Run 'hop recover' to complete the operation.",
+                        "Run 'half_orm dev recover' to complete the operation.",
                         file=sys.stderr
                     )
 

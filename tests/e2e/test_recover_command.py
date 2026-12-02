@@ -176,8 +176,8 @@ class TestRecoverCommand:
             check=False
         )
         assert blocked.returncode != 0, "Command should be blocked while lock file exists"
-        assert 'hop recover' in blocked.stderr, (
-            f"Expected 'hop recover' in stderr:\n{blocked.stderr}"
+        assert 'half_orm dev recover' in blocked.stderr, (
+            f"Expected 'half_orm dev recover' in stderr:\n{blocked.stderr}"
         )
 
         # Recover

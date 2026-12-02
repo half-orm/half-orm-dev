@@ -1,414 +1,129 @@
 # Contributing to half-orm-dev
 
-Thank you for considering contributing to half-orm-dev! This guide will help you get started.
+Thank you for considering contributing to half-orm-dev!
 
-> **Note:** half-orm-dev is in **alpha development phase**. While we strive for stability, breaking changes may occur as we refine the architecture. Please report any issues at https://github.com/half-orm/half-orm-dev/issues
+> **Note:** half-orm-dev is in **alpha development phase**: breaking changes
+> may occur as the architecture is refined. Please report any issues at
+> https://github.com/half-orm/half-orm-dev/issues
 
----
+## Setup
 
-## Table of Contents
-
-- [Getting Started](#getting-started)
-- [Development Workflow](#development-workflow)
-- [Running Tests](#running-tests)
-- [Code Style and Conventions](#code-style-and-conventions)
-- [Adding New Features](#adding-new-features)
-- [Submitting Changes](#submitting-changes)
-
----
-
-## Getting Started
-
-### Prerequisites
-
-- **Python 3.11+** required
-- **PostgreSQL 12+** recommended for integration tests
-- **Git** for version control
-
-### Setup Development Environment
+Python 3.11+, PostgreSQL 13+ (for the integration and end-to-end tests), Git.
 
 ```bash
-# Clone the repository
 git clone https://github.com/half-orm/half-orm-dev.git
 cd half-orm-dev
-
-# Create virtual environment (recommended)
 python -m venv .venv
-source .venv/bin/activate  # On Windows: .venv\Scripts\activate
-
-# Install in development mode
+source .venv/bin/activate
 pip install -e .
-
-# Verify installation
-half_orm dev --help
+half_orm dev --version      # shows the version and the path it runs from
 ```
 
----
+`half_orm dev --version` tells which half_orm_dev answers: an editable
+install runs the working tree, a released wheel does not.
 
-## Development Workflow
+The code is described in
+[Architecture](https://half-orm.github.io/half-orm-dev/latest/development/architecture/).
 
-### Basic Commands
+## Tests
 
 ```bash
-# Run CLI directly (installed entry point)
-half_orm dev --help
-
-# Or via Python module
-python -m half_orm_dev.cli.main --help
-
-# Run all tests
-pytest
-
-# Run with coverage
-pytest --cov=half_orm_dev --cov-report=html
+pytest                       # unit tests (tests/, cli_integration/ and e2e/ excluded)
+pytest tests/patch_manager   # one directory
+make test                    # installs the working tree, then unit and e2e tests
 ```
 
-### Project Structure
+Unit tests mirror the source (`tests/patch_manager/` for
+`half_orm_dev/patch_manager.py`, `tests/cli/` for the command modules) and
+use the fixtures of `tests/conftest.py` (`temp_repo`, `patch_manager`,
+`mock_database`...).
 
-```
-half-orm-dev/
-├── half_orm_dev/          # Main package
-│   ├── cli/              # CLI commands
-│   │   └── commands/     # Command implementations
-│   ├── database.py       # PostgreSQL operations
-│   ├── patch_manager.py  # Patch lifecycle
-│   ├── release_manager.py # Release management
-│   ├── repo.py           # Repository singleton
-│   └── version.txt       # Single source of truth for version
-├── tests/                # Test suite
-│   ├── cli/             # CLI tests
-│   ├── patch_manager/   # PatchManager tests
-│   └── cli_integration/ # End-to-end tests
-└── docs/                # Documentation
-    └── ARCHITECTURE.md  # Technical architecture details
-```
+The end-to-end tests (`tests/e2e/`, marker `e2e`) drive the installed
+`half_orm dev` against a real PostgreSQL, with a bare repository as origin.
+They connect with libpq's defaults and `PGHOST`/`PGPORT`, as a role allowed to
+create databases. `make clean-e2e` drops the databases left by interrupted
+runs.
 
----
+Every change comes with its tests: a bug fix with a test that fails without
+it.
 
-## Running Tests
+## Documentation
 
-### Test Categories
+The site (https://half-orm.github.io/half-orm-dev/) is built from `docs/`
+with MkDocs Material:
 
 ```bash
-# Run all tests (unit + integration)
-pytest
-
-# Run only unit tests (fast, no database required)
-pytest -m "not integration"
-
-# Run only integration tests (requires PostgreSQL)
-pytest -m integration
-
-# Run specific test file
-pytest tests/patch_manager/test_patch_manager_create.py
-
-# Run with verbose output
-pytest -v
-
-# Run with coverage report
-pytest --cov=half_orm_dev --cov-report=html
-# Open htmlcov/index.html in browser
+make docs          # build with --strict, as the CI does
+make docs-serve    # preview on http://127.0.0.1:8000
+make figures       # docs/assets/*.svg from figures/*.tex (needs LaTeX and dvisvgm)
 ```
 
-### Test Organization
+The figures are LaTeX (TikZ, dirtree) in `figures/`; their SVG is committed,
+so building the site needs no LaTeX.
 
-Tests mirror the source structure:
-- `tests/patch_manager/` → `half_orm_dev/patch_manager.py`
-- `tests/cli/` → `half_orm_dev/cli/`
-- `tests/cli_integration/` → End-to-end workflow tests
+The Commands page is generated from the Click help of the commands
+(`half_orm_dev/cli/reference.py`): a help text is documentation, keep it
+right. A change visible to users updates the page that describes it.
 
-**Fixtures** (in `conftest.py`):
-- `tmp_repo`: Temporary repository with initialized structure
-- `test_db`: PostgreSQL test database (requires `@pytest.mark.integration`)
+## Code
 
-### Writing Tests
+- Command modules (`half_orm_dev/cli/commands/`) stay thin: options, a call
+  to `Repo`, `PatchManager` or `ReleaseManager`, the output.
+- A new command is added to `ALL_COMMANDS` (`cli/commands/__init__.py`), to
+  the contexts where it is available (`Hop._determine_available_commands()` in
+  `cli/main.py`), and to `cli/reference.py`.
+- Nothing requires a PostgreSQL superuser: the tool must work on managed
+  databases.
+- No `shell=True`; user input (patch IDs, versions, branch names) is
+  validated; SQL takes parameters.
+- Docstrings in Google style.
 
-When adding new features, always include tests:
+## Versions and migrations
 
-1. **Unit tests** for isolated logic
-2. **Integration tests** for database operations
-3. **CLI tests** for command-line interface
+The version is in `half_orm_dev/version.txt` (`2.0.0-a6`). The half-orm
+dependency is declared in `pyproject.toml` (and copied to `requirements.txt`
+for CI): `half-orm>=<min>,<<major+1>`. half-orm follows Semantic Versioning
+from 2.0.0, and the `half_orm` CLI only loads an extension built for its own
+major version, so half_orm_dev's major version is half-orm's; minor and patch
+versions are independent. `make release` asks for the minimum half-orm
+version and checks both.
 
-Example test structure:
-```python
-import pytest
-from half_orm_dev.patch_manager import PatchManager
+half_orm_dev's own version number therefore cannot follow Semantic
+Versioning: its major version is not its to change. A change that breaks
+half_orm_dev itself (the `.hop/` layout, a command, the generated code)
+ships within the current major version, with:
 
-def test_patch_creation(tmp_repo):
-    """Test patch directory creation."""
-    patch_mgr, repo, temp_dir, patches_dir = tmp_repo
+- a repository migration in `half_orm_dev/migrations/<major>/<minor>/<patch>/`
+  (`.../a<N>/` for an alpha): a module `NN_description.py` defining
+  `get_description()` and `migrate(repo)`, tested in
+  `tests/migration_manager/`;
+- if users must know, a note `half_orm_dev/migrations/hop/BREAKING_CHANGES-X.Y.Z.md`,
+  which `half_orm dev migrate` shows before migrating.
 
-    # Test logic here
-    assert result == expected
-```
+## Submitting changes
 
----
+Open an issue first, then a pull request from a branch of your fork, with
+tests, and the documentation updated.
 
-## Code Style and Conventions
-
-### Python Style
-
-- Follow **PEP 8** style guide
-- Use **type hints** for function signatures
-- Add **docstrings** for public methods (Google style)
-- Keep functions **focused and testable**
-
-Example:
-```python
-def create_patch(self, patch_id: str) -> Path:
-    """
-    Create a new patch directory and branch.
-
-    Args:
-        patch_id: Unique patch identifier (e.g., "456-user-auth")
-
-    Returns:
-        Path to created patch directory
-
-    Raises:
-        PatchManagerError: If patch already exists
-    """
-    # Implementation
-```
-
-### Patch Naming Conventions
-
-Patch IDs must follow this format: `NUMBER-descriptive-name`
-
-**Examples:**
-- `123-add-user-authentication` ✅
-- `456-fix-email-validation` ✅
-- `add-feature` ❌ (missing required number)
-
-**GitHub/GitLab Integration:**
-The number prefix is required and serves to automatically close the corresponding issue when the patch is merged. For example, merging patch `123-feature` will automatically close issue #123 in your repository.
-
-### Key Patterns
-
-#### Error Handling
-Custom exceptions inherit from base exceptions:
-```python
-RepoError → OutdatedHalfORMDevError
-PatchManagerError → PatchStructureError, PatchFileError
-ReleaseManagerError → ReleaseVersionError, ReleaseFileError
-```
-
-#### Version Management
-Version is stored in `half_orm_dev/version.txt`:
-- Format: `X.Y.Z` or `X.Y.Z-suffix` (e.g., `0.17.3-a1`)
-- The half-orm dependency is declared in `pyproject.toml` (and copied to
-  `requirements.txt` for CI): `half-orm>=<min>,<<major+1>`. half-orm follows
-  Semantic Versioning from 2.0.0, and the `half_orm` CLI only loads an
-  extension built for its own major version, so half_orm_dev's major version
-  is half-orm's; minor and patch versions are independent. `make release`
-  asks for the minimum half-orm version and checks both.
-- half_orm_dev's own version number therefore cannot follow Semantic
-  Versioning: its major version is not its to change. A change that breaks
-  half_orm_dev itself — the `.hop/` layout, a command, the generated code —
-  ships within the current major version, with a repository migration
-  (`half_orm_dev/migrations/`) and a note
-  (`half_orm_dev/migrations/hop/BREAKING_CHANGES-X.Y.Z.md`) that
-  `half_orm dev upgrade` shows before migrating. While half_orm_dev is
-  published as pre-releases (`X.Y.Z-aN`), that is also what Semantic
-  Versioning allows.
-
-#### Configuration Files
-- `.hop/config`: Repository configuration (hop_version, git_origin, devel)
-- `.hop/releases/`: Release files (TOML for dev, TXT for RC/prod)
-- `.hop/model/schema.sql`: Production schema (symlink to versioned file)
-
-### Security Considerations
-
-When contributing, keep these principles in mind:
-
-- **No command injection**: Never use `shell=True` with subprocess
-- **Validate user input**: Sanitize branch names, patch IDs, versions
-- **Minimal privileges**: Design features to work without superuser access
-- **No hardcoded credentials**: Always use configuration files
-- **SQL injection prevention**: Use parameterized queries
-
----
-
-## Adding New Features
-
-### Adding a New CLI Command
-
-1. **Create command function** in `half_orm_dev/cli/commands/`
-
-```python
-# half_orm_dev/cli/commands/mycommand.py
-import click
-
-@click.command()
-def my_command():
-    """Brief description of what this command does."""
-    # Implementation
-```
-
-2. **Register command** in `half_orm_dev/cli/commands/__init__.py`
-
-```python
-from .mycommand import my_command
-
-ALL_COMMANDS = {
-    # ...
-    'my-command': my_command,
-}
-```
-
-3. **Update CLI group** in `cli/main.py` to include command in appropriate context
-
-4. **Add tests** in `tests/cli/test_mycommand.py`
-
-### Modifying Release Workflow
-
-Release logic is centralized in `ReleaseManager`:
-- Version calculation: `_calculate_next_version()`
-- Release creation: `create_release()`
-- Promotion: `promote_stage_to_rc()`, `promote_stage_to_production()`
-
-When modifying, update both `ReleaseManager` and corresponding CLI commands.
-
-### Adding Database Operations
-
-Database operations go in `Database` class (`database.py`):
-- Use `psycopg` (psycopg 3) for connections
-- Always use transactions for schema changes
-- Support both production and development modes
-- Avoid requiring superuser privileges when possible
-
-Example:
-```python
-def new_operation(self):
-    """New database operation."""
-    try:
-        self.model.execute_query("""
-            -- Your SQL here
-        """)
-    except Exception as e:
-        raise DatabaseError(f"Operation failed: {e}") from e
-```
-
-### Repository Migrations
-
-When repository structure changes:
-
-1. Create migration in `half_orm_dev/migrations/X/Y/Z/` (version directory)
-2. Migration file is Python module with `apply()` function
-3. Update `MigrationManager` to handle new migration path
-4. Test migration with `tests/migration_manager/`
-
----
-
-## Submitting Changes
-
-### Before Submitting
-
-1. **Run tests**: Ensure all tests pass
-   ```bash
-   pytest
-   ```
-
-2. **Check code style**: Follow PEP 8
-   ```bash
-   # Optional: use linter
-   flake8 half_orm_dev/
-   ```
-
-3. **Update documentation**:
-   - Update `docs/ARCHITECTURE.md` if you changed core components
-   - Update README.md if you added user-facing features
-   - Update this file if you changed development workflow
-
-4. **Add tests**: All new features must have tests
-
-### Pull Request Process
-
-1. **Fork the repository** and create a branch from `main`
-
-2. **Make your changes** with clear, atomic commits
-
-3. **Push to your fork** and submit a pull request
-
-4. **Fill out the PR template** completely:
-   - Description of changes
-   - Type of change (bug fix, feature, etc.)
-   - Related issue number
-   - Testing performed
-
-5. **Wait for review**: Maintainers will review and provide feedback
-
-### Commit Message Guidelines
-
-Use clear, descriptive commit messages:
+Commit messages:
 
 ```
-type: brief description (50 chars or less)
+type(scope): what changes, in 50 characters or so (#123)
 
-More detailed explanatory text, if necessary. Wrap at 72 characters.
-Explain what and why, not how.
-
-Fixes #123
+Why, and what it does, wrapped at 72 characters.
 ```
 
-**Types:**
-- `feat`: New feature
-- `fix`: Bug fix
-- `docs`: Documentation changes
-- `test`: Adding or updating tests
-- `refactor`: Code refactoring
-- `chore`: Maintenance tasks
+Types: `feat`, `fix`, `docs`, `test`, `refactor`, `build`, `chore`.
 
-Examples:
-```
-feat: add support for Docker PostgreSQL containers
-
-fix: recreate public schema after DROP CASCADE
-
-docs: update ARCHITECTURE.md with database security improvements
-
-test: add integration tests for schema restoration
-```
-
----
-
-## Building and Publishing
-
-### Building Package
+## Releasing (maintainers)
 
 ```bash
-# Build package (requires clean repo on main branch)
-make build
-
-# This creates dist/ directory with wheel and sdist
+make release    # bump version.txt and the half-orm dependency, commit, tag
+make publish    # build (tests included), push the tag, upload to PyPI
 ```
 
-### Publishing to PyPI
-
-```bash
-# Publish to PyPI (runs build first)
-# Requires PyPI credentials
-make publish
-```
-
-**Note:** Only maintainers can publish to PyPI.
-
----
-
-## Getting Help
+## Getting help
 
 - **Issues**: https://github.com/half-orm/half-orm-dev/issues
-- **Discussions**: https://github.com/half-orm/half-orm-dev/discussions
-- **Documentation**: See `docs/ARCHITECTURE.md` for technical details
-
----
-
-## Resources
-
-- **Technical Architecture**: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
-- **User Workflow**: [README.md](README.md)
-- **half-orm**: https://github.com/half-orm/half-orm
-
----
-
-Thank you for contributing to half-orm-dev! Your efforts help make database development better for everyone.
+- **Documentation**: https://half-orm.github.io/half-orm-dev/
+- **halfORM**: https://half-orm.github.io/half-orm/latest/

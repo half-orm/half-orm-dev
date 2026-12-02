@@ -1,0 +1,96 @@
+# Troubleshooting
+
+The messages below are those half-orm-dev prints; most of them already give
+the command to run. When in doubt, `half_orm dev` alone shows the state of the
+repository, and `half_orm dev check` repairs its configuration.
+
+## Creating a patch
+
+**"Repository has uncommitted changes. Commit or stash changes before creating patch."**
+Commit or stash, then retry.
+
+**"ho-release/X.Y.Z is behind origin/ho-release/X.Y.Z"** (or *ahead*, or
+*has diverged*)
+The release branch must match the origin before a patch is added to it. Pull
+(`git pull origin ho-release/X.Y.Z`), push, or rebase as the message says.
+
+**"Patch number N is used by patch … "**
+The number is reserved by another patch, named in the message. Resume it if it
+is in a release in progress, attach it again if it is detached
+(`release attach-patch`), or choose another number.
+
+## Merging a patch
+
+**"Must be on a patch branch to close."**
+Run `patch merge` from `ho-patch/<id>`.
+
+**"Tests failed! Cannot close patch with failing tests."**
+The last lines of the pytest output follow. Reproduce on the patch branch:
+`half_orm dev patch apply`, then `pytest`. Fix, commit, merge again.
+
+**"Patch validation failed: the generated code is out of date."**
+Regenerating the package on the validation branch changed files. Either
+`patch apply` was not run after the last change, or the patch branch is behind
+the release. The message lists the commands; when behind:
+
+```bash
+git checkout ho-patch/<id>
+git merge ho-release/X.Y.Z    # in generated files, keep either side
+half_orm dev patch apply
+git add -A && git commit
+half_orm dev patch merge
+```
+
+**"Cannot merge patch in release X.Y.Z. Lower release(s) have unmerged patches"**
+Releases reach production in order. Promote the smaller release first, or
+detach its patches.
+
+**"Failed to merge ho-patch/<id> into ho-release/X.Y.Z … The merge was aborted"**
+A conflict outside the generated files. The release branch is unchanged:
+merge the release into the patch branch, resolve, commit, push, and merge
+again.
+
+## Shared branches
+
+**"Branch 'ho-prod' is locked by another process."**
+Another command holds the lock: wait and retry. A lock older than its timeout
+is removed by the next command. If the process died, delete the tag named in
+the message (`git push origin :refs/tags/lock-…` and `git tag -d lock-…`).
+
+**"A previous sync operation was interrupted (crash or network failure)."**
+or **"Sync partially failed."**
+A `.hop/` sync across the branches stopped half-way. Run:
+
+```bash
+half_orm dev recover
+```
+
+It pushes the branches whose commit was made, cleans the others, and releases
+the lock.
+
+## Versions and migrations
+
+**"OUTDATED half_orm_dev VERSION"** or **"This repository requires half-orm-dev X"**
+The repository was migrated by a newer half-orm-dev. On a development
+machine, `half_orm dev` installs it; on a production server, install it:
+`pip install half-orm-dev==X`.
+
+**"Command '…' is not available: migration required."**
+Your half-orm-dev is newer than the repository: run `half_orm dev migrate`
+(from `ho-prod`), or reinstall the version the repository uses. See
+[Upgrading half-orm-dev](guides/migrate.md).
+
+**"No such command"** for a command listed in this documentation
+Commands depend on where you are (see [Commands](commands.md)). In a mirror,
+half-orm-dev names the reference repository; see
+[Git origin and mirrors](guides/git-origin.md#mirrors).
+
+## Production
+
+**"Snapshot '…_hop_snap_X' already exists"**
+A previous `upgrade` probably failed. The message lists the choices: retry
+with `--force`, restore the snapshot first, or drop it.
+
+**"Failed to apply release X.Y.Z … ROLLBACK INSTRUCTIONS"**
+Follow the numbered steps: restore the snapshot or the dump, check out
+`ho-prod-<previous version>`, put `.venv` back if it was copied.

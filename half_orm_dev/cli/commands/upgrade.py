@@ -40,24 +40,26 @@ from half_orm import utils
 )
 def upgrade(to_release, dry_run, force, skip_backup, yes):
     """
-    Apply releases sequentially to production database.
+    Upgrade the production database, release after release.
 
-    Fetches available releases, lets you choose a target version interactively,
-    then upgrades the production database incrementally without data destruction.
-    Creates automatic backup before any changes.
+    Run on a production server, from ho-prod or ho-prod-X.Y.Z, with a clean
+    working tree. Fetches the released versions, lets you choose the target
+    (or takes --to-release), and applies each release's patches in order to
+    the existing database: data is never dropped.
 
+    Before the first change, the database is saved: an instant snapshot
+    (CREATE DATABASE ... TEMPLATE) when the user has CREATEDB, which
+    `rollback` uses, otherwise a pg_dump in the backups directory. When a
+    release changes the project's dependencies, .venv is copied first and
+    the new dependencies installed. For each release, the ho-prod-X.Y.Z
+    branch is checked out.
+
+    \b
     Examples:
-        # Interactive: choose target from list
-        half_orm dev upgrade
-
-        # Upgrade to specific version (no prompt)
-        half_orm dev upgrade --to-release=1.3.7
-
-        # Simulate upgrade (no changes, no prompt)
-        half_orm dev upgrade --dry-run
-
-        # Apply all without confirmation
-        half_orm dev upgrade --yes
+        $ half_orm dev upgrade                       (choose the target)
+        $ half_orm dev upgrade --to-release=1.3.7
+        $ half_orm dev upgrade --dry-run
+        $ half_orm dev upgrade --yes
     """
     try:
         repo = Repo()

@@ -26,22 +26,17 @@ from half_orm import utils
 )
 def check(dry_run: bool, verbose: bool) -> None:
     """
-    Verify and update project configuration.
+    Verify and update the project configuration.
 
-    Checks project health and updates components as needed. This command
-    is also run automatically at the start of other commands.
+    Also run at the start of the other commands. Installs or updates the Git
+    hooks, checks the repository configuration, and offers to delete the
+    stale local branches (gone from origin). Says when a newer half-orm-dev
+    is available.
 
-    Checks performed:
-      • Git hooks are up to date (pre-commit)
-      • Repository is properly configured
-      • Detect and prompt to clean up stale local branches
-
+    \b
     Examples:
-        # Basic check and update
-        half_orm dev check
-
-        # Preview what would be done
-        half_orm dev check --dry-run
+        $ half_orm dev check
+        $ half_orm dev check --dry-run
     """
     try:
         repo = Repo()

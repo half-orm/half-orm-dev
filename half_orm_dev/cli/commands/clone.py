@@ -22,38 +22,23 @@ from half_orm_dev.repo import Repo, RepoError
 @click.option('--no-create-db', is_flag=True, help='Skip database creation (database must exist)')
 def clone(git_origin, database_name, dest_dir, host, port, user, password, production, no_create_db):
     """
-    Clone existing half_orm_dev project and setup local database.
+    Clone a project and set up its local database.
 
-    Clones a Git repository, checks out the ho-prod branch, creates/configures
-    the local database, and restores the schema to production version.
+    Clones GIT_ORIGIN, checks out ho-prod, creates the database (unless
+    --no-create-db) with the half_orm_dev metadata, and restores it from the
+    production schema (.hop/model/schema.sql and its data). When the project
+    has a requirements.txt, a .venv is created with the project installed
+    in it. The bootstrap/ scripts are then run, once.
 
-    ARGUMENTS:
-        git_origin: Git repository URL (HTTPS, SSH, file://)
+    With --production, the ho-prod-X.Y.Z branches are fetched too, for
+    `upgrade` and `rollback`.
 
-    WORKFLOW:
-        1. Clone repository from git_origin
-        2. Checkout ho-prod branch
-        3. Create .hop/alt_config if --database-name provided
-        4. Setup database (create + metadata if needed)
-        5. Restore database from model/schema.sql
-
-    EXAMPLES:
-        # Basic clone (prompts for database connection params)
-        half_orm dev clone https://github.com/user/project.git
-
-        # Clone with custom database name
-        half_orm dev clone https://github.com/user/project.git --database-name my_local_db
-
-        # Clone to specific directory
-        half_orm dev clone https://github.com/user/project.git --dest-dir my_project
-
-        # Production mode (database must already exist)
-        half_orm dev clone https://github.com/user/project.git --production --no-create-db
-
-    NOTES:
-        - Changes current directory to cloned project
-        - Interactive prompts for missing connection parameters
-        - Requires model/schema.sql in repository for schema restoration
+    \b
+    Examples:
+        $ half_orm dev clone https://github.com/user/project.git
+        $ half_orm dev clone https://github.com/user/project.git --database-name my_local_db
+        $ half_orm dev clone https://github.com/user/project.git --dest-dir my_project
+        $ half_orm dev clone https://github.com/user/project.git --production --no-create-db
     """
     try:
         click.echo(f"🔄 Cloning half_orm project from {git_origin}...")

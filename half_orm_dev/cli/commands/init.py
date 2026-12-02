@@ -32,7 +32,9 @@ class ProjectDirectoryExistsError(Exception):
 @click.option('--git-origin', default=None, help='Git remote origin URL (prompts if missing)')
 @click.option('--production', is_flag=True, help='Mark as production environment (default: False)')
 @click.option('--force-sync-only', is_flag=True, help='Skip metadata installation, force sync-only mode')
-@click.option('--create-db', is_flag=False, default=True)
+# Overridden by init, which creates the database when it does not exist:
+# hidden rather than documented as a choice it is not.
+@click.option('--create-db', is_flag=False, default=True, hidden=True)
 @click.option('--docker', default='', help='Docker container name for PostgreSQL')
 @click.option(
     '--with-meta', is_flag=False, flag_value='__ALL__', default=None,
@@ -44,63 +46,28 @@ class ProjectDirectoryExistsError(Exception):
 )
 def init(project_name, host, port, user, password, git_origin, production, force_sync_only, create_db, docker, with_meta):
     """
-    Initialize a new half_orm_dev project with database and code structure.
+    Create a project: its database, its Git repository, its Python package.
 
-    Creates both database (with metadata) and project structure in a single command.
+    PROJECT_NAME is the name of the database, of the project directory
+    (created in the current directory) and of the Python package.
 
-    \b
-    ARGUMENTS:
-        project_name: Name of the project (= database name = Python package name)
+    The database is created if it does not exist, and the half_orm_dev
+    metadata installed in it. A database that already has them belongs to
+    an existing project: use `clone`. A database that exists without them
+    gets them once you agree; otherwise, or with --force-sync-only, the
+    project is in sync-only mode: code generation only, no patches or
+    releases.
 
-    \b
-    WORKFLOW:
-        1. Check if database exists and has metadata
-        2. Create/configure database with half_orm_dev metadata
-        3. Create project directory structure with Git repository
-        4. Generate Python package from database schema
-
-    \b
-    EXAMPLES:
-        # Create new project with new database (interactive)
-        half_orm dev init my_blog
-
-        # Create with explicit connection parameters
-        half_orm dev init my_blog --host=localhost --user=dev --git-origin=https://github.com/user/my_blog.git
-
-        # Force sync-only mode (no metadata, limited functionality)
-        half_orm dev init legacy_project --force-sync-only
+    The project directory gets a Git repository on ho-prod, pushed to
+    --git-origin (asked for if missing; a bare repository on the same disk
+    will do), .hop/ (configuration, releases, model), Patches/, bootstrap/,
+    the package generated from the database, tests/ and pyproject.toml.
 
     \b
-    PROJECT STRUCTURE CREATED:
-        my_blog/
-        ├── .git/              (ho-prod branch)
-        ├── .hop/config        (project configuration)
-        ├── Patches/           (schema patches)
-        ├── releases/          (release management)
-        ├── model/             (schema snapshots)
-        ├── backups/           (database backups)
-        ├── my_blog/           (Python package)
-        ├── tests/             (test directory)
-        ├── README.md
-        ├── .gitignore
-        └── pyproject.toml
-
-    \b
-    MODES:
-        - Full development mode (default): Database with half_orm_dev metadata
-          → Enables: patch create, patch apply, release create, etc.
-
-        - Sync-only mode (--force-sync-only or user declines metadata):
-          → Only enables: sync-package (code generation from schema)
-          → Limited functionality, no patch management
-
-    \b
-    ERROR CASES:
-        - Database exists with metadata:
-          → Error: "Use 'half_orm dev clone <git-url>' to work on existing project"
-
-        - Project directory already exists:
-          → Error: "Directory already exists, choose a different name"
+    Examples:
+        $ half_orm dev init my_blog --git-origin git@github.com:user/my_blog.git
+        $ half_orm dev init my_blog --host=localhost --user=dev
+        $ half_orm dev init legacy_project --force-sync-only
     """
     try:
         database_name = project_name

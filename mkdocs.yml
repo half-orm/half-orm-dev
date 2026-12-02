@@ -1,0 +1,114 @@
+site_name: half-orm-dev
+site_description: Git-centric patch management and PostgreSQL database versioning for halfORM projects
+site_author: half-orm
+# Served under /half-orm-dev/; mike deploys each line in a directory of its
+# own beneath it.
+site_url: https://half-orm.github.io/half-orm-dev/
+repo_url: https://github.com/half-orm/half-orm-dev
+repo_name: half-orm/half-orm-dev
+
+theme:
+  name: material
+  language: en
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  features:
+    - navigation.sections
+    - navigation.tabs
+    - navigation.tabs.sticky
+    - navigation.top
+    - navigation.tracking
+    - search.highlight
+    - search.share
+    - search.suggest
+    - content.code.annotate
+    - content.code.copy
+    - content.tabs.link
+    - navigation.footer
+  icon:
+    repo: fontawesome/brands/github
+
+plugins:
+  - search
+  - glightbox:
+      zoomable: true
+      draggable: true
+
+markdown_extensions:
+  - abbr
+  - admonition
+  - attr_list
+  - def_list
+  - footnotes
+  - md_in_html
+  # Command reference, generated from the Click help
+  # (half_orm_dev/cli/reference.py).
+  - mkdocs-click
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.keys
+  - pymdownx.magiclink:
+      repo_url_shorthand: true
+      user: half-orm
+      repo: half-orm-dev
+  - pymdownx.snippets:
+      # CONTRIBUTING.md stays at the repository root, where GitHub shows it;
+      # the site includes it rather than keeping a copy.
+      base_path: ['.']
+      check_paths: true
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.tasklist:
+      custom_checkbox: true
+
+extra:
+  version:
+    provider: mike
+    default: latest
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/half-orm/half-orm-dev
+    - icon: fontawesome/brands/python
+      link: https://pypi.org/project/half-orm-dev/
+
+nav:
+  - Home: index.md
+  - Get started: get-started.md
+  - Concepts: concepts.md
+  - Guides:
+    - Team collaboration: guides/team.md
+    - Git origin and mirrors: guides/git-origin.md
+    - Detached patches: guides/detached-patches.md
+    - Bootstrap data: guides/bootstrap.md
+    - Production: guides/production.md
+    - Upgrading half-orm-dev: guides/migrate.md
+  - Commands: commands.md
+  - Troubleshooting: troubleshooting.md
+  - Development:
+    - Architecture: development/architecture.md
+    - Contributing: development/contributing.md
+
+extra_css:
+  - stylesheets/extra.css

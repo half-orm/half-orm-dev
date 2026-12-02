@@ -16,8 +16,8 @@ def restore(release: str) -> None:
     """
     Restore the database to the state of RELEASE.
 
-    Drops all user schemas and reloads them, picking the most precise
-    source available for RELEASE:
+    Drops all user schemas and reloads them, picking the most precise source
+    available for RELEASE:
 
     \b
     1. .hop/model/schema-RELEASE.sql + data-RELEASE.sql (published
@@ -26,16 +26,13 @@ def restore(release: str) -> None:
        baseline replayed with the validated patches of every release in
        preparation up to RELEASE (patch -> minor -> major)
 
-    Fails with an error, rather than silently loading a different
-    version, if RELEASE is neither published nor in preparation.
+    Fails with an error, rather than silently loading a different version,
+    if RELEASE is neither published nor in preparation.
 
     \b
     Examples:
-        # Restore to a release currently in development
-        half_orm dev restore 0.17.1
-
-        # Restore to an already-published version
-        half_orm dev restore 0.3.5
+        $ half_orm dev restore 0.17.1     (a release in preparation)
+        $ half_orm dev restore 0.3.5      (a published version)
     """
     try:
         repo = Repo()

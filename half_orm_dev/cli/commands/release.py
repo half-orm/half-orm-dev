@@ -2,9 +2,11 @@
 Release command group - Unified release management.
 
 Groups all release-related commands under 'half_orm dev release':
-- release create: Prepare next release stage file
-- release promote: Promote stage to rc or production
-- release attach-patch: Reattach orphaned patch to a release
+- release create: Create a release and its integration branch
+- release promote: Promote a release to rc, production or hotfix
+- release hotfix: Reopen the production version for a hotfix
+- release apply: Test the whole release, candidate patches included
+- release attach-patch: Attach a detached patch to the current release
 """
 
 import click
@@ -26,15 +28,17 @@ def release():
     """
     Release management commands.
 
-    Prepare, promote, and deploy releases with this unified command group.
+    Create a release, promote it to release candidate and to production, or
+    reopen the production version for a hotfix.
 
     \b
     Common workflow:
         1. half_orm dev release create <level>
         2. half_orm dev patch create <patch_id>
-        3. git checkout ho-patch/<patch_id> && half_orm dev patch merge
-        4. half_orm dev release promote rc
-        5. half_orm dev release promote prod
+        3. half_orm dev patch apply, then commit
+        4. half_orm dev patch merge
+        5. half_orm dev release promote rc     (optional)
+        6. half_orm dev release promote prod
     """
     pass
 
@@ -67,49 +71,22 @@ def _remind_detached_patches(repo) -> None:
 )
 def release_create(level: str) -> None:
     """
-    Prepare next release stage file.
+    Create a release and its integration branch.
 
-    Creates releases/X.Y.Z-stage.txt based on production version and
-    semantic versioning increment level.
+    LEVEL is the semantic version increment from the latest production tag
+    vX.Y.Z (0.0.0 when there is none): patch (1.3.5 → 1.3.6), minor
+    (1.3.5 → 1.4.0) or major (1.3.5 → 2.0.0).
 
-    \b
-    LEVEL: Version increment type (patch, minor, or major)
-
-    \b
-    Semantic versioning rules:
-    • patch: Bug fixes, minor changes (1.3.5 → 1.3.6)
-    • minor: New features, backward compatible (1.3.5 → 1.4.0)
-    • major: Breaking changes (1.3.5 → 2.0.0)
-
-    \b
-    Workflow:
-    1. Read production version from model/schema.sql
-    2. Calculate next version (patch/minor/major)
-    3. Create releases/X.Y.Z-stage.txt
-    4. Commit and push to reserve version globally
-
-    \b
-    Requirements:
-    • Must be on ho-prod branch
-    • Repository must be clean (no uncommitted changes)
-    • Must be synced with origin/ho-prod
+    Run from any branch. On ho-prod, it commits an empty
+    .hop/releases/X.Y.Z-patches.toml, creates and pushes ho-release/X.Y.Z,
+    and switches to it. Patches are then created for this release and merged
+    into its branch. The detached patches, if any, are listed: attaching one
+    is left to `release attach-patch`.
 
     \b
     Examples:
-        Prepare patch release (production 1.3.5 → 1.3.6):
         $ half_orm dev release create patch
-
-        Prepare minor release (production 1.3.5 → 1.4.0):
         $ half_orm dev release create minor
-
-        Prepare major release (production 1.3.5 → 2.0.0):
-        $ half_orm dev release create major
-
-    \b
-    Next steps after release create:
-        • Create patches: half_orm dev patch create <patch_id>
-        • Add to release: half_orm dev patch merge <patch_id>
-        • Promote to RC: half_orm dev release promote rc
     """
     # Normalize level to lowercase
     level = level.lower()
@@ -173,77 +150,35 @@ def release_create(level: str) -> None:
 @click.argument('target', type=click.Choice(['rc', 'prod', 'hotfix'], case_sensitive=False))
 def release_promote(target: str) -> None:
     """
-    Promote stage release to RC, production, or hotfix.
+    Promote a release to RC, production, or hotfix.
 
-    Promotes the smallest stage release to RC (rc1, rc2, etc.), promotes
-    an RC to production, or promotes a hotfix to production. Merges code
-    into ho-prod and manages branches.
-
-    \b
-    TARGET: Either 'rc', 'prod', or 'hotfix'
-    • rc: Promotes stage to release candidate (from ho-release/X.Y.Z)
-    • prod: Promotes RC to production release (generates schema dumps)
-    • hotfix: Promotes hotfix to production (from ho-release/X.Y.Z)
+    rc and prod promote the smallest release in preparation (the smallest
+    X.Y.Z with a .hop/releases/X.Y.Z-patches.toml): releases reach
+    production in order. Both rebuild the database from the production
+    schema and apply the release's patches before committing anything.
 
     \b
-    Complete workflow for RC:
-        1. Detect smallest stage release (sequential promotion)
-        2. Validate single active RC rule
-        3. Acquire distributed lock on ho-prod
-        4. Merge archived patches code into ho-prod
-        5. Rename stage file to RC file (git mv)
-        6. Commit and push promotion
-        7. Send rebase notifications to active branches
-        8. Cleanup patch branches
-        9. Release lock
-
-    \b
-    Complete workflow for Production:
-        1. Detect latest RC file
-        2. Validate sequential version rule
-        3. Acquire distributed lock on ho-prod
-        4. Restore database and apply all patches
-        5. Generate schema-X.Y.Z.sql and data-X.Y.Z.sql
-        6. Update schema.sql symlink
-        7. Rename RC file to production file (git mv)
-        8. Commit and push promotion
-        9. Release lock
+    TARGET:
+        rc      Release candidate: writes X.Y.Z-rcN.txt (the staged patches)
+                on ho-release/X.Y.Z and tags it vX.Y.Z-rcN. Optional; may
+                be repeated.
+        prod    Production: candidate patches are detached first, once you
+                agree (their branches become ho-detached/<id>). Then merges
+                ho-release/X.Y.Z into ho-prod, writes schema-X.Y.Z.sql,
+                data-X.Y.Z.sql and X.Y.Z.txt, tags vX.Y.Z, creates
+                ho-prod-X.Y.Z (the three latest are kept), and deletes
+                ho-release/X.Y.Z and the ho-staged/* branches of the
+                release.
+        hotfix  Promotes a release reopened by `release hotfix`. Run from
+                ho-release/X.Y.Z, with no candidate patch left. Merges it
+                into ho-prod, writes X.Y.Z.postN.txt, tags vX.Y.Z.postN and
+                deletes the release branch.
 
     \b
     Examples:
-        Promote smallest stage release to RC:
         $ half_orm dev release promote rc
-
-        Output:
-        ✓ Promoted 1.3.5-stage → 1.3.5-rc1
-        ✓ Merged 3 patches into ho-prod
-        ✓ Deleted 3 patch branches
-        ✓ Notified 2 active branches
-
-        Promote RC to production:
         $ half_orm dev release promote prod
-
-        Output:
-        ✓ Promoted 1.3.5-rc1 → 1.3.5
-        ✓ Generated schema-1.3.5.sql
-        ✓ Generated data-1.3.5.sql
-        ✓ Updated schema.sql → schema-1.3.5.sql
-
-    \b
-    Next steps after promote rc:
-        • Test RC: Run integration tests
-        • Fix issues: Create patches, add to new stage, promote again
-        • Deploy: half_orm dev release promote prod
-
-    \b
-    Next steps after promote prod:
-        • Tag release: git tag v1.3.5
-        • Deploy to production: Use db upgrade on production servers
-        • Start next cycle: half_orm dev release create patch
-
-    \b
-    Raises:
-        click.ClickException: If validations fail or workflow errors occur
+        $ half_orm dev release promote hotfix
     """
     try:
         # Get repository instance
@@ -315,51 +250,19 @@ def release_promote(target: str) -> None:
 @click.argument('version', type=str, required=False)
 def release_hotfix(version: Optional[str] = None) -> None:
     """
-    Reopen a production version for hotfix development.
+    Reopen the production version for a hotfix.
 
-    Recreates the ho-release/X.Y.Z branch from the production tag vX.Y.Z
-    and creates empty candidates.txt and stage.txt files to enable
-    emergency patches on a production version.
+    Recreates ho-release/X.Y.Z from the tag vX.Y.Z of the current production
+    version (read from .hop/model/schema.sql), replacing that branch if it
+    exists, with an empty X.Y.Z-patches.toml, and switches to it. Patches
+    are then created and merged as usual, and the hotfix is published with
+    `release promote hotfix`.
 
-    \b
-    Args:
-        version: Production version to reopen (e.g., "1.3.5")
-                If not provided, uses current production version from model/schema.sql
-
-    \b
-    Complete workflow:
-        1. Detect production version (from model/schema.sql or parameter)
-        2. Verify production tag vX.Y.Z exists
-        3. Delete existing ho-release/X.Y.Z branch if exists
-        4. Create branch from production tag
-        5. Create empty X.Y.Z-candidates.txt file
-        6. Create empty X.Y.Z-stage.txt file
-        7. Commit and push
-        8. Switch to branch
+    VERSION is ignored: the current production version is always reopened.
 
     \b
-    Examples:
-        Reopen current production version:
+    Example:
         $ half_orm dev release hotfix
-
-        Output:
-        ✓ Reopened version 1.3.5 for hotfix
-          Branch:           ho-release/1.3.5
-          Candidates file:  releases/1.3.5-candidates.txt
-          Stage file:       releases/1.3.5-stage.txt
-
-        Reopen specific version:
-        $ half_orm dev release hotfix 1.3.4
-
-    \b
-    Next steps after hotfix:
-        • Create patches: half_orm dev patch create <patch_id>
-        • Merge patches: From ho-patch/<patch_id> branch, run: half_orm dev patch merge
-        • Promote hotfix: half_orm dev release promote hotfix
-
-    \b
-    Raises:
-        click.ClickException: If validation fails or reopening errors occur
     """
     try:
         # Get repository instance
@@ -401,47 +304,19 @@ def release_hotfix(version: Optional[str] = None) -> None:
 )
 def release_apply(skip_tests: bool) -> None:
     """
-    Apply all patches for integration testing.
+    Test the whole release, candidate patches included.
 
-    Restores the database from production schema and applies ALL patches
-    (candidates + staged) to test the complete release integration.
-    Optionally runs pytest to validate the release.
-
-    Unlike 'patch apply' which only applies validated (staged) patches,
-    this command applies ALL patches including candidates that haven't
-    passed individual validation yet. This enables testing the complete
-    release before promotion.
-
-    \b
-    Workflow:
-        1. Validate on release branch (ho-release/X.Y.Z)
-        2. Restore database from model/schema.sql
-        3. Apply all RC patches (if any)
-        4. Apply ALL TOML patches (candidates + staged)
-        5. Generate Python code
-        6. Run pytest (unless --skip-tests)
-
-    \b
-    Requirements:
-        - Must be on ho-release/X.Y.Z branch
-        - Development release must exist
+    Run from ho-release/X.Y.Z, X.Y.Z being the smallest release in
+    preparation. On a temporary branch ho-validate/release-X.Y.Z, merges the
+    branches of the candidate patches, rebuilds the database from the
+    production schema, applies every patch of the release (staged and
+    candidates), regenerates the code and runs pytest. The release branch
+    is left unchanged; the temporary branch is deleted.
 
     \b
     Examples:
-        Apply all patches and run tests:
         $ half_orm dev release apply
-
-        Apply patches without running tests:
         $ half_orm dev release apply --skip-tests
-
-    \b
-    Output:
-        ✓ Applied 5 patches for version 1.3.6
-        ✓ Tests passed (42 tests)
-
-        Or on failure:
-        ✗ Tests failed
-        <test output>
     """
     try:
         # Get repository instance
@@ -516,20 +391,16 @@ def release_apply(skip_tests: bool) -> None:
 @click.option('--force', '-f', is_flag=True, help='Skip confirmation prompt')
 def release_attach_patch(patch_id: str, force: bool) -> None:
     """
-    Reattach an orphaned patch to the current release.
+    Attach a detached patch to the current release.
 
-    Moves the patch from Patches/orphaned/ back to Patches/ and adds it
-    as a candidate in the release TOML file.
-
-    Must be run from a ho-release/X.Y.Z branch.
+    Run from ho-release/X.Y.Z. Adds PATCH_ID to the release as a candidate,
+    moves Patches/orphaned/PATCH_ID back to Patches/, renames ho-detached/
+    PATCH_ID to ho-patch/PATCH_ID and merges the release branch into it.
 
     \b
-    EXAMPLES:
-        # Reattach an orphaned patch
-        half_orm dev release attach-patch 123-feature
-
-        # Skip confirmation
-        half_orm dev release attach-patch 123-feature --force
+    Examples:
+        $ half_orm dev release attach-patch 123-feature
+        $ half_orm dev release attach-patch 123-feature --force
     """
     try:
         repo = Repo()

@@ -2,15 +2,10 @@
 Patch command group - Unified patch development and management.
 
 Groups all patch-related commands under 'half_orm dev patch':
-- patch create: Create new patch branch and directory
-- patch apply: Apply current patch files to database
-- patch merge: Add patch to stage release with validation
+- patch create: Create a patch: its branch, its directory, its release
+- patch apply: Rebuild the database with the current patch
+- patch merge: Merge the current patch into its release, once validated
 - patch detach: Detach a candidate patch from its release
-
-Replaces legacy commands:
-- create-patch → patch create
-- apply-patch → patch apply
-- add-to-release → patch merge
 """
 
 import sys
@@ -30,13 +25,14 @@ def patch():
     """
     Patch development and management commands.
 
-    Create, apply, and integrate patches into releases with this
-    unified command group.
+    A patch is a database change: the SQL and Python files of
+    Patches/<patch_id>/, developed on the branch ho-patch/<patch_id>, as a
+    candidate of a release until it is merged.
 
     \b
     Common workflow:
         1. half_orm dev patch create <patch_id>
-        2. half_orm dev patch apply
+        2. half_orm dev patch apply, then commit
         3. half_orm dev patch merge
     """
     pass
@@ -76,11 +72,13 @@ def patch_create(
     new_release: Optional[str] = None,
 ) -> None:
     """
-    Create new patch branch and directory structure.
+    Create a patch: its branch, its directory, its place in a release.
 
-    Adds PATCH_ID to the candidates of a release, creates the
-    ho-patch/PATCH_ID branch from the release branch and its
-    Patches/PATCH_ID/ directory.
+    PATCH_ID starts with a number, reserved on the origin repository so that
+    no one else takes it (e.g. 456 or 456-user-auth; the number usually is
+    the issue the patch closes). The patch is added as a candidate to a
+    release, the branch ho-patch/PATCH_ID is created from the release branch
+    with its directory Patches/PATCH_ID/, and you are switched to it.
 
     \b
     Release of the patch:
@@ -93,12 +91,6 @@ def patch_create(
       is required.
 
     \b
-    Args:
-        patch_id: Patch identifier (e.g., "456" or "456-user-authentication")
-        description: Optional description to include in patch README
-        before: Optional patch ID to insert before in application order
-
-    \b
     Examples:
         $ half_orm dev patch create 456
         $ half_orm dev patch create 456-user-auth -d "Add user authentication"
@@ -108,10 +100,6 @@ def patch_create(
         $ half_orm dev patch create 458-fix --release 1.4.0
         In a new minor release:
         $ half_orm dev patch create 459-feature --new-release minor
-
-    \b
-    Raises:
-        click.ClickException: If validation fails or creation errors occur
     """
     try:
         # Get repository instance
@@ -152,61 +140,25 @@ def patch_create(
 )
 def patch_apply(from_dump: Optional[str]) -> None:
     """
-    Apply current patch files to database.
+    Rebuild the database with the current patch, and regenerate the code.
 
-    Must be run from ho-patch/PATCH_ID branch. Automatically detects
-    patch from current branch name and executes complete workflow:
-    database restoration, patch application, and code generation.
+    Run from ho-patch/PATCH_ID. Restores the database from the production
+    schema (.hop/model/schema.sql and its data), applies the staged patches
+    of the release context, then the files of Patches/PATCH_ID/ in
+    lexicographic order (.sql on the connection, .psql with psql, .py with
+    the project's Python), and
+    regenerates the halfORM classes of the package.
 
-    Patch detection is automatic from the current Git branch.
-    All business logic is delegated to PatchManager.apply_patch_complete_workflow().
+    Uncommitted business code in a module whose relation no longer exists
+    stops the command before anything is changed: commit it or move it.
 
-    \b
-    Workflow:
-        1. Validate current branch is ho-patch/*
-        2. Extract patch_id from branch name
-        3. Restore database from model/schema.sql (or --from-dump file)
-        4. Apply patch SQL/Python files in lexicographic order
-        5. Generate halfORM Python code via modules.py
-        6. Display detailed report with next steps
-
-    \b
-    Branch Requirements:
-        - Must be on ho-patch/PATCH_ID branch
-        - Branch name format: ho-patch/456 or ho-patch/456-description
-        - Corresponding Patches/PATCH_ID/ directory must exist
+    With --from-dump, the database is restored from that pg_dump file and
+    only the current patch is applied.
 
     \b
     Examples:
-        # Standard workflow (restore from schema.sql):
         $ half_orm dev patch apply
-
-        # Using production dump for realistic data:
         $ half_orm dev patch apply --from-dump /path/to/prod_dump.sql
-
-    \b
-    Output:
-        ✓ Current branch: ho-patch/456-user-auth
-        ✓ Detected patch: 456-user-auth
-        ✓ Database restored from model/schema.sql
-        ✓ Applied 2 patch file(s):
-            • 01_create_users.sql
-            • 02_add_indexes.sql
-        ✓ Generated 3 Python file(s):
-            • mydb/mydb/public/user.py
-            • mydb/mydb/public/user_session.py
-            • tests/mydb/public/test_user.py
-
-    \b
-    📝 Next steps:
-        1. Review generated code in mydb/mydb/
-        2. Implement business logic stubs
-        3. Run: half_orm dev test
-        4. Commit: git add . && git commit -m 'Implement business logic'
-
-    \b
-    Raises:
-        click.ClickException: If branch validation fails or application errors occur
     """
     try:
         # Get repository instance
@@ -287,20 +239,23 @@ def patch_apply(from_dump: Optional[str]) -> None:
 )
 def patch_merge(force: bool) -> None:
     """
-    Close patch by merging into release branch.
+    Merge the current patch into its release, once validated.
 
-    Automatically detects patch from current branch (must be on ho-patch/PATCH_ID).
-    Displays patch information and asks for confirmation before closing.
+    Run from ho-patch/PATCH_ID, with the work committed. On a temporary
+    branch ho-validate/PATCH_ID, the patch is merged into the release branch,
+    `patch apply` is run (it must change no file: generated code must be up
+    to date) and then the tests. Only if all of this passes is the patch
+    merged into ho-release/X.Y.Z, marked staged, its directory moved to
+    Patches/staged/, and its branch renamed ho-staged/PATCH_ID. Otherwise
+    nothing is committed.
 
+    Refused while a smaller release in preparation still holds patches:
+    promote it first.
+
+    \b
     Examples:
-        Close patch (with confirmation):
         $ half_orm dev patch merge
-
-        Close patch (skip confirmation):
-        $ half_orm dev patch merge --force
-
-    Raises:
-        click.ClickException: If not on patch branch or validation fails
+        $ half_orm dev patch merge --force    (no confirmation)
     """
     try:
         repo = Repo()
@@ -410,21 +365,18 @@ def patch_detach(patch_id: Optional[str], force: bool) -> None:
     """
     Detach a candidate patch from its release.
 
-    Moves the patch to Patches/orphaned/ directory and renames its branch
-    ho-patch/<id> to ho-detached/<id>: the branch is kept, frozen (no more
-    .hop/ sync, no commits), for a later `release attach-patch`.
+    Removes the patch from its release, moves its directory to
+    Patches/orphaned/, and renames its branch ho-patch/PATCH_ID to
+    ho-detached/PATCH_ID: the branch is kept, frozen (no .hop/ sync, no
+    commits), until `release attach-patch` attaches it to a release.
 
-    If PATCH_ID is not provided, uses the current branch's patch.
+    Without PATCH_ID, detaches the patch of the current branch.
 
+    \b
     Examples:
-        Detach current patch (from ho-patch/* branch):
         $ half_orm dev patch detach
-
-        Detach specific patch:
         $ half_orm dev patch detach 123-feature
-
-        Detach without confirmation:
-        $ half_orm dev patch detach --force
+        $ half_orm dev patch detach 123-feature --force
     """
     try:
         repo = Repo()

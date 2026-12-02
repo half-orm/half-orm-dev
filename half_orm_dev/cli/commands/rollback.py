@@ -25,22 +25,18 @@ from half_orm import utils
 )
 def rollback(to_version: str, yes: bool) -> None:
     """
-    Rollback production to a previous version.
+    Roll production back to a previous version.
 
-    Restores the database from the snapshot created before the last upgrade
-    and checks out the corresponding ho-prod-X.Y.Z branch.
-
-    Requirements:
-      • Must be on a ho-prod-X.Y.Z branch
-      • Snapshot must exist for the target version
+    Restores the database from the snapshot `upgrade` made before leaving
+    that version, and checks out its ho-prod-X.Y.Z branch. Without
+    --to-version, the latest version older than the current one is chosen.
+    Only versions with a snapshot are possible (it needs CREATEDB; without
+    it, `upgrade` made a pg_dump instead, to restore by hand).
 
     \b
     Examples:
-        # Rollback to previous version (default)
-        half_orm dev rollback
-
-        # Rollback to a specific version
-        half_orm dev rollback --to-version 0.2.23
+        $ half_orm dev rollback
+        $ half_orm dev rollback --to-version 0.2.23
     """
     try:
         repo = Repo()

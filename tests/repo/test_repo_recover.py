@@ -35,7 +35,7 @@ class TestRecoverLockGuard:
         lock_file = tmp_path / '.git' / 'hop-sync-lock'
         lock_file.write_text(LOCK_TAG)
 
-        with pytest.raises(RepoError, match="hop recover"):
+        with pytest.raises(RepoError, match="half_orm dev recover"):
             repo.sync_and_validate_ho_prod()
 
     def test_guard_passes_when_no_lock_file(self, mock_repo):
@@ -44,7 +44,7 @@ class TestRecoverLockGuard:
         try:
             repo.sync_and_validate_ho_prod()
         except RepoError as e:
-            assert "hop recover" not in str(e)
+            assert "half_orm dev recover" not in str(e)
         except Exception:
             pass  # other git errors are fine here
 
