@@ -77,5 +77,18 @@ class TestPatchCreateAnyBranch:
                      check=False)
 
         assert result.returncode != 0
-        assert 'already reserved' in result.stderr
+        assert 'Patch 1-first is already in release 0.1.0 (candidate)' in result.stderr
         assert _remote_releases(run) == ['0.1.0']
+
+    def test_number_of_a_detached_patch(self, project_with_release):
+        """#64: the refusal names the detached patch and how to attach it."""
+        run = project_with_release['run']
+        run(['half_orm', 'dev', 'patch', 'create', '1-first'])
+        run(['git', 'checkout', 'ho-release/0.1.0'])
+        run(['half_orm', 'dev', 'patch', 'detach', '1-first', '--force'])
+
+        result = run(['half_orm', 'dev', 'patch', 'create', '1-again'], check=False)
+
+        assert result.returncode != 0
+        assert 'Patch 1-first is detached (branch ho-detached/1-first)' in result.stderr
+        assert 'half_orm dev release attach-patch 1-first' in result.stderr

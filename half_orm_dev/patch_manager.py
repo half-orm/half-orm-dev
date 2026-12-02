@@ -2799,12 +2799,53 @@ class PatchManager:
 
         # Check if reservation tag exists
         if self._repo.hgit.tag_exists(tag_name):
-            raise PatchManagerError(
+            raise PatchManagerError(self._patch_number_taken_message(patch_number))
+
+    def _patch_number_taken_message(self, patch_number: str) -> str:
+        """
+        Why patch number `patch_number` cannot be used: the patch holding
+        it, its state and what to do (#64).
+        """
+        holders = {
+            patch_id: info
+            for patch_id, info in self._build_patch_status_map().items()
+            if patch_id.split('-')[0] == patch_number
+        }
+        choose = "Choose a different patch number."
+        if not holders:
+            return (
                 f"Patch number {patch_number} already reserved.\n"
-                f"Tag {tag_name} exists on remote.\n"
-                f"Another developer is using this patch number.\n"
-                f"Choose a different patch number."
+                f"Tag ho-patch/{patch_number} exists on remote, with no known patch.\n"
+                f"{choose}"
             )
+        patch_id, info = sorted(holders.items())[0]
+        status, version = info.get('status'), info.get('version')
+        if version in self._repo.release_manager.releases_in_preparation():
+            return (
+                f"Patch {patch_id} is already in release {version} ({status}).\n"
+                f"To resume it: git checkout ho-patch/{patch_id}"
+            )
+        if status == 'orphaned':
+            branch = f"ho-detached/{patch_id}"
+            try:
+                has_branch = (
+                    self._repo.hgit.branch_exists(branch)
+                    or f"origin/{branch}" in self._repo.hgit.get_remote_branches()
+                )
+            except Exception:
+                has_branch = False
+            return (
+                f"Patch {patch_id} is detached"
+                + (f" (branch {branch})" if has_branch else "") + ".\n"
+                f"To attach it back, from a release branch: "
+                f"half_orm dev release attach-patch {patch_id}"
+            )
+        if version:
+            return (
+                f"Patch {patch_id} was released in {version}.\n"
+                f"A patch number is used only once. {choose}"
+            )
+        return f"Patch number {patch_number} is used by patch {patch_id} ({status}).\n{choose}"
 
 
     def _create_reservation_tag(self, patch_id: str, description: Optional[str] = None) -> None:
