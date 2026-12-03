@@ -16,6 +16,8 @@ from pathlib import Path
 from tests.e2e.conftest import (
     run_cmd, pg_port, make_project_venv, make_local_package, add_dependency)
 
+pytestmark = pytest.mark.e2e
+
 
 @pytest.fixture(scope="function")
 def production_environment(initialized_project, e2e_databases):

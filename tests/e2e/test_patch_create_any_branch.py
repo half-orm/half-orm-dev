@@ -11,6 +11,8 @@ import tomllib
 
 import pytest
 
+pytestmark = pytest.mark.e2e
+
 
 def _patches(run, version):
     toml = run(['git', 'show', f'ho-release/{version}:.hop/releases/{version}-patches.toml']).stdout

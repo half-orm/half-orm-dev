@@ -18,6 +18,8 @@ import tomllib
 
 import pytest
 
+pytestmark = pytest.mark.e2e
+
 CANDIDATE_SQL = 'CREATE TABLE candidate_table (id INT);'
 
 

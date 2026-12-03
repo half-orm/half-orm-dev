@@ -11,6 +11,8 @@ End-to-end tests: the branch of a detached patch is ho-detached/<id> (#61).
 
 import pytest
 
+pytestmark = pytest.mark.e2e
+
 SQL = 'CREATE TABLE public.detached_t (id INT);'
 
 

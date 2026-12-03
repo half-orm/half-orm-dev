@@ -14,6 +14,8 @@ from pathlib import Path
 
 from tests.e2e.conftest import run_cmd
 
+pytestmark = pytest.mark.e2e
+
 
 @pytest.mark.integration
 class TestPatchDetach:

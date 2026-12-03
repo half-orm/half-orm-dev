@@ -13,6 +13,8 @@ from pathlib import Path
 
 from tests.e2e.conftest import run_cmd
 
+pytestmark = pytest.mark.e2e
+
 
 def _create_and_detach_patch(run, project_dir, patch_id):
     """Helper: create a patch, apply it, then detach it from patch branch."""
