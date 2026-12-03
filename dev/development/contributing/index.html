@@ -1043,6 +1043,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Versions and migrations">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#transitional-code" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Transitional code
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1172,6 +1189,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Versions and migrations">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#transitional-code" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Transitional code
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1312,18 +1346,47 @@ ships within the current major version, with:</p>
 <li>if users must know, a note <code>half_orm_dev/migrations/hop/BREAKING_CHANGES-X.Y.Z.md</code>,
   which <code>half_orm dev migrate</code> shows before migrating.</li>
 </ul>
+<h3 id="transitional-code">Transitional code<a class="headerlink" href="#transitional-code" title="Permanent link">¶</a></h3>
+<p>A change of direction leaves code that only serves repositories made before
+it: the migration, and sometimes code that still accepts the old state (a
+frozen branch the migration cannot touch, for instance). It is written to be
+removed:</p>
+<ul>
+<li><strong>A migration is self-contained.</strong> It reads git and the files itself, and
+  uses only stable primitives (<code>repo.hgit</code>, <code>repo.commit_and_sync_to_active_branches</code>,
+  <code>repo.move_directory_contents</code>), never the current interpretation of the
+  repository (<code>get_patch_status_map()</code> and the like): that interpretation
+  changes with later versions, and the migration runs before their own
+  migrations. It is removed with its tests without touching anything else.</li>
+<li><strong>Code that accepts the old state is marked</strong>
+  <code># compat(&lt;version&gt;, #&lt;issue&gt;): &lt;what it accepts&gt;</code>, on every place it
+  touches, <code>&lt;version&gt;</code> being the version whose migration made the old state
+  obsolete.</li>
+<li><strong>Their tests carry the marker</strong> <code>@pytest.mark.compat("&lt;version&gt;")</code>, and
+  only them: a test of the current behaviour builds the current state, not
+  the old one. A test file of transitional code alone is named
+  <code>test_compat_&lt;version&gt;_&lt;subject&gt;.py</code>.</li>
+</ul>
+<p>They go when the minimum version a repository must have reached before
+upgrading is past <code>&lt;version&gt;</code>: the migrations up to it, their tests, and the
+code and tests marked with it, found with</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>grep<span class="w"> </span>-rn<span class="w"> </span><span class="s2">"compat("</span><span class="w"> </span>half_orm_dev<span class="w"> </span>tests
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>pytest<span class="w"> </span>-m<span class="w"> </span>compat<span class="w"> </span>--collect-only<span class="w"> </span>-q<span class="w"> </span>tests<span class="w"> </span>tests/e2e
+</code></pre></div>
+<p>Not implemented yet: half_orm_dev does not refuse a repository below a
+minimum version, so nothing can be removed yet.</p>
 <h2 id="submitting-changes">Submitting changes<a class="headerlink" href="#submitting-changes" title="Permanent link">¶</a></h2>
 <p>Open an issue first, then a pull request from a branch of your fork, with
 tests, and the documentation updated.</p>
 <p>Commit messages:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>type(scope): what changes, in 50 characters or so (#123)
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>Why, and what it does, wrapped at 72 characters.
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>type(scope): what changes, in 50 characters or so (#123)
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>Why, and what it does, wrapped at 72 characters.
 </code></pre></div>
 <p>Types: <code>feat</code>, <code>fix</code>, <code>docs</code>, <code>test</code>, <code>refactor</code>, <code>build</code>, <code>chore</code>.</p>
 <h2 id="releasing-maintainers">Releasing (maintainers)<a class="headerlink" href="#releasing-maintainers" title="Permanent link">¶</a></h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>make<span class="w"> </span>release<span class="w">    </span><span class="c1"># bump version.txt and the half-orm dependency, commit, tag</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>make<span class="w"> </span>publish<span class="w">    </span><span class="c1"># build (tests included), push the tag, upload to PyPI</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>make<span class="w"> </span>release<span class="w">    </span><span class="c1"># bump version.txt and the half-orm dependency, commit, tag</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>make<span class="w"> </span>publish<span class="w">    </span><span class="c1"># build (tests included), push the tag, upload to PyPI</span>
 </code></pre></div>
 <h2 id="getting-help">Getting help<a class="headerlink" href="#getting-help" title="Permanent link">¶</a></h2>
 <ul>

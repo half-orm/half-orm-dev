@@ -1328,10 +1328,10 @@ version in production, made while the others are in preparation.</p>
     candidate --&gt; staged: patch merge
     staged --&gt; released: release promote prod
     released --&gt; [*]
-    candidate --&gt; orphaned: patch detach
-    orphaned --&gt; candidate: release attach-patch</code></pre>
+    candidate --&gt; detached: patch detach
+    detached --&gt; candidate: release attach-patch</code></pre>
 <p><code>patch merge</code> stages a patch only if the tests pass. At <code>release promote prod</code>,
-the candidates left in the release are detached: they become orphaned.</p>
+the candidates left in the release are detached.</p>
 <table>
 <thead>
 <tr>
@@ -1355,9 +1355,9 @@ the candidates left in the release are detached: they become orphaned.</p>
 <td><code>ho-staged/&lt;id&gt;</code></td>
 </tr>
 <tr>
-<td>orphaned (detached)</td>
+<td>detached</td>
 <td>nowhere</td>
-<td><code>Patches/orphaned/&lt;id&gt;/</code></td>
+<td><code>Patches/detached/&lt;id&gt;/</code></td>
 <td><code>ho-detached/&lt;id&gt;</code></td>
 </tr>
 <tr>
@@ -1373,7 +1373,7 @@ the candidates left in the release are detached: they become orphaned.</p>
 commit is recorded. A fix is a new patch, in the same release if it is still
 in preparation.</p>
 <p>A <strong>candidate</strong> that is abandoned is detached (<code>patch detach</code>). There is no
-command to delete a patch: it stays in <code>Patches/orphaned/</code>, its branch
+command to delete a patch: it stays in <code>Patches/detached/</code>, its branch
 <code>ho-detached/&lt;id&gt;</code> is kept, and its number remains taken. It can be attached
 to a release later (see <a href="../guides/detached-patches/">Detached patches</a>).</p>
 <h2 id="branches">Branches<a class="headerlink" href="#branches" title="Permanent link">¶</a></h2>

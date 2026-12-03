@@ -1793,7 +1793,7 @@ with its directory Patches/PATCH_ID/, and you are switched to it.</p>
 <h4 id="half_orm-dev-patch-detach">half_orm dev patch detach<a class="headerlink" href="#half_orm-dev-patch-detach" title="Permanent link">¶</a></h4>
 <p>Detach a candidate patch from its release.</p>
 <p>Removes the patch from its release, moves its directory to
-Patches/orphaned/, and renames its branch ho-patch/PATCH_ID to
+Patches/detached/, and renames its branch ho-patch/PATCH_ID to
 ho-detached/PATCH_ID: the branch is kept, frozen (no .hop/ sync, no
 commits), until <code>release attach-patch</code> attaches it to a release.</p>
 <p>Without PATCH_ID, detaches the patch of the current branch.</p>
@@ -1891,7 +1891,7 @@ is left unchanged; the temporary branch is deleted.</p>
 <h4 id="half_orm-dev-release-attach-patch">half_orm dev release attach-patch<a class="headerlink" href="#half_orm-dev-release-attach-patch" title="Permanent link">¶</a></h4>
 <p>Attach a detached patch to the current release.</p>
 <p>Run from ho-release/X.Y.Z. Adds PATCH_ID to the release as a candidate,
-moves Patches/orphaned/PATCH_ID back to Patches/, renames ho-detached/
+moves Patches/detached/PATCH_ID back to Patches/, renames ho-detached/
 PATCH_ID to ho-patch/PATCH_ID and merges the release branch into it.</p>
 <p><strong>Examples</strong></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-38-1" name="__codelineno-38-1" href="#__codelineno-38-1"></a>$ half_orm dev release attach-patch 123-feature
