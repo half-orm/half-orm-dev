@@ -113,14 +113,15 @@ class Database:
 
     @property
     def last_release_s(self):
-        """The last release: X.Y.Z, or X.Y.Z.postN for a hotfix (#68).
-
-        A release candidate is still given as X.Y.Z.
+        """The last release: X.Y.Z, X.Y.Z.postN for a hotfix (#68),
+        X.Y.Z-rcN for a release candidate (a staging server, #69).
         """
         release = self.last_release
         version = '{major}.{minor}.{patch}'.format(**release)
         if release['pre_release'] == 'post':
             version += f".post{release['pre_release_num']}"
+        elif release['pre_release'] == 'rc':
+            version += f"-rc{release['pre_release_num']}"
         return version
 
     def update_half_orm_meta(self):

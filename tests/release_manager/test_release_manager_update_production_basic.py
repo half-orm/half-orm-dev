@@ -177,6 +177,37 @@ class TestUpdateProductionBasic:
         assert "1.3.6" in versions
 
 
+    def test_staging_upgrades_to_the_last_candidate(self, release_manager_for_update):
+        """On a staging server, the candidates are targets too (#69)."""
+        release_mgr, mock_repo, mock_hgit, releases_dir = release_manager_for_update
+        tags = []
+        for name in ("v1.3.6-rc1", "v1.3.6-rc2"):
+            tag = Mock()
+            tag.name = name
+            tags.append(tag)
+        mock_hgit._HGit__git_repo = _make_git_repo_mock(tags)
+        mock_repo.allow_rc = True
+
+        result = release_mgr.update_production()
+
+        assert result['upgrade_path'] == ["1.3.6-rc1", "1.3.6-rc2"]
+
+    def test_production_ignores_the_candidates(self, release_manager_for_update):
+        """A production server never upgrades to a candidate (#69)."""
+        release_mgr, mock_repo, mock_hgit, releases_dir = release_manager_for_update
+        tags = []
+        for name in ("v1.3.6-rc1", "v1.3.6-rc2"):
+            tag = Mock()
+            tag.name = name
+            tags.append(tag)
+        mock_hgit._HGit__git_repo = _make_git_repo_mock(tags)
+
+        result = release_mgr.update_production()
+
+        assert result['upgrade_path'] == []
+        assert result['available_releases'] == []
+
+
 # ============================================================================
 # ERROR HANDLING TESTS
 # ============================================================================

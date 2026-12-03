@@ -1640,6 +1640,13 @@ class HGit:
                 skipped.append((branch, 'not a hop branch'))
                 continue
 
+            # The branch of a release candidate on a staging server,
+            # ho-prod-X.Y.Z-rcN, is local by design: made from its tag by
+            # `upgrade`, it is what `rollback` checks out (#69).
+            if re.fullmatch(r'ho-prod-\d+\.\d+\.\d+-rc\d+', branch):
+                skipped.append((branch, 'release candidate (staging)'))
+                continue
+
             # Skip current branch if requested
             if exclude_current and branch == current_branch:
                 skipped.append((branch, 'currently checked out'))

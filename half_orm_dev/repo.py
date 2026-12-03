@@ -193,7 +193,6 @@ class Config:
         self.__hop_version = config['halfORM'].get('hop_version', '')
         self.__git_origin = config['halfORM'].get('git_origin', '')
         self.__devel = config['halfORM'].getboolean('devel', False)
-        self.__allow_rc = config['halfORM'].getboolean('allow_rc', False)
         self.__with_half_orm_meta = _parse_with_half_orm_meta(
             config['halfORM'].get('with_half_orm_meta', 'False')
         )
@@ -249,15 +248,6 @@ class Config:
     @devel.setter
     def devel(self, devel):
         self.__devel = devel
-
-    @property
-    def allow_rc(self):
-        return self.__allow_rc
-
-    @allow_rc.setter
-    def allow_rc(self, value):
-        self.__allow_rc = value
-        self.write()
 
     @property
     def with_half_orm_meta(self):
@@ -1410,9 +1400,17 @@ class Repo:
         self.__config.git_origin = origin
 
     @property
+    def staging(self):
+        """Whether this checkout is a staging server (.hop/staging, #69)."""
+        return (Path(self.base_dir) / '.hop' / 'staging').exists()
+
+    @property
     def allow_rc(self):
-        """Returns whether RC releases are allowed in production."""
-        return self.__config.allow_rc
+        """Whether `upgrade` takes release candidates: on a staging server only.
+
+        Not read from .hop/config any more, which every clone shares (#69).
+        """
+        return self.staging
 
     def __hop_version_mismatch(self):
         """Returns a boolean indicating if current hop version is different from
@@ -3126,6 +3124,9 @@ INSERT INTO public.roles (name) VALUES ('admin'), ('user');
                 dest_name = dest_name[:-4]
 
         dest_path = Path.cwd() / dest_name
+        connection_options = dict(connection_options or {})
+        # Not a connection setting: recorded in .hop/staging below (#69)
+        staging = connection_options.pop('staging', False)
 
         # Step 2: Verify destination doesn't exist
         if dest_path.exists():
@@ -3245,6 +3246,16 @@ INSERT INTO public.roles (name) VALUES ('admin'), ('user');
             production_marker = Path(dest_path) / '.hop' / 'production'
             production_marker.parent.mkdir(parents=True, exist_ok=True)
             production_marker.touch()
+
+        # Step 9b: A staging server also accepts the release candidates (#69):
+        # its own choice, never committed (excluded locally, so that no
+        # project needs a .gitignore entry for it).
+        if staging:
+            (Path(dest_path) / '.hop' / 'staging').touch()
+            exclude = Path(dest_path) / '.git' / 'info' / 'exclude'
+            exclude.parent.mkdir(parents=True, exist_ok=True)
+            with open(exclude, 'a', encoding='utf-8') as f:
+                f.write('\n.hop/staging\n')
 
         # Step 10: Install Git hooks
         repo.install_git_hooks()

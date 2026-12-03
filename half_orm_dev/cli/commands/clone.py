@@ -19,8 +19,11 @@ from half_orm_dev.repo import Repo, RepoError
 @click.option('--user', default=None, help='Database user (default: $USER)')
 @click.option('--password', default=None, help='Database password (prompts if missing)')
 @click.option('--production', is_flag=True, help='Production mode (default: False)')
+@click.option('--staging', is_flag=True,
+              help='Staging server: production mode that also accepts release candidates')
 @click.option('--no-create-db', is_flag=True, help='Skip database creation (database must exist)')
-def clone(git_origin, database_name, dest_dir, host, port, user, password, production, no_create_db):
+def clone(git_origin, database_name, dest_dir, host, port, user, password, production, staging,
+          no_create_db):
     """
     Clone a project and set up its local database.
 
@@ -31,7 +34,10 @@ def clone(git_origin, database_name, dest_dir, host, port, user, password, produ
     in it. The bootstrap/ scripts are then run, once.
 
     With --production, the ho-prod-X.Y.Z branches are fetched too, for
-    `upgrade` and `rollback`.
+    `upgrade` and `rollback`. --staging makes a staging server: a
+    production server (read-only, `upgrade` and `rollback` only) whose
+    `upgrade` also takes the release candidates vX.Y.Z-rcN. The choice is
+    recorded in .hop/staging, which is not committed.
 
     \b
     Examples:
@@ -39,6 +45,7 @@ def clone(git_origin, database_name, dest_dir, host, port, user, password, produ
         $ half_orm dev clone https://github.com/user/project.git --database-name my_local_db
         $ half_orm dev clone https://github.com/user/project.git --dest-dir my_project
         $ half_orm dev clone https://github.com/user/project.git --production --no-create-db
+        $ half_orm dev clone https://github.com/user/project.git --staging
     """
     try:
         click.echo(f"🔄 Cloning half_orm project from {git_origin}...")
@@ -50,7 +57,8 @@ def clone(git_origin, database_name, dest_dir, host, port, user, password, produ
             'port': port,
             'user': user,
             'password': password,
-            'production': production
+            'production': production or staging,
+            'staging': staging,
         }
 
         # Execute clone

@@ -310,6 +310,38 @@ class TestUpgradeProductionSingleVersion:
         mock_repo.database.register_release.assert_called_once_with(
             1, 3, 5, pre_release='post', pre_release_num='1')
 
+    def test_candidate_applies_only_what_the_database_lacks(self, release_manager_for_upgrade):
+        """From 1.3.6-rc1 to 1.3.6-rc2, the patches of rc1 are not applied again (#69)."""
+        release_mgr, mock_repo, tmp_path, releases_dir, _ = release_manager_for_upgrade
+        (releases_dir / "1.3.6-rc1.txt").write_text("456-user-auth:abc\n")
+        (releases_dir / "1.3.6-rc2.txt").write_text("456-user-auth:abc\n789-security:def\n")
+        mock_repo.database.last_release_s = "1.3.6-rc1"
+
+        applied = release_mgr._apply_release_to_production("1.3.6-rc2")
+
+        assert applied == ["789-security"]
+        mock_repo.database.register_release.assert_called_once_with(
+            1, 3, 6, pre_release='rc', pre_release_num='2')
+
+    def test_release_after_its_candidate(self, release_manager_for_upgrade):
+        """From 1.3.6-rc1 to 1.3.6, only the patches added since rc1 (#69)."""
+        release_mgr, mock_repo, tmp_path, releases_dir, _ = release_manager_for_upgrade
+        (releases_dir / "1.3.6-rc1.txt").write_text("456-user-auth:abc\n")
+        mock_repo.database.last_release_s = "1.3.6-rc1"
+
+        assert release_mgr._apply_release_to_production("1.3.6") == ["789-security"]
+
+    def test_from_dump_refused_on_production(self, release_manager_for_upgrade, tmp_path):
+        """Only a staging server replaces its database with a dump (#69)."""
+        release_mgr, mock_repo, _, _, _ = release_manager_for_upgrade
+        mock_repo.staging = False
+        dump = tmp_path / "prod.sql"
+        dump.write_text("-- dump\n")
+
+        with pytest.raises(ReleaseManagerError, match="staging servers only"):
+            release_mgr.replace_staging_database(dump)
+        mock_repo._replace_database_contents.assert_not_called()
+
     def test_half_orm_meta_updated_before_applying(self, release_manager_for_upgrade):
         """The production database gets the half_orm_meta updates first (#68)."""
         release_mgr, mock_repo, _, _, _ = release_manager_for_upgrade

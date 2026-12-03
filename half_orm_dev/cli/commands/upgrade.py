@@ -38,7 +38,13 @@ from half_orm import utils
     is_flag=True,
     help='Skip confirmation prompt'
 )
-def upgrade(to_release, dry_run, force, skip_backup, yes):
+@click.option(
+    '--from-dump',
+    type=click.Path(exists=True, dir_okay=False),
+    default=None,
+    help='Staging server: replace the database with this pg_dump of production first'
+)
+def upgrade(to_release, dry_run, force, skip_backup, yes, from_dump):
     """
     Upgrade the production database, release after release.
 
@@ -54,15 +60,40 @@ def upgrade(to_release, dry_run, force, skip_backup, yes):
     the new dependencies installed. For each release, the ho-prod-X.Y.Z
     branch is checked out.
 
+    On a staging server (clone --staging), the release candidates are
+    upgrade targets too: 1.3.5 < 1.3.6-rc1 < 1.3.6-rc2 < 1.3.6. Each step
+    applies only the patches the database lacks, and the tag vX.Y.Z-rcN
+    of a candidate is checked out. --from-dump FILE (staging only) saves
+    the database, replaces it with FILE, a plain pg_dump of production
+    (made with --no-owner --no-privileges), then upgrades it.
+
     \b
     Examples:
         $ half_orm dev upgrade                       (choose the target)
         $ half_orm dev upgrade --to-release=1.3.7
         $ half_orm dev upgrade --dry-run
         $ half_orm dev upgrade --yes
+        $ half_orm dev upgrade --from-dump blog-prod.sql   (staging server)
     """
     try:
         repo = Repo()
+
+        if from_dump:
+            if dry_run:
+                raise ReleaseManagerError("--from-dump cannot be simulated (--dry-run).")
+            if not yes and not click.confirm(
+                f"Replace the database with {from_dump} (it is saved first)?", default=False
+            ):
+                click.echo("\nUpgrade cancelled.")
+                return
+            replaced = repo.release_manager.replace_staging_database(
+                from_dump, force_backup=force, skip_backup=skip_backup)
+            saved = replaced['snapshot_used'] or replaced['backup_created']
+            if saved:
+                click.echo(f"✓ Database {replaced['previous_version']} saved: {saved}")
+            click.echo(f"✓ Database replaced by {from_dump} (version {replaced['version']})\n")
+            # Saved already: the upgrade below starts from the dump
+            skip_backup = True
 
         # === Fetch and display available releases ===
         click.echo("🔄 Fetching available releases...\n")

@@ -35,12 +35,6 @@ pushes and tags) and only `upgrade` and `rollback` are available. The choice
 belongs to the server: it is recorded in `.hop/staging`, which is not
 committed.
 
-!!! warning "Not implemented yet ([#69](https://github.com/half-orm/half-orm-dev/issues/69))"
-
-    `clone` has no `--staging` option yet. The setting `allow_rc` read from
-    `.hop/config` is shared by every clone, so it cannot tell a staging server
-    from a production one.
-
 ## Upgrade
 
 ```bash
@@ -57,15 +51,11 @@ newer than the database, in order:
 and applies, for the target chosen, only what the database does not have
 yet: from `1.3.6-rc1` to `1.3.6-rc2`, the patches added since rc1; from
 `1.3.6-rc2` to `1.3.6`, those added since rc2, if any. The code is checked
-out at the tag of the target. As in production, the database is saved first,
-and `rollback` returns to a previous candidate.
+out at the tag of the target, on a local branch `ho-prod-1.3.6-rc2`. As in
+production, the database is saved first, and `rollback` returns to a
+previous candidate. A production server never sees the candidates.
 
 The staging server keeps its own data from one upgrade to the next.
-
-!!! warning "Not implemented yet ([#69](https://github.com/half-orm/half-orm-dev/issues/69))"
-
-    `upgrade` never takes a release candidate as target yet, and moving
-    between candidates has never been tried.
 
 ## Refresh from production
 
@@ -74,19 +64,18 @@ production database:
 
 ```bash
 # on the production server
-pg_dump -f blog-prod.sql blog
+pg_dump --no-owner --no-privileges -f blog-prod.sql blog
 # on the staging server
 half_orm dev upgrade --from-dump blog-prod.sql
 ```
 
-The staging database is saved, replaced by the dump (at the version of
-production), then upgraded as usual. The staging server never connects to the
+The dump is a plain SQL one, without the owners and privileges of the
+production roles, which the staging server may not have. The staging
+database is saved, replaced by the dump (at the version of production),
+then upgraded as usual; `rollback` returns to the staging database as it
+was. The staging server never connects to the
 production database. Its own data is lost, except in the saved copy.
 
 Production data may be personal or confidential: a staging server that
 receives it needs the same protection as production, or a dump made
 anonymous first.
-
-!!! warning "Not implemented yet ([#69](https://github.com/half-orm/half-orm-dev/issues/69))"
-
-    `upgrade` has no `--from-dump` option yet.

@@ -895,7 +895,6 @@ class ReleaseManager:
         rc_files = self._get_label_files(next_version, 'rc')
         for rc_file in rc_files:
             patches = self.read_release_patches(rc_file)
-            # Each RC is incremental, no deduplication needed
             all_patches.extend(patches)
 
         # 2. Apply only "staged" patches from TOML
@@ -907,7 +906,9 @@ class ReleaseManager:
             staged_patches = release_file.get_patches(status="staged")
             all_patches.extend(staged_patches)
 
-        return all_patches
+        # Each X.Y.Z-rcN.txt lists every patch staged when it was made, and
+        # they stay staged in the TOML: each patch once, in order (#69).
+        return list(dict.fromkeys(all_patches))
 
 
     def _detect_target_stage_file(self, to_version: Optional[str] = None) -> Tuple[str, str]:
@@ -1293,7 +1294,7 @@ class ReleaseManager:
             # Determine release type
             if '-rc' in version:
                 release_type = 'rc'
-            elif '-hotfix' in version:
+            elif '.post' in version:
                 release_type = 'hotfix'
             else:
                 release_type = 'production'
@@ -1315,7 +1316,8 @@ class ReleaseManager:
                 )
 
             if content.strip():
-                patches = [line.strip() for line in content.split('\n') if line.strip()]
+                # X.Y.Z-rcN.txt lines are patch_id:merge_commit
+                patches = [line.strip().split(':')[0] for line in content.split('\n') if line.strip()]
 
             # Only include releases newer than current version
             if Version(version) > Version(current_version):
@@ -1329,10 +1331,12 @@ class ReleaseManager:
         # 4. Calculate upgrade path (implemented in Artefact 3B)
         upgrade_path = []
         if available_releases:
-            # Extract production versions only for upgrade path
+            # Production servers go to the last production version (a
+            # hotfix included); a staging server to the last release,
+            # candidates included (#69).
             production_versions = [
                 rel['version'] for rel in available_releases
-                if rel['type'] == 'production'
+                if allow_rc or rel['type'] != 'rc'
             ]
 
             if production_versions:
@@ -1633,41 +1637,8 @@ class ReleaseManager:
         # Fallback: full pg_dump.
         # Connections are terminated before the snapshot — this is intentional:
         # we want no application traffic during the schema migration anyway.
-        snapshot_name = None
-        backup_path = None
-        if not skip_backup:
-            db = self._repo.database
-            version_slug = current_version.replace('.', '_').replace('-', '_')
-            snap_name = f"{db.name}_hop_snap_{version_slug}"
-
-            if db.has_createdb_privilege():
-                existing = db.list_snapshots()
-                if snap_name in existing and not force_backup:
-                    raise ReleaseManagerError(
-                        f"Snapshot '{snap_name}' already exists — a previous upgrade "
-                        f"attempt may have failed mid-way.\n\n"
-                        f"OPTIONS:\n"
-                        f"  • Retry and overwrite the snapshot:\n"
-                        f"      half_orm dev upgrade --force\n"
-                        f"  • Roll back to the snapshot first, then retry:\n"
-                        f"      dropdb {db.name} && createdb -T {snap_name} {db.name}\n"
-                        f"      half_orm dev upgrade --force\n"
-                        f"  • Drop the snapshot and retry (no rollback possible):\n"
-                        f"      dropdb {snap_name}\n"
-                        f"      half_orm dev upgrade"
-                    )
-                if force_backup:
-                    db.drop_snapshot(snap_name)
-                db.terminate_active_connections()
-                db.create_snapshot(snap_name)
-                snapshot_name = snap_name
-                # Our psycopg connection was terminated above — reconnect.
-                db._Database__model.reconnect(reload=True)
-            else:
-                backup_path = self._create_production_backup(
-                    current_version,
-                    force=force_backup
-                )
+        snapshot_name, backup_path = (None, None) if skip_backup else \
+            self._save_database(current_version, force_backup)
 
         # === 5. Apply releases ===
         # The database may predate the updates of half_orm_meta, e.g. the
@@ -1691,6 +1662,11 @@ class ReleaseManager:
                 local_heads = {h.name: h for h in git_repo.heads}
                 if prod_branch in local_heads:
                     local_heads[prod_branch].checkout()
+                elif '-rc' in version:
+                    # A candidate (staging server, #69) has no ho-prod-*
+                    # branch on the origin: a local one, at its tag, which
+                    # `rollback` checks out as for any release.
+                    git_repo.git.checkout('-b', prod_branch, f'v{version}')
                 else:
                     git_repo.git.checkout('-b', prod_branch, f'origin/{prod_branch}')
 
@@ -1844,7 +1820,8 @@ class ReleaseManager:
         """
         git_repo = self._repo.hgit._HGit__git_repo
         branch = f"ho-prod-{version}"
-        for ref in (f'origin/{branch}', branch):
+        # A release candidate has no ho-prod-* branch: its tag (#69)
+        for ref in (f'origin/{branch}', branch, f'v{version}'):
             try:
                 git_repo.git.rev_parse('--verify', '--quiet', f'{ref}^{{commit}}')
             except Exception:
@@ -1941,7 +1918,8 @@ class ReleaseManager:
             git_repo.git.fetch('origin', f'{branch}:refs/remotes/origin/{branch}')
         except Exception:
             pass  # offline, or only known locally: read what is there
-        for ref in (f'origin/{branch}', branch):
+        # A release candidate has no ho-prod-* branch: its tag (#69)
+        for ref in (f'origin/{branch}', branch, f'v{version}'):
             try:
                 text = git_repo.git.show(f'{ref}:.hop/config')
             except Exception:
@@ -2073,6 +2051,92 @@ class ReleaseManager:
             )
 
 
+    def _save_database(self, current_version: str, force_backup: bool = False) -> tuple:
+        """Save the database before it is changed: an instant snapshot
+        (CREATE DATABASE ... TEMPLATE) with CREATEDB, which `rollback`
+        uses, otherwise a pg_dump in .hop/backups.
+
+        Returns:
+            (snapshot_name, backup_path), one of them None.
+        """
+        snapshot_name = None
+        backup_path = None
+        db = self._repo.database
+        version_slug = current_version.replace('.', '_').replace('-', '_')
+        snap_name = f"{db.name}_hop_snap_{version_slug}"
+
+        if db.has_createdb_privilege():
+            existing = db.list_snapshots()
+            if snap_name in existing and not force_backup:
+                raise ReleaseManagerError(
+                    f"Snapshot '{snap_name}' already exists — a previous upgrade "
+                    f"attempt may have failed mid-way.\n\n"
+                    f"OPTIONS:\n"
+                    f"  • Retry and overwrite the snapshot:\n"
+                    f"      half_orm dev upgrade --force\n"
+                    f"  • Roll back to the snapshot first, then retry:\n"
+                    f"      dropdb {db.name} && createdb -T {snap_name} {db.name}\n"
+                    f"      half_orm dev upgrade --force\n"
+                    f"  • Drop the snapshot and retry (no rollback possible):\n"
+                    f"      dropdb {snap_name}\n"
+                    f"      half_orm dev upgrade"
+                )
+            if force_backup:
+                db.drop_snapshot(snap_name)
+            db.terminate_active_connections()
+            db.create_snapshot(snap_name)
+            snapshot_name = snap_name
+            # Our psycopg connection was terminated above — reconnect.
+            db._Database__model.reconnect(reload=True)
+        else:
+            backup_path = self._create_production_backup(
+                current_version,
+                force=force_backup
+            )
+        return snapshot_name, backup_path
+
+    def replace_staging_database(
+        self, dump_path, force_backup: bool = False, skip_backup: bool = False
+    ) -> dict:
+        """`upgrade --from-dump` on a staging server (#69): save the staging
+        database, then replace it with a dump of production, at the version
+        of production, ready to be upgraded.
+
+        The staging server never connects to production: the dump is made
+        there (pg_dump, plain SQL) and copied.
+
+        Returns:
+            dict with snapshot_used, backup_created, previous_version and
+            version (the version of the dump).
+
+        Raises:
+            ReleaseManagerError: On a production server (it never replaces
+                its database), or if the dump cannot be loaded (the
+                database is then unchanged).
+        """
+        if not self._repo.staging:
+            raise ReleaseManagerError(
+                "--from-dump is for staging servers only (clone --staging): "
+                "a production server never replaces its database."
+            )
+        dump_path = Path(dump_path)
+        if not dump_path.is_file():
+            raise ReleaseManagerError(f"Dump not found: {dump_path}")
+        self._validate_production_upgrade()
+        previous_version = self._repo.database.last_release_s
+        snapshot_name, backup_path = (None, None) if skip_backup else \
+            self._save_database(previous_version, force_backup)
+        try:
+            self._repo._replace_database_contents([dump_path])
+        except Exception as e:
+            raise ReleaseManagerError(f"Cannot load {dump_path}: {e}") from e
+        return {
+            'snapshot_used': snapshot_name,
+            'backup_created': backup_path,
+            'previous_version': previous_version,
+            'version': self._repo.database.last_release_s,
+        }
+
     def _apply_release_to_production(self, version: str) -> List[str]:
         """
         Apply single release to existing production database.
@@ -2117,6 +2181,18 @@ class ReleaseManager:
         # Read patches from release file
         release_file = f"{version}.txt"
         patches = self.read_release_patches(release_file)
+        # On a staging server at a candidate of the same release, the
+        # database has the patches of that candidate already: each
+        # candidate, and the release, extends the previous one (#69).
+        current = self._repo.database.last_release_s
+        try:
+            same_release = Version(current).base_version == Version(version).base_version
+            at_candidate = Version(current).pre is not None
+        except InvalidVersion:
+            same_release = at_candidate = False
+        if same_release and at_candidate:
+            applied = set(self.read_release_patches(f"{current}.txt"))
+            patches = [patch_id for patch_id in patches if patch_id not in applied]
 
         # The release may change the application's dependencies, even
         # without any patch to apply.
@@ -2139,17 +2215,21 @@ class ReleaseManager:
                     f"Failed to apply patch {patch_id} from release {version}: {e}"
                 ) from e
 
-        # Update database version: X.Y.Z, or X.Y.Z.postN for a hotfix (#68)
-        match = re.match(r'^(\d+)\.(\d+)\.(\d+)(?:\.post(\d+))?$', version)
+        # Update database version: X.Y.Z, X.Y.Z.postN for a hotfix (#68),
+        # X.Y.Z-rcN for a candidate on a staging server (#69)
+        match = re.match(r'^(\d+)\.(\d+)\.(\d+)(?:\.post(\d+)|-rc(\d+))?$', version)
         if not match:
             raise ReleaseManagerError(
-                f"Invalid version format: {version}. Expected X.Y.Z or X.Y.Z.postN"
+                f"Invalid version format: {version}. Expected X.Y.Z, X.Y.Z.postN or X.Y.Z-rcN"
             )
 
         major, minor, patch = map(int, match.groups()[:3])
         if match.group(4):
             self._repo.database.register_release(
                 major, minor, patch, pre_release='post', pre_release_num=match.group(4))
+        elif match.group(5):
+            self._repo.database.register_release(
+                major, minor, patch, pre_release='rc', pre_release_num=match.group(5))
         else:
             self._repo.database.register_release(major, minor, patch)
 
@@ -3465,8 +3545,8 @@ class ReleaseManager:
             all_toml_patches = release_file.get_patches()  # No status filter = all
             all_patches.extend(all_toml_patches)
 
-        return all_patches
-
+        # Cumulative X.Y.Z-rcN.txt and the TOML: each patch once (#69)
+        return list(dict.fromkeys(all_patches))
     def _cleanup_validate_branch(self, original_branch: Optional[str],
                                   validate_branch: Optional[str]) -> None:
         """
