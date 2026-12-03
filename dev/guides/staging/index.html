@@ -1167,12 +1167,6 @@ previous one, and the release extends its last candidate.</p>
 pushes and tags) and only <code>upgrade</code> and <code>rollback</code> are available. The choice
 belongs to the server: it is recorded in <code>.hop/staging</code>, which is not
 committed.</p>
-<div class="admonition warning">
-<p class="admonition-title">Not implemented yet (<a href="https://github.com/half-orm/half-orm-dev/issues/69">#69</a>)</p>
-<p><code>clone</code> has no <code>--staging</code> option yet. The setting <code>allow_rc</code> read from
-<code>.hop/config</code> is shared by every clone, so it cannot tell a staging server
-from a production one.</p>
-</div>
 <h2 id="upgrade">Upgrade<a class="headerlink" href="#upgrade" title="Permanent link">¶</a></h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>half_orm<span class="w"> </span>dev<span class="w"> </span>upgrade
 </code></pre></div>
@@ -1183,32 +1177,27 @@ newer than the database, in order:</p>
 <p>and applies, for the target chosen, only what the database does not have
 yet: from <code>1.3.6-rc1</code> to <code>1.3.6-rc2</code>, the patches added since rc1; from
 <code>1.3.6-rc2</code> to <code>1.3.6</code>, those added since rc2, if any. The code is checked
-out at the tag of the target. As in production, the database is saved first,
-and <code>rollback</code> returns to a previous candidate.</p>
+out at the tag of the target, on a local branch <code>ho-prod-1.3.6-rc2</code>. As in
+production, the database is saved first, and <code>rollback</code> returns to a
+previous candidate. A production server never sees the candidates.</p>
 <p>The staging server keeps its own data from one upgrade to the next.</p>
-<div class="admonition warning">
-<p class="admonition-title">Not implemented yet (<a href="https://github.com/half-orm/half-orm-dev/issues/69">#69</a>)</p>
-<p><code>upgrade</code> never takes a release candidate as target yet, and moving
-between candidates has never been tried.</p>
-</div>
 <h2 id="refresh-from-production">Refresh from production<a class="headerlink" href="#refresh-from-production" title="Permanent link">¶</a></h2>
 <p>To try a candidate on the data of production, give <code>upgrade</code> a dump of the
 production database:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="c1"># on the production server</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>pg_dump<span class="w"> </span>-f<span class="w"> </span>blog-prod.sql<span class="w"> </span>blog
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>pg_dump<span class="w"> </span>--no-owner<span class="w"> </span>--no-privileges<span class="w"> </span>-f<span class="w"> </span>blog-prod.sql<span class="w"> </span>blog
 <a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="c1"># on the staging server</span>
 <a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>half_orm<span class="w"> </span>dev<span class="w"> </span>upgrade<span class="w"> </span>--from-dump<span class="w"> </span>blog-prod.sql
 </code></pre></div>
-<p>The staging database is saved, replaced by the dump (at the version of
-production), then upgraded as usual. The staging server never connects to the
+<p>The dump is a plain SQL one, without the owners and privileges of the
+production roles, which the staging server may not have. The staging
+database is saved, replaced by the dump (at the version of production),
+then upgraded as usual; <code>rollback</code> returns to the staging database as it
+was. The staging server never connects to the
 production database. Its own data is lost, except in the saved copy.</p>
 <p>Production data may be personal or confidential: a staging server that
 receives it needs the same protection as production, or a dump made
 anonymous first.</p>
-<div class="admonition warning">
-<p class="admonition-title">Not implemented yet (<a href="https://github.com/half-orm/half-orm-dev/issues/69">#69</a>)</p>
-<p><code>upgrade</code> has no <code>--from-dump</code> option yet.</p>
-</div>
 
 
 
