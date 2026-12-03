@@ -17,6 +17,19 @@ version. Several releases can be in preparation at once (say 1.3.6 and
 1.4.0); they reach production in increasing order, and a patch cannot be
 merged into a release while a smaller one still holds patches.
 
+The version of a new release is computed from the production version
+only: with 1.3.5 in production, `patch` gives 1.3.6, `minor` 1.4.0 and
+`major` 2.0.0, whatever is already in preparation. There is therefore at
+most one release in preparation per level, three in all, and `release
+create` refuses a level that already has its release.
+
+!!! warning "Not implemented yet ([#71](https://github.com/half-orm/half-orm-dev/issues/71))"
+
+    Today a second `release create` of the same level does not refuse: it
+    empties the `X.Y.Z-patches.toml` of the release in preparation, commits
+    and pushes it, then fails because `ho-release/X.Y.Z` exists. Do not run
+    it: the release loses its patches.
+
 ## Life cycle of a patch
 
 ```mermaid

@@ -75,7 +75,9 @@ def release_create(level: str) -> None:
 
     LEVEL is the semantic version increment from the latest production tag
     vX.Y.Z (0.0.0 when there is none): patch (1.3.5 → 1.3.6), minor
-    (1.3.5 → 1.4.0) or major (1.3.5 → 2.0.0).
+    (1.3.5 → 1.4.0) or major (1.3.5 → 2.0.0). There is therefore at most
+    one release in preparation per level; a level that already has its
+    release is refused.
 
     Run from any branch. On ho-prod, it commits an empty
     .hop/releases/X.Y.Z-patches.toml, creates and pushes ho-release/X.Y.Z,
