@@ -22,10 +22,21 @@ run `half_orm dev patch apply` to rebuild the database.
 **"Repository has uncommitted changes. Commit or stash changes before creating patch."**
 Commit or stash, then retry.
 
-**"ho-release/X.Y.Z is behind origin/ho-release/X.Y.Z"** (or *ahead*, or
-*has diverged*)
-The release branch must match the origin before a patch is added to it. Pull
-(`git pull origin ho-release/X.Y.Z`), push, or rebase as the message says.
+**A branch "is ahead of" or "has diverged from" the origin**
+A command that changes the origin first brings your `ho-*` branches up to
+date, but cannot decide for you when a shared branch (`ho-prod`,
+`ho-release/*`) carries commits that are not on the origin, or when a branch
+has diverged: only half-orm-dev commits on shared branches. Find the commits
+(`git log origin/<branch>..<branch>`), move them to a patch branch if they
+are yours, reset the branch to the origin
+(`git reset --hard origin/<branch>`, on that branch), and run the command
+again.
+
+!!! warning "Not implemented yet ([#70](https://github.com/half-orm/half-orm-dev/issues/70))"
+
+    Today `patch create` also refuses when the release branch is only
+    *behind* the origin ("ho-release/X.Y.Z is behind origin/ho-release/X.Y.Z"):
+    pull it (`git pull origin ho-release/X.Y.Z`) and run it again.
 
 **"Patch number N is used by patch … "**
 The number is reserved by another patch, named in the message. Resume it if it

@@ -16,11 +16,19 @@ half_orm dev release create minor          # ho-release/1.4.0
 Each developer then creates a patch, from any branch:
 
 ```bash
-git fetch
 half_orm dev patch create 456-dashboard --release 1.4.0
 # ... write Patches/456-dashboard/, apply, code, test, commit ...
 half_orm dev patch merge
 ```
+
+No `git pull` is needed first: every command that changes the origin
+brings your branches up to date with it (see
+[Concepts](../concepts.md#working-together)).
+
+!!! warning "Not implemented yet ([#70](https://github.com/half-orm/half-orm-dev/issues/70))"
+
+    Today `patch create` refuses when your release branch is behind the
+    origin: pull it (`git pull origin ho-release/1.4.0`) and run it again.
 
 Another developer does the same with `789-reports`. When `456-dashboard` is
 merged first, its files land in `Patches/staged/456-dashboard/` on every

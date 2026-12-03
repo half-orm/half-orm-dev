@@ -13,8 +13,8 @@ git init --bare ~/repos/myproject.git
 half_orm dev init myproject --git-origin ~/repos/myproject.git
 ```
 
-This is how half-orm-dev's own end-to-end tests run. Keep in mind that the
-bare repository is then your only copy besides the working tree: back it up.
+The bare repository is then your only copy besides the working tree: back
+it up.
 
 ## Changing the origin
 

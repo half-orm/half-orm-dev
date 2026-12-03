@@ -133,6 +133,20 @@ The tests run as soon as the project has a `tests/` directory or a test
 configuration file; a failing test blocks the merge. If `pytest` is not
 installed, the merge goes on with a warning.
 
+## The project's Python
+
+The `.py` files of the patches and of `bootstrap/` run with the project's
+own Python when the project has a `.venv` at its root, and with the Python of
+half-orm-dev otherwise.
+
+`clone` creates that `.venv` when the project has a `requirements.txt`, with
+the project installed in it; you can also create it yourself. While a `.venv`
+exists, `patch apply` and `upgrade` reinstall the dependencies whenever
+`pyproject.toml` or `requirements.txt` changed, before running any script:
+a release that adds a dependency brings it in before its scripts need it.
+In production, `upgrade` also keeps a copy of `.venv` to restore it if the
+upgrade fails (see [Production](guides/production.md#project-dependencies)).
+
 ## Working together
 
 All developers share the **origin** repository recorded in `.hop/config`
@@ -144,10 +158,23 @@ All developers share the **origin** repository recorded in `.hop/config`
   branch) first pushes a tag `lock-<branch>-<timestamp>`, and removes it at
   the end. A lock older than its timeout (30 minutes by default) is
   considered stale and removed.
+- **Up to date before changing anything**: such a command refuses to run
+  with uncommitted changes. Once it holds the lock, it fetches the origin and
+  brings every local `ho-*` branch up to date with it (creating those you do
+  not have yet). It stops only on what needs you: a shared branch with
+  commits that are not on the origin, a branch that has diverged, or an
+  origin it cannot reach.
 - **`.hop/` is the same on every branch**: when a command changes it (a
   patch added to a release, a promotion, a migration), the change is
   committed on every active branch (`ho-prod`, `ho-release/*`, `ho-patch/*`)
   and pushed. If this is interrupted, `half_orm dev recover` completes it.
+
+!!! warning "Not implemented yet ([#70](https://github.com/half-orm/half-orm-dev/issues/70))"
+
+    Today the command updates `ho-prod` and fetches the other branches
+    *before* taking the lock, and goes on if the origin cannot be reached.
+    `patch create` refuses when the release branch is behind the origin, and
+    `patch merge` asks whether to pull the patch branch.
 
 A clone whose `origin` is another repository is a *mirror*: it can apply
 patches but pushes nothing. See [Git origin and mirrors](guides/git-origin.md).

@@ -214,14 +214,7 @@ The second developer needs the same [prerequisites](#before-you-start):
 database and restores it from the production schema, then runs the `bootstrap/` scripts (see
 [Bootstrap data](guides/bootstrap.md)). When the project has a
 `requirements.txt`, it also creates a `.venv` with the project installed in
-it.
-
-Whenever a `.venv` exists (made by `clone` or by hand), `patch apply` and
-`upgrade` reinstall the dependencies when `pyproject.toml` or
-`requirements.txt` changed, and run the patches' Python files with its
-interpreter. A release that adds a dependency therefore brings it in before
-its scripts run. Without `.venv`, Python files run with the interpreter of
-half-orm-dev.
+it (see [The project's Python](concepts.md#the-projects-python)).
 
 From there, `patch create` works from any branch: on a release branch, the
 patch goes into that release; elsewhere, half-orm-dev asks which release
