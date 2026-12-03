@@ -300,22 +300,15 @@ def patch_merge(force: bool) -> None:
             click.echo(f"✓ {sync['message']}")
             click.echo()
         elif sync['status'] == 'behind':
-            click.echo(f"⚠ {utils.Color.bold(sync['message'])}")
-            if click.confirm("Pull updates from origin?", default=True):
-                try:
-                    repo.hgit.pull(info['current_branch'])
-                    click.echo(f"✓ Pulled updates from origin/{info['current_branch']}")
-                    click.echo()
-                except Exception as e:
-                    raise click.ClickException(f"Failed to pull updates: {e}")
-            else:
-                click.echo("Continuing without pulling updates...")
-                click.echo()
-        elif sync['status'] == 'diverged':
-            click.echo(f"⚠ {utils.Color.bold(sync['message'])}")
-            if not click.confirm("Continue anyway?", default=False):
-                raise click.ClickException("Aborted due to diverged branch")
+            # The merge brings it up to date first, under the lock (#70).
+            click.echo(f"ℹ {sync['message']}: it is brought up to date before the merge")
             click.echo()
+        elif sync['status'] == 'diverged':
+            # The merge would refuse it under the lock (#70): say it now.
+            raise click.ClickException(
+                f"{info['current_branch']} has diverged from origin/{info['current_branch']}.\n"
+                f"Reconcile it first: git pull --rebase, then run the merge again."
+            )
         elif sync['status'] in ('ahead', 'no_remote', 'fetch_failed', 'check_failed'):
             click.echo(f"ℹ {sync['message']}")
             click.echo()

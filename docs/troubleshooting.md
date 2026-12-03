@@ -42,12 +42,6 @@ The commits stay on `keep-<branch>`. Bring those you need into a patch
 (`git cherry-pick <commit>` on its `ho-patch/*` branch), then delete it:
 `git branch -D keep-<branch>`.
 
-!!! warning "Not implemented yet ([#70](https://github.com/half-orm/half-orm-dev/issues/70))"
-
-    Today `patch create` also refuses when the release branch is only
-    *behind* the origin ("ho-release/X.Y.Z is behind origin/ho-release/X.Y.Z"):
-    pull it (`git pull origin ho-release/X.Y.Z`) and run it again.
-
 **"Patch number N is used by patch … "**
 The number is reserved by another patch, named in the message. Resume it if it
 is in a release in progress, attach it again if it is detached

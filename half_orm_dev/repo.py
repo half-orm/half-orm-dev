@@ -1102,42 +1102,16 @@ class Repo:
                 except GitCommandError as e:
                     result['errors'].append(f"Could not delete ref {refname}: {e}")
 
-    def sync_and_validate_ho_prod(self):
+    def check_ready_to_change_origin(self):
         """
-        Synchronize ho-prod with remote origin and validate half_orm_dev version.
-
-        This method MUST be called before any operation that acquires a branch lock
-        to ensure:
-        1. ho-prod is up-to-date with remote (pull)
-        2. All other branches are fetched with prune
-        3. The installed half_orm_dev version is compatible with repository requirements
-
-        This is critical because:
-        - Another developer may have upgraded the repository to a newer half_orm_dev version
-        - The pull on ho-prod will fetch the updated .hop/config with new hop_version
-        - We must block immediately if the installed version is outdated
-        - This prevents dangerous operations with incompatible versions
+        What a command that changes the origin checks before taking the lock
+        (#70), without reaching the origin.
 
         Raises:
-            OutdatedHalfORMDevError: If repository requires newer half_orm_dev version
-            RepoError: If working directory is dirty or other git errors
-
-        Implementation:
-        1. Check working directory is clean
-        2. Save current branch
-        3. Checkout ho-prod temporarily
-        4. Pull ho-prod from origin
-        5. Fetch all branches with prune
-        6. Reload .hop/config
-        7. Validate hop_version compatibility
-        8. Checkout back to original branch
-
-        Usage:
-            Called automatically by @with_dynamic_branch_lock decorator before
-            acquiring any branch lock.
+            RepoError: a previous sync was interrupted ('half_orm dev
+                recover' first), or the working tree has uncommitted changes.
         """
         if not self.hgit:
-            # No git repository, skip synchronization
             return
 
         # Block if a previous sync was interrupted — operator must run 'hop recover' first
@@ -1148,65 +1122,98 @@ class Repo:
                 "Run 'half_orm dev recover' to complete or clean up the interrupted operation."
             )
 
-        current_branch = None
-        git_repo = None
-        try:
-            git_repo = self.hgit.git_repo
-            current_branch = git_repo.active_branch.name
+        # Skipped during migration: _migration_running means the dirty check
+        # was already done once at the start of run_migrations_if_needed(),
+        # and all subsequent modifications are committed by the migration itself.
+        if getattr(self, '_migration_running', False):
+            return
+        git_repo = self.hgit.git_repo
+        if git_repo.is_dirty(untracked_files=False):
+            status = git_repo.git.status('--short')
+            raise RepoError(
+                f"Working directory has uncommitted changes.\n"
+                f"Please commit or stash your changes before running this command:\n"
+                f"  git stash\n"
+                f"  OR\n"
+                f"  git add . && git commit -m \"your message\"\n"
+                f"Dirty files:\n{status}"
+            )
 
-            # Check if working directory is clean.
-            # Skipped during migration: _migration_running means the dirty check
-            # was already done once at the start of run_migrations_if_needed(),
-            # and all subsequent modifications are committed by the migration itself.
-            if not getattr(self, '_migration_running', False):
-                if git_repo.is_dirty(untracked_files=False):
-                    status = git_repo.git.status('--short')
-                    raise RepoError(
-                        f"Working directory has uncommitted changes.\n"
-                        f"Please commit or stash your changes before running this command:\n"
-                        f"  git stash\n"
-                        f"  OR\n"
-                        f"  git add . && git commit -m \"your message\"\n"
-                        f"Dirty files:\n{status}"
-                    )
+    def sync_with_origin(self):
+        """
+        Bring the local ho-* branches up to date with the origin (#70).
 
-            # Switch to ho-prod temporarily
-            git_repo.heads['ho-prod'].checkout()
+        Run under the ho-prod lock by every command that changes the origin,
+        so that nobody pushes in between: fetch --prune, fast-forward every
+        ho-* branch behind its origin counterpart (in place, without
+        checkout) and create the local ones missing. Then the .hop/config
+        received is read, and the installed half_orm_dev checked against it.
 
-            # Pull ho-prod from origin
-            git_repo.remotes.origin.pull('ho-prod')
+        Refuses only what needs the developer: a shared branch (ho-prod,
+        ho-release/*) with commits that are not on the origin (only
+        half_orm_dev commits on them), a shared or patch branch that has
+        diverged, a branch that could not be updated, an origin that cannot
+        be reached.
 
-            # Fetch all other branches with prune
-            git_repo.remotes.origin.fetch(prune=True)
+        Raises:
+            RepoError: origin unreachable, or branches to reconcile first.
+            OutdatedHalfORMDevError: the repository needs a newer half_orm_dev.
+        """
+        if not self.hgit:
+            return
 
-            # Switch back to original branch
-            git_repo.heads[current_branch].checkout()
+        result = self.hgit.sync_active_branches()
 
-            # Reload config to get the potentially updated hop_version
-            self.__config = Config(self.__base_dir)
-            installed_version = hop_version()
-            required_version = self.__config.hop_version
+        problems = []
+        for branch, error in result.get('errors', []):
+            if branch == 'fetch':
+                raise RepoError(
+                    f"Cannot reach the origin, nothing was changed:\n  {error}\n"
+                    f"A command that changes the origin first brings your branches "
+                    f"up to date with it. Check the network and the remote "
+                    f"(git remote -v), then run the command again."
+                )
+            problems.append(f"{branch} could not be brought up to date: {error}")
 
-            # Raise only when installed < required (tool too old).
-            # When installed > required, needs_migration() handles it via the CLI.
-            if self.compare_versions(installed_version, required_version) < 0:
-                raise OutdatedHalfORMDevError(
-                    required_version, installed_version, self.__base_dir)
+        for branch, status in result.get('skipped', []):
+            shared = branch == 'ho-prod' or branch.startswith('ho-release/')
+            if status == 'diverged' and (shared or branch.startswith('ho-patch/')):
+                problems.append(f"{branch} has diverged from origin/{branch}")
+            elif status == 'ahead' and shared:
+                problems.append(
+                    f"{branch} is ahead of origin/{branch} (commits that are not on the origin)")
 
-        except RepoError:
-            # Re-raise RepoError (dirty working directory)
-            raise
-        except OutdatedHalfORMDevError:
-            # Re-raise version error (repository was updated to newer version)
-            raise
-        except (GitCommandError, IndexError, KeyError, ValueError) as e:
-            # Git/network errors (offline mode, missing branch, no remote, etc.)
-            # Restore branch if needed and continue — these are non-fatal.
-            try:
-                if current_branch and git_repo:
-                    git_repo.heads[current_branch].checkout()
-            except (GitCommandError, IndexError, TypeError):
-                pass
+        if problems:
+            raise RepoError(
+                "Your branches must be reconciled with the origin first; nothing was changed:\n"
+                + '\n'.join(f"  • {p}" for p in problems) + "\n"
+                "Only half_orm dev commits on ho-prod and ho-release/*. To put such a "
+                "branch back on the origin without losing anything:\n"
+                "  git branch keep-<branch> <branch>      # keep its commits aside\n"
+                "  git checkout <branch> && git reset --hard origin/<branch>\n"
+                "then bring the commits you need into a patch (git cherry-pick).\n"
+                "A ho-patch/* branch that has diverged: git checkout <branch> && git pull --rebase.\n"
+                "See Troubleshooting in the documentation."
+            )
+
+        # The .hop/config just received may require a newer half_orm_dev.
+        # Raise only when installed < required (tool too old); when installed >
+        # required, needs_migration() handles it via the CLI.
+        self.__config = Config(self.__base_dir)
+        installed_version = hop_version()
+        required_version = self.__config.hop_version
+        if self.compare_versions(installed_version, required_version) < 0:
+            raise OutdatedHalfORMDevError(
+                required_version, installed_version, self.__base_dir)
+
+    def sync_and_validate_ho_prod(self):
+        """
+        check_ready_to_change_origin() then sync_with_origin(), for a caller
+        that is not under the lock yet but needs the origin's state (the
+        releases in preparation, to choose one for a new patch).
+        """
+        self.check_ready_to_change_origin()
+        self.sync_with_origin()
 
     def commit_and_sync_to_active_branches(
         self,

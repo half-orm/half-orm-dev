@@ -26,8 +26,9 @@ def with_dynamic_branch_lock(branch_getter, timeout_minutes: int = 30):
     """
     Decorator to protect methods with a dynamic branch lock.
 
-    IMPORTANT: Automatically syncs .hop/ directory to all other active branches
-    after the decorated method completes (from locked branch to all others).
+    Before the method, under the lock, brings every ho-* branch up to date
+    with the origin (Repo.sync_with_origin, #70). After it, syncs the .hop/
+    directory to all other active branches (from the current branch).
 
     Args:
         branch_getter: Callable that takes (self, *args, **kwargs) and returns branch name
@@ -60,8 +61,9 @@ def with_dynamic_branch_lock(branch_getter, timeout_minutes: int = 30):
             # can complete the work.
             _keep_lock_for_recovery = False
             try:
-                # CRITICAL: Sync ho-prod with origin and validate version BEFORE acquiring any lock
-                repo.sync_and_validate_ho_prod()
+                # Without reaching the origin: no interrupted sync, no
+                # uncommitted change.
+                repo.check_ready_to_change_origin()
 
                 # Determine branch name dynamically
                 locked_branch = branch_getter(self, *args, **kwargs)
@@ -76,6 +78,10 @@ def with_dynamic_branch_lock(branch_getter, timeout_minutes: int = 30):
                         _f.write(lock_tag)
                 except OSError:
                     pass
+
+                # Under the lock, so that nobody pushes in between: every
+                # ho-* branch up to date with the origin (#70).
+                repo.sync_with_origin()
 
                 # Execute the method
                 result = func(self, *args, **kwargs)

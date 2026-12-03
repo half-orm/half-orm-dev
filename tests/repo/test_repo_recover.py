@@ -1,5 +1,5 @@
 """
-Tests for Repo.recover() and the sync-lock guard in sync_and_validate_ho_prod().
+Tests for Repo.recover() and the sync-lock guard in check_ready_to_change_origin().
 """
 
 import os
@@ -15,7 +15,7 @@ LOCK_TAG = 'lock-ho-release-1.0.0-1704123456789'
 
 
 class TestRecoverLockGuard:
-    """Guard in sync_and_validate_ho_prod blocks when lock file exists."""
+    """Guard in check_ready_to_change_origin blocks when lock file exists."""
 
     @pytest.fixture
     def mock_repo(self, tmp_path):
@@ -27,7 +27,7 @@ class TestRecoverLockGuard:
         repo.hgit.git_repo = Mock()
         repo.hgit.git_repo.active_branch.name = 'ho-release/1.0.0'
         repo.hgit.git_repo.is_dirty.return_value = False
-        repo.sync_and_validate_ho_prod = Repo.sync_and_validate_ho_prod.__get__(repo, Repo)
+        repo.check_ready_to_change_origin = Repo.check_ready_to_change_origin.__get__(repo, Repo)
         return repo, tmp_path
 
     def test_guard_raises_when_lock_file_present(self, mock_repo):
@@ -36,13 +36,13 @@ class TestRecoverLockGuard:
         lock_file.write_text(LOCK_TAG)
 
         with pytest.raises(RepoError, match="half_orm dev recover"):
-            repo.sync_and_validate_ho_prod()
+            repo.check_ready_to_change_origin()
 
     def test_guard_passes_when_no_lock_file(self, mock_repo):
         repo, tmp_path = mock_repo
         # No lock file — should proceed (will fail later on git ops, but not on our guard)
         try:
-            repo.sync_and_validate_ho_prod()
+            repo.check_ready_to_change_origin()
         except RepoError as e:
             assert "half_orm dev recover" not in str(e)
         except Exception:

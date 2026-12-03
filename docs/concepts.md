@@ -185,13 +185,6 @@ All developers share the **origin** repository recorded in `.hop/config`
   committed on every active branch (`ho-prod`, `ho-release/*`, `ho-patch/*`)
   and pushed. If this is interrupted, `half_orm dev recover` completes it.
 
-!!! warning "Not implemented yet ([#70](https://github.com/half-orm/half-orm-dev/issues/70))"
-
-    Today the command updates `ho-prod` and fetches the other branches
-    *before* taking the lock, and goes on if the origin cannot be reached.
-    `patch create` refuses when the release branch is behind the origin, and
-    `patch merge` asks whether to pull the patch branch.
-
 A clone whose `origin` is another repository is a *mirror*: it can apply
 patches but pushes nothing. See [Git origin and mirrors](guides/git-origin.md).
 
