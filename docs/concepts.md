@@ -71,7 +71,7 @@ to a release later (see [Detached patches](guides/detached-patches.md)).
 | `ho-prod` | Production history: what is released, plus `.hop/`. No direct commits. | Permanent |
 | `ho-release/X.Y.Z` | Integration branch of a release, or of a hotfix of production version X.Y.Z ([Hotfix](guides/hotfix.md)): staged patches are merged into it. | Until `promote prod` (or `promote hotfix`) |
 | `ho-patch/<id>` | Development of a candidate patch. | Until `patch merge` or `patch detach` |
-| `ho-staged/<id>` | The patch branch once merged, kept for reference. | Until `promote prod` |
+| `ho-staged/<id>` | The patch branch once merged, kept for reference. | Until `promote prod` (or `promote hotfix`) |
 | `ho-detached/<id>` | A detached patch, frozen: no `.hop/` sync, commits refused by the hook. | Until `release attach-patch` |
 | `ho-prod-X.Y.Z` | The state of production version X.Y.Z (or `X.Y.Z.postN`, a hotfix), for `upgrade` and `rollback`. | The three latest are kept |
 
@@ -117,7 +117,7 @@ with the code of that commit.
 
 The `.txt` files list one patch per line (`X.Y.Z-rcN.txt` adds the merge
 commit: `11-add-email:3f2a9c1e`). At `release promote prod`, the TOML file is
-replaced by `X.Y.Z.txt`.
+replaced by `X.Y.Z.txt`; at `release promote hotfix`, by `X.Y.Z.postN.txt`.
 
 ## The database is rebuilt
 
@@ -194,8 +194,9 @@ patches but pushes nothing. See [Git origin and mirrors](guides/git-origin.md).
   on `ho-detached/*`, and on a `ho-*` branch deleted from the origin.
 - `prepare-commit-msg` appends the patch number to commit messages on
   `ho-patch/*`.
-- On a production server, `pre-commit`, `pre-push` and `reference-transaction`
-  refuse commits, pushes and tags: production only follows the origin.
+- On a production or staging server, `pre-commit`, `pre-push` and
+  `reference-transaction` refuse commits, pushes and tags: the server only
+  follows the origin.
 
 ## The whole cycle
 

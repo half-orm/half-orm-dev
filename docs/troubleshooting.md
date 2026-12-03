@@ -78,6 +78,25 @@ A conflict outside the generated files. The release branch is unchanged:
 merge the release into the patch branch, resolve, commit, push, and merge
 again.
 
+## Promoting a release
+
+**"ho-prod (production X.Y.Z) conflicts with ho-release/A.B.C"**
+The promotion merges production into each release still in preparation, and
+the code of the promoted release conflicts with the code of A.B.C in the
+files listed. Nothing was pushed and the promotion was rolled back. Bring the
+promoted release into A.B.C by hand, as the message says
+(`git checkout ho-release/A.B.C && git merge ho-release/X.Y.Z`, resolve,
+commit, push), then promote again.
+
+**"Cannot promote hotfix: N candidate patch(es) remain"**
+A hotfix ships only what is staged: merge the candidates
+(`patch merge` on their branch), or detach them (`patch detach`).
+
+**"No hotfix in progress"**
+`release promote hotfix` promotes the production version reopened by
+`release hotfix`; run that first. To publish a release in preparation, use
+`release promote prod`.
+
 ## Shared branches
 
 **"Branch 'ho-prod' is locked by another process."**
@@ -118,6 +137,10 @@ half-orm-dev names the reference repository; see
 **"Snapshot '…_hop_snap_X' already exists"**
 A previous `upgrade` probably failed. The message lists the choices: retry
 with `--force`, restore the snapshot first, or drop it.
+
+**"--from-dump is for staging servers only"**
+A production server never replaces its database; only a server cloned with
+`--staging` does (see [Staging server](guides/staging.md)).
 
 **"Failed to apply release X.Y.Z … ROLLBACK INSTRUCTIONS"**
 Follow the numbered steps: restore the snapshot or the dump, check out

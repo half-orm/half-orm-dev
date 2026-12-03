@@ -95,9 +95,10 @@ origin, and:
   branch, then creates `ho-patch/<id>` and `Patches/<id>/`. A failure before
   the tag is pushed rolls everything back.
 - **`apply_patch_complete_workflow()`**: restores the database, applies the
-  release context (`ReleaseManager.get_all_release_context_patches()`, from
-  `Patches/staged/`), then the patch, and regenerates the package
-  (`modules.generate()`).
+  release context of the patch's release
+  (`ReleaseManager.get_release_context_patches()`: the releases in
+  preparation up to it, from `Patches/staged/`), then the patch, and
+  regenerates the package (`modules.generate()`).
 - **`merge_patch()`**: checks the release order, validates on
   `ho-validate/<id>` (`_validate_patch_before_merge()`: merge, apply,
   no modified file, `_run_tests_if_available()`), merges into the release
@@ -112,19 +113,27 @@ origin, and:
 - **`create_release(level)`**: next version from the latest `vX.Y.Z` tag,
   empty TOML file committed on `ho-prod` and synced, branch
   `ho-release/X.Y.Z` created and pushed.
-- **`_promote('rc' | 'prod')`**: version to promote (the smallest TOML file),
-  candidates detached (prod), validation on `ho-promote/X.Y.Z-<target>`
-  (restore + `_apply_release_patches()`), then RC snapshot and tag
-  `vX.Y.Z-rcN`, or merge into `ho-prod`, `schema-X.Y.Z.sql`,
-  `data-X.Y.Z.sql`, `X.Y.Z.txt`, tag `vX.Y.Z`, branch `ho-prod-X.Y.Z`,
-  cleanup. On failure, `_promote_rollback()` puts the branches back.
-- **`reopen_for_hotfix()` / `promote_to_hotfix()`**: `ho-release/X.Y.Z` from
-  the tag `vX.Y.Z`, then `X.Y.Z.postN.txt` and tag `vX.Y.Z.postN`.
+- **`_promote('rc' | 'prod' | 'hotfix')`**: version to promote (the
+  smallest TOML file above production; for a hotfix, the production version
+  reopened), candidates detached (prod) or refused (hotfix), validation on
+  `ho-promote/X.Y.Z-<target>` (restore + `_apply_release_patches()`, version
+  recorded in `half_orm_meta`), then RC snapshot and tag `vX.Y.Z-rcN`, or,
+  for prod and hotfix, with V = `X.Y.Z` or `X.Y.Z.postN`: merge into
+  `ho-prod`, `schema-V.sql`, `data-V.sql`, `V.txt`, merge of `ho-prod` into
+  the releases in preparation (`_merge_prod_into_releases_in_preparation()`,
+  which regenerates their code), tag `vV`, branch `ho-prod-V`, cleanup. On
+  failure, `_promote_rollback()` puts the branches back.
+- **`reopen_for_hotfix()`**: `ho-release/X.Y.Z` from the tag of the
+  production version (`vX.Y.Z` or `vX.Y.Z.postN`).
 - **`apply_release()`**: `release apply`, every patch including candidates,
   on `ho-validate/release-X.Y.Z`.
-- **`restore_to_release()`**: `restore`, chaining the releases in preparation.
+- **`restore_to_release()`**: `restore`, chaining the releases in preparation
+  (`_release_chain()`: a hotfix in progress is in no other release's chain).
 - **`update_production()` / `upgrade_production()` / `rollback_production()`**:
-  the production side (see [Production](../guides/production.md)).
+  the production side (see [Production](../guides/production.md)); release
+  candidates on a staging server (`Repo.staging`), and
+  `replace_staging_database()` for `upgrade --from-dump`
+  (see [Staging server](../guides/staging.md)).
 
 Staged patches are applied at their merge commit: `_apply_patches_for_version()`
 checks it out before running the patch, so that its Python files see the
@@ -140,6 +149,13 @@ database-level objects (extensions, foreign servers, event triggers,
 (`pg_dump --schema-only`) and `data-X.Y.Z.sql` (`--data-only`) and moves the
 `schema.sql` link. Snapshots for production (`create_snapshot()`,
 `list_snapshots()`) are databases named `<db>_hop_snap_<version>`.
+
+`half_orm_meta` (`patches/sql/half_orm_meta.sql`) records the releases of
+the database in `hop_release`: `pre_release` is `rc` for a candidate, `post`
+for a hotfix. `patches/sql/half_orm_meta-updates.sql`, idempotent, brings an
+older `half_orm_meta` up to date: it runs after every restore (the published
+dumps carry the `half_orm_meta` of their time), on a new database, and
+before `upgrade`.
 
 ## Migrations
 

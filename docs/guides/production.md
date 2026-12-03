@@ -44,7 +44,7 @@ The database is saved first:
 - with the `CREATEDB` privilege, as an instant **snapshot**: a copy of the
   database named `<database>_hop_snap_<version>`, created with
   `CREATE DATABASE ... TEMPLATE` (open connections are closed first);
-- otherwise, as a **pg_dump** file `backups/<version>.sql`.
+- otherwise, as a **pg_dump** file `.hop/backups/<version>.sql`.
 
 If a snapshot of that version already exists, a previous upgrade probably
 failed: `upgrade` stops and says how to retry (`--force` replaces the
@@ -75,8 +75,9 @@ half_orm dev rollback --to-version 1.3.5
 `rollback` restores the database from a snapshot made by `upgrade` and checks
 out the matching `ho-prod-X.Y.Z` branch. Only versions with a snapshot can be
 targeted; a pg_dump backup is restored by hand (`psql -d <database> -f
-backups/<version>.sql`).
+.hop/backups/<version>.sql`).
 
 Snapshots are kept until you drop them (`dropdb <database>_hop_snap_<version>`).
-`release promote prod` keeps the three latest `ho-prod-X.Y.Z` branches, which
-limits how far back `rollback` can go.
+Each promotion to production (`release promote prod` or `hotfix`) keeps the
+three latest `ho-prod-*` branches, which limits how far back `rollback` can
+go.

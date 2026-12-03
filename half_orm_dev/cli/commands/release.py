@@ -259,9 +259,10 @@ def release_hotfix(version: Optional[str] = None) -> None:
     """
     Reopen the production version for a hotfix.
 
-    Recreates ho-release/X.Y.Z from the tag vX.Y.Z of the current production
-    version (read from .hop/model/schema.sql), replacing that branch if it
-    exists, with an empty X.Y.Z-patches.toml, and switches to it. Patches
+    Recreates ho-release/X.Y.Z from the tag of the current production
+    version (read from .hop/model/schema.sql): vX.Y.Z, or vX.Y.Z.postN
+    after a hotfix. It replaces that branch if it exists, adds an empty
+    X.Y.Z-patches.toml, and switches to it. Patches
     are then created and merged as usual, and the hotfix is published with
     `release promote hotfix`.
 
