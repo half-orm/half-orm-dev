@@ -54,17 +54,19 @@ of the releases in preparation.
 
 ## Publish it
 
-From `ho-release/1.3.5`, once every patch of the hotfix is staged:
+Once every patch of the hotfix is staged, from any branch:
 
 ```bash
 half_orm dev release promote hotfix
 ```
 
-As `promote prod` does for a release, it merges the hotfix into `ho-prod`,
-writes `1.3.5.post1.txt`, the schema and data of the new version
-(`schema-1.3.5.post1.sql`, `data-1.3.5.post1.sql`, to which `schema.sql` now
-points), tags `v1.3.5.post1`, creates the branch `ho-prod-1.3.5.post1`, and
-deletes `ho-release/1.3.5`. You are left on `ho-prod`.
+It runs `promote prod` with the version `1.3.5.post1`: it refuses candidate
+patches, replays the patches of the hotfix on the production schema, merges
+the hotfix into `ho-prod`, writes `1.3.5.post1.txt`, the schema and data of
+the new version (`schema-1.3.5.post1.sql`, `data-1.3.5.post1.sql`, to which
+`schema.sql` now points), tags `v1.3.5.post1`, creates the branch
+`ho-prod-1.3.5.post1`, and deletes `ho-release/1.3.5` and the `ho-staged/*`
+branches of the hotfix. You are left on `ho-prod`.
 
 ## The releases in preparation
 

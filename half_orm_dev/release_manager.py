@@ -2389,10 +2389,15 @@ class ReleaseManager:
 
     def _detect_version_to_promote(self, target: str) -> str:
         """
-        Detect which version to promote (smallest version for sequential promotion).
+        Detect which version to promote.
+
+        rc, prod: the smallest release in preparation (sequential promotion).
+        The production version X.Y.Z, reopened by `release hotfix`, is not
+        one of them: only `promote hotfix` promotes it.
+        hotfix: that reopened production version.
 
         Args:
-            target: Either 'rc' or 'prod'
+            target: 'rc', 'prod' or 'hotfix'
 
         Returns:
             Version string (e.g., "0.1.0")
@@ -2400,35 +2405,46 @@ class ReleaseManager:
         Raises:
             ReleaseManagerError: If no release found to promote
         """
-        # Find TOML patches files
-        patches_files = list(self._releases_dir.glob("*-patches.toml"))
-        if not patches_files:
+        try:
+            production = Version(self._get_production_version()).base_version
+        except (ReleaseFileError, InvalidVersion):
+            production = None
+
+        if target == 'hotfix':
+            if production and (self._releases_dir / f"{production}-patches.toml").exists():
+                return production
+            raise ReleaseManagerError(
+                "No hotfix in progress. Reopen the production version with: "
+                "half_orm dev release hotfix"
+            )
+
+        versions = []
+        for path in self._releases_dir.glob("*-patches.toml"):
+            version_str = path.name[:-len('-patches.toml')]
+            try:
+                versions.append((Version(version_str), version_str))
+            except InvalidVersion:
+                continue
+        if production:
+            versions = [(v, s) for v, s in versions if v > Version(production)]
+        if not versions:
             raise ReleaseManagerError(
                 "No stage release found. "
                 "Create a stage release first with: half_orm dev release create <level>"
             )
+        return min(versions)[1]
 
-        # Sort by version to get the smallest (oldest) one first
-        def version_key(path):
-            version_str = path.stem.replace('-patches', '')
-            parts = version_str.split('.')
-            try:
-                return (int(parts[0]), int(parts[1]), int(parts[2]))
-            except (ValueError, IndexError):
-                return (0, 0, 0)
-
-        patches_files.sort(key=version_key)
-        return patches_files[0].stem.replace('-patches', '')
-
-    def _promote(self, target: Literal['rc', 'prod']) -> dict:
+    def _promote(self, target: Literal['rc', 'prod', 'hotfix']) -> dict:
         """
-        Unified promotion method for RC and production releases.
+        Unified promotion method for RC, production and hotfix releases.
 
         Ensures all active branches are synced, then orchestrates the full
-        promotion workflow through focused helper methods.
+        promotion workflow through focused helper methods. A hotfix is a
+        production release (X.Y.Z.postN of the production version X.Y.Z,
+        reopened by `release hotfix`): it follows the prod workflow.
 
         Args:
-            target: Either 'rc' or 'prod'
+            target: 'rc', 'prod' or 'hotfix'
 
         Returns:
             dict with promotion results
@@ -2438,30 +2454,32 @@ class ReleaseManager:
         """
         self._repo.check_and_update(silent=False)
 
-        is_prod = (target == 'prod')
+        is_prod = target in ('prod', 'hotfix')
         version, release_file, release_branch, temp_branch = self._promote_setup(target, is_prod)
-        detached = self._promote_handle_candidates(version, release_file, release_branch, is_prod)
-        rc_number, tag, tag_message, commit_msg = self._promote_build_tag(version, target, is_prod)
+        detached = self._promote_handle_candidates(version, release_file, release_branch, target)
+        rc_number, tag, tag_message, commit_msg, prod_version = self._promote_build_tag(
+            version, target)
 
         original_branch = self._repo.hgit.branch
         _schema_sql = Path(self._repo.model_dir) / 'schema.sql'
         original_schema_link = os.readlink(str(_schema_sql)) if _schema_sql.is_symlink() else None
 
         try:
-            self._promote_validate(version, temp_branch, rc_number, is_prod)
+            self._promote_validate(version, temp_branch, rc_number, target, prod_version)
 
             merged_releases = []
             if is_prod:
-                self._promote_execute_prod(version, release_branch, temp_branch, commit_msg, release_file)
+                self._promote_execute_prod(
+                    version, prod_version, release_branch, temp_branch, commit_msg, release_file)
                 # Before anything is pushed (#72): a conflict rolls back.
                 merged_releases = self._merge_prod_into_releases_in_preparation(
-                    release_branch, version)
+                    release_branch, prod_version)
             else:
                 self._promote_execute_rc(version, rc_number, release_branch, temp_branch, commit_msg, release_file)
 
             return self._promote_finalize(
                 version, tag, tag_message, target, is_prod, release_branch, detached,
-                merged_releases
+                merged_releases, prod_version
             )
 
         except Exception as e:
@@ -2483,9 +2501,10 @@ class ReleaseManager:
         return version, release_file, f"ho-release/{version}", f"ho-promote/{version}-{target}"
 
     def _promote_handle_candidates(
-        self, version: str, release_file, release_branch: str, is_prod: bool
+        self, version: str, release_file, release_branch: str, target: str
     ) -> list:
         """For prod: detach the candidate patches, once the user agrees.
+        For hotfix: refuse them (an urgent fix ships what it was opened for).
 
         A release goes to production with its staged patches only. Each
         candidate is detached from its own branch (cf. `patch detach` and
@@ -2503,11 +2522,19 @@ class ReleaseManager:
         Raises:
             ReleaseManagerError: If the user declines.
         """
-        if not is_prod:
+        if target == 'rc':
             return []
         candidates = release_file.get_patches(status="candidate")
         if not candidates:
             return []
+        if target == 'hotfix':
+            raise ReleaseManagerError(
+                f"Cannot promote hotfix: {len(candidates)} candidate patch(es) remain:\n"
+                f"  • " + "\n  • ".join(candidates) + "\n\n"
+                f"Actions required:\n"
+                f"  1. Merge patches: git checkout ho-patch/<patch_id> && half_orm dev patch merge\n"
+                f"  2. OR detach them: half_orm dev patch detach <patch_id>"
+            )
 
         self._prompt_candidate_detach(version, candidates)
         # From each patch branch, as `patch detach` does: the patch's
@@ -2521,46 +2548,66 @@ class ReleaseManager:
         self._repo.hgit.checkout(release_branch)
         return candidates
 
-    def _promote_build_tag(
-        self, version: str, target: str, is_prod: bool
-    ) -> tuple:
-        """Compute tag name, message, and commit message."""
-        if is_prod:
-            rc_number = None
-            tag = f"v{version}"
+    def _promote_build_tag(self, version: str, target: str) -> tuple:
+        """Compute tag name, message, commit message and the version going to production.
+
+        Returns:
+            (rc_number, tag, tag_message, commit_msg, prod_version): prod_version
+            is X.Y.Z for prod, X.Y.Z.postN for a hotfix, None for an RC.
+        """
+        rc_number = None
+        if target == 'prod':
+            prod_version = version
             tag_message = f"Production release %{version}"
+            commit_msg = f"[HOP] Promote release %{version} to production"
+        elif target == 'hotfix':
+            post_num = self._get_latest_label_number(version, 'post')
+            prod_version = f"{version}.post{post_num}"
+            tag_message = f"Hotfix release %{prod_version}"
+            commit_msg = f"[HOP] Promote hotfix %{prod_version} to production"
         else:
             rc_number = self._get_latest_label_number(version, 'rc')
-            tag = f"v{version}-rc{rc_number}"
+            prod_version = None
             tag_message = f"Release Candidate %{version}"
-        commit_msg = f"[HOP] Promote release %{version} to {'production' if is_prod else f'RC {rc_number}'}"
-        return rc_number, tag, tag_message, commit_msg
+            commit_msg = f"[HOP] Promote release %{version} to RC {rc_number}"
+        tag = f"v{prod_version}" if prod_version else f"v{version}-rc{rc_number}"
+        return rc_number, tag, tag_message, commit_msg, prod_version
 
     def _promote_validate(
-        self, version: str, temp_branch: str, rc_number, is_prod: bool
+        self, version: str, temp_branch: str, rc_number, target: str, prod_version
     ) -> None:
-        """Create temp branch, apply patches to DB, register version (common to RC and prod)."""
+        """Create temp branch, apply patches to DB, register version (common to all targets).
+
+        A hotfix replays its own patches only, on the production schema: the
+        RCs of X.Y.Z are already in production.
+        """
         release_branch = f"ho-release/{version}"
         print(f"  Creating temporary branch {temp_branch}...")
         self._repo.hgit.checkout(release_branch)
         self._repo.hgit.checkout("-b", temp_branch)
 
-        self._apply_release_patches(version)
+        self._apply_release_patches(version, hotfix=(target == 'hotfix'))
 
         major, minor, patch_num = map(int, version.split('.'))
-        if is_prod:
+        if target == 'prod':
             self._repo.database.register_release(major, minor, patch_num)
+        elif target == 'hotfix':
+            self._repo.database.register_release(
+                major, minor, patch_num,
+                pre_release='post', pre_release_num=prod_version.rsplit('.post', 1)[1])
         else:
             self._repo.database.register_release(
                 major, minor, patch_num, pre_release='rc', pre_release_num=str(rc_number)
             )
 
     def _promote_execute_prod(
-        self, version: str, release_branch: str, temp_branch: str, commit_msg: str, release_file
+        self, version: str, prod_version: str, release_branch: str, temp_branch: str,
+        commit_msg: str, release_file
     ) -> None:
         """
-        Prod-specific execution: discard temp branch, merge into ho-prod,
-        generate schema/snapshot, commit.
+        Prod and hotfix execution: discard temp branch, merge into ho-prod,
+        generate schema/snapshot of prod_version (X.Y.Z, or X.Y.Z.postN for
+        a hotfix), commit.
         """
         model_dir = Path(self._repo.model_dir)
 
@@ -2615,9 +2662,9 @@ class ReleaseManager:
         # _generate_schema_sql dumps data as well as structure, so any
         # reference/system data the staged patches inserted (idempotent
         # DML, no separate bootstrap step) is captured here automatically.
-        self._repo.database._generate_schema_sql(version, model_dir)
+        self._repo.database._generate_schema_sql(prod_version, model_dir)
         staged_patches = release_file.get_patches(status="staged")
-        self._create_prod_snapshot(version, staged_patches, release_file)
+        self._create_prod_snapshot(prod_version, staged_patches, version)
 
         self._repo.hgit.add(".")
         self._repo.hgit.commit("-m", commit_msg)
@@ -2637,15 +2684,17 @@ class ReleaseManager:
 
     def _promote_finalize(
         self, version: str, tag: str, tag_message: str, target: str, is_prod: bool,
-        release_branch: str, detached: list, merged_releases: list = None
+        release_branch: str, detached: list, merged_releases: list = None,
+        prod_version: str = None
     ) -> dict:
         """Push/sync, tag, cleanup branches, build result."""
         current_branch = self._repo.hgit.branch
         self._repo.hgit.push_branch(current_branch)
         # The releases in preparation, ho-prod merged into them (#72).
+        label = 'hotfix' if target == 'hotfix' else 'production'
         for branch in merged_releases or []:
             self._repo.hgit.push_branch(branch)
-            click.echo(f"  ✓ Merged production {version} into {branch}")
+            click.echo(f"  ✓ Merged {label} {prod_version} into {branch}")
         self._repo.sync_hop_to_active_branches(reason=f"promote {version} to {target}")
 
         self._repo.hgit.create_tag(tag, tag_message)
@@ -2656,24 +2705,28 @@ class ReleaseManager:
 
         deleted_branches = []
         if is_prod:
-            deleted_branches = self._cleanup_release_branch(release_branch)
+            deleted_branches = self._cleanup_release_branch(
+                release_branch, self._releases_dir / f"{prod_version}.txt")
 
         if is_prod:
             # Create immutable production branch and push to remote so production
             # servers can checkout it without any git write access.
-            prod_branch = f"ho-prod-{version}"
+            prod_branch = f"ho-prod-{prod_version}"
             self._repo.hgit.create_branch_from_tag(prod_branch, tag)
             self._repo.hgit.push_branch(prod_branch)
             click.echo(f"  ✓ Created production branch {prod_branch}")
 
             # Remove old ho-prod-* branches beyond retention window.
-            self._cleanup_old_prod_branches(version)
+            self._cleanup_old_prod_branches(prod_version)
 
         result = {'version': version, 'tag': tag, 'target': target}
         if is_prod:
             result['deleted_branches'] = deleted_branches
             result['merged_releases'] = list(merged_releases or [])
-            result['prod_branch'] = f"ho-prod-{version}"
+            result['prod_branch'] = f"ho-prod-{prod_version}"
+            if target == 'hotfix':
+                result['hotfix_tag'] = tag
+                result['branch'] = release_branch
             result['detached_patches'] = detached
             # Lock migration revert: delete all ho-migration/* tags so that
             # revert_migration() is no longer possible after going to production.
@@ -3035,11 +3088,11 @@ class ReleaseManager:
         rc_file.write_text("\n".join(lines) + "\n" if lines else "", encoding='utf-8')
 
     def _create_prod_snapshot(
-        self, version: str, staged_patches: list,
-        release_file: ReleaseFile
+        self, prod_version: str, staged_patches: list, version: str
     ) -> None:
-        """Create production snapshot and cleanup TOML file."""
-        prod_file = self._releases_dir / f"{version}.txt"
+        """Write the production snapshot prod_version.txt (X.Y.Z.txt, or
+        X.Y.Z.postN.txt for a hotfix) and delete the TOML of version."""
+        prod_file = self._releases_dir / f"{prod_version}.txt"
         toml_file = self._releases_dir / f"{version}-patches.toml"
 
         # Write production snapshot
@@ -3348,161 +3401,29 @@ class ReleaseManager:
         except Exception as e:
             raise ReleaseManagerError(f"Failed to reopen version for hotfix: {e}")
 
-    # from half_orm_dev.decorators import trace_package
-    # @trace_package("half_orm_dev")
     @with_dynamic_branch_lock(lambda self: "ho-prod")
     def promote_to_hotfix(self) -> dict:
         """
-        Promote hotfix release to production with hotfix tag.
+        Promote the hotfix of the production version X.Y.Z, reopened by
+        `release hotfix`, to production as X.Y.Z.postN.
 
-        Similar to promote_to_prod() but:
-        - Works from ho-release/X.Y.Z branch (not ho-prod)
-        - Creates hotfix tag vX.Y.Z-hotfixN (not vX.Y.Z)
-        - Renames stage.txt to X.Y.Z-hotfixN.txt
-        - Merges ho-release/X.Y.Z into ho-prod
-        - Deletes ho-release/X.Y.Z branch after promotion
+        The prod workflow (_promote), with the version X.Y.Z.postN: refuses
+        candidate patches, replays the patches of the hotfix on the
+        production schema, records X.Y.Z.postN in the database, merges
+        ho-release/X.Y.Z into ho-prod, writes X.Y.Z.postN.txt and its schema
+        and data (schema.sql points to them), merges ho-prod into the
+        releases in preparation (#72), tags vX.Y.Z.postN, creates
+        ho-prod-X.Y.Z.postN, and deletes ho-release/X.Y.Z with the
+        ho-staged/* branches of the hotfix.
 
         Returns:
-            dict with:
-                - version: Base version (e.g., "1.3.5")
-                - hotfix_tag: Tag created (e.g., "v1.3.5-hotfix1")
-                - branch: Branch used (e.g., "ho-release/1.3.5")
-                - deleted_branches: List of deleted branches
+            dict with, besides the prod keys: version (X.Y.Z), hotfix_tag
+            (vX.Y.Z.postN), branch (ho-release/X.Y.Z), prod_branch.
 
         Raises:
             ReleaseManagerError: If validation fails or promotion errors occur
-
-        Workflow:
-            1. Verify on ho-release/X.Y.Z branch
-            2. Verify candidates.txt is empty
-            3. Determine next hotfix number
-            4. Merge ho-release/X.Y.Z into ho-prod
-            5. Rename stage.txt to X.Y.Z-hotfixN.txt and delete candidates.txt
-            6. Apply release patches and generate SQL dumps on ho-prod
-            7. Commit release file changes
-            8. Create hotfix tag vX.Y.Z-hotfixN on ho-prod
-            9. Push ho-prod
-            10. Delete ho-release/X.Y.Z branch
         """
-        try:
-            # 1. Verify on ho-release/* branch
-            current_branch = self._repo.hgit.branch
-            if not current_branch.startswith('ho-release/'):
-                raise ReleaseManagerError(
-                    f"Must be on ho-release/* branch for hotfix promotion.\n"
-                    f"Current branch: {current_branch}\n"
-                    f"Use: git checkout ho-release/X.Y.Z"
-                )
-
-            # Extract version from branch name
-            version = current_branch.replace('ho-release/', '')
-
-            # 2. Verify no candidate patches remain (check TOML file)
-            release_file = ReleaseFile(version, self._releases_dir)
-            if release_file.exists():
-                candidates = release_file.get_patches(status="candidate")
-                if candidates:
-                    raise ReleaseManagerError(
-                        f"Cannot promote hotfix: {len(candidates)} candidate patch(es) remain:\n"
-                        f"  • " + "\n  • ".join(candidates) + "\n\n"
-                        f"Actions required:\n"
-                        f"  1. Merge patches: git checkout ho-patch/<patch_id> && half_orm dev patch merge\n"
-                        f"  2. OR delete branches: git branch -D ho-patch/<patch_id>\n"
-                        f"  3. OR move to another release (edit patches file manually)"
-                    )
-
-            # 3. Determine next post-release number
-            post_num = self._get_latest_label_number(version, 'post')
-            hotfix_tag = f"v{version}.post{post_num}"
-
-            # 4. Switch to ho-prod and merge
-            self._repo.hgit.checkout("ho-prod")
-
-            # Merge ho-release/X.Y.Z into ho-prod
-            merge_msg = f"[release] Merge hotfix %{version}.post{post_num}"
-            self._repo.hgit.merge(current_branch, message=merge_msg)
-
-            # 5. Create post-release snapshot file from staged patches
-            toml_file = self._releases_dir / f"{version}-patches.toml"
-            hotfix_file = self._releases_dir / f"{version}.post{post_num}.txt"
-
-            if release_file.exists():
-                # Get staged patches from TOML file
-                staged_patches = release_file.get_patches(status="staged")
-
-                # Write snapshot to post-release TXT file (production format)
-                hotfix_file.write_text("\n".join(staged_patches) + "\n" if staged_patches else "", encoding='utf-8')
-                # Delete TOML patches file (no longer needed)
-                if toml_file.exists():
-                    self._repo.hgit.rm(str(toml_file))
-
-            # 6. Apply release patches and generate SQL dumps
-            self._apply_release_patches(version, True)
-            # Recorded in the database before the dump, as promote prod
-            # does: data-X.Y.Z.postN.sql says which version it is (#68).
-            major, minor, patch_num = map(int, version.split('.'))
-            self._repo.database.register_release(
-                major, minor, patch_num, pre_release='post', pre_release_num=str(post_num))
-            # The hotfix is the new production: its schema and data, and
-            # schema.sql pointing to them, so that the releases in
-            # preparation and the next ones start from it (#67).
-            self._repo.database._generate_schema_sql(
-                f"{version}.post{post_num}", Path(self._repo.model_dir))
-            self._repo.hgit.add(str(Path(self._repo.model_dir)))
-
-            # 7. Commit release file changes and sync to active branches,
-            # without pushing yet: the releases in preparation receive the
-            # hotfix first (#72), and a conflict there must leave the origin
-            # untouched.
-            to_push = []
-            sync_result = self._repo.commit_and_sync_to_active_branches(
-                message=f"[HOP] Finalize hotfix %{version}.post{post_num} release files",
-                reason=f"hotfix {version}.post{post_num}",
-                defer_push=True,
-                modified_branches=to_push,
-            )
-            try:
-                merged_releases = self._merge_prod_into_releases_in_preparation(
-                    current_branch, f"{version}.post{post_num}")
-            except ReleaseManagerError:
-                rollback = self._repo.hgit.rollback_to_snapshot()
-                for branch, message in rollback.get('errors', []):
-                    print(f"  ⚠ Rollback of {branch} failed: {message}", file=sys.stderr)
-                raise
-            for branch in dict.fromkeys(to_push + merged_releases):
-                self._repo.hgit.push_branch(branch)
-            for branch in merged_releases:
-                click.echo(f"  ✓ Merged hotfix {version}.post{post_num} into {branch}")
-
-            # 8. Create post-release tag on ho-prod
-            self._repo.hgit.create_tag(hotfix_tag, f"Hotfix release %{version}.post{post_num}")
-            self._repo.hgit.push_tag(hotfix_tag)
-
-            # 9. Production branch, which `upgrade` checks out (#68)
-            prod_branch = f"ho-prod-{version}.post{post_num}"
-            self._repo.hgit.create_branch_from_tag(prod_branch, hotfix_tag)
-            self._repo.hgit.push_branch(prod_branch)
-            click.echo(f"  ✓ Created production branch {prod_branch}")
-            self._cleanup_old_prod_branches(f"{version}.post{post_num}")
-
-            # 10. Delete the release branch and the ho-staged/* branches of
-            # the hotfix, as promote prod does: left on the origin, every
-            # clone, production servers included, would try to delete them (#68).
-            deleted_branches = self._cleanup_release_branch(current_branch, hotfix_file)
-
-            return {
-                'version': version,
-                'hotfix_tag': hotfix_tag,
-                'branch': current_branch,
-                'deleted_branches': deleted_branches,
-                'merged_releases': merged_releases,
-                'prod_branch': prod_branch,
-            }
-
-        except ReleaseManagerError:
-            raise
-        except Exception as e:
-            raise ReleaseManagerError(f"Failed to promote hotfix: {e}")
+        return self._promote('hotfix')
 
     def get_all_release_patches_for_testing(self) -> List[str]:
         """

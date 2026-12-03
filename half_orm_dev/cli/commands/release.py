@@ -156,8 +156,10 @@ def release_promote(target: str) -> None:
 
     rc and prod promote the smallest release in preparation (the smallest
     X.Y.Z with a .hop/releases/X.Y.Z-patches.toml): releases reach
-    production in order. Both rebuild the database from the production
-    schema and apply the release's patches before committing anything.
+    production in order. hotfix promotes the production version reopened
+    by `release hotfix`. All three rebuild the database from the
+    production schema and apply the release's patches before committing
+    anything.
 
     \b
     TARGET:
@@ -171,12 +173,14 @@ def release_promote(target: str) -> None:
                 ho-prod-X.Y.Z (the three latest are kept), and deletes
                 ho-release/X.Y.Z and the ho-staged/* branches of the
                 release.
-        hotfix  Promotes a release reopened by `release hotfix`. Run from
-                ho-release/X.Y.Z, with no candidate patch left. Merges it
-                into ho-prod, writes schema-X.Y.Z.postN.sql,
-                data-X.Y.Z.postN.sql (schema.sql points to them) and
-                X.Y.Z.postN.txt, tags vX.Y.Z.postN, creates
-                ho-prod-X.Y.Z.postN and deletes the release branch.
+        hotfix  Production of the version reopened by `release hotfix`,
+                as X.Y.Z.postN, the way prod does it: refused while a
+                candidate patch is left. Merges ho-release/X.Y.Z into
+                ho-prod, writes schema-X.Y.Z.postN.sql,
+                data-X.Y.Z.postN.sql and X.Y.Z.postN.txt, tags
+                vX.Y.Z.postN, creates ho-prod-X.Y.Z.postN, and deletes
+                ho-release/X.Y.Z and the ho-staged/* branches of the
+                hotfix.
 
     \b
     Examples:

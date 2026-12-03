@@ -147,8 +147,8 @@ Commands page is generated from the Click help texts: keep them accurate.
 Update `ReleaseManager` methods and corresponding CLI commands:
 - `_calculate_next_version()` - Version calculation
 - `create_release()` - Release creation
-- `promote_to_rc()` / `promote_to_prod()` (both through `_promote()`)
-- `reopen_for_hotfix()` / `promote_to_hotfix()`
+- `promote_to_rc()` / `promote_to_prod()` / `promote_to_hotfix()` (all through `_promote()`; a hotfix is a prod promotion of X.Y.Z.postN)
+- `reopen_for_hotfix()`
 
 ### Adding Database Operations
 

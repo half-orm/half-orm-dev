@@ -175,69 +175,55 @@ class TestReopenForHotfix:
 
 
 class TestPromoteToHotfix:
-    """Test promote_to_hotfix() method."""
+    """promote_to_hotfix(): the prod workflow (_promote) with X.Y.Z.postN."""
 
     @pytest.fixture
     def release_manager_hotfix_ready(self, tmp_path):
-        """Create ReleaseManager ready for hotfix promotion."""
+        """1.3.5 in production, reopened by `release hotfix`, one staged patch."""
         mock_repo = Mock()
         mock_repo.base_dir = str(tmp_path)
-        mock_repo.model_dir = str(tmp_path / ".hop" / "model")
+        model_dir = tmp_path / ".hop" / "model"
+        model_dir.mkdir(parents=True)
+        (model_dir / "schema-1.3.5.sql").write_text("-- 1.3.5\n")
+        (model_dir / "schema.sql").symlink_to("schema-1.3.5.sql")
+        mock_repo.model_dir = str(model_dir)
 
-        # Create releases/ directory
         releases_dir = tmp_path / ".hop" / "releases"
         releases_dir.mkdir(parents=True, exist_ok=True)
         mock_repo.releases_dir = str(releases_dir)
 
-        # Create empty TOML patches file
         from half_orm_dev.release_file import ReleaseFile
         release_file = ReleaseFile("1.3.5", releases_dir)
         release_file.create_empty()
+        release_file.add_patch("42-fix")
+        release_file.move_to_staged("42-fix", "commit42")
 
-        # Mock HGit
         mock_hgit = Mock()
         mock_hgit.get_local_branches.return_value = []
-        mock_hgit.branch = "ho-release/1.3.5"
-        mock_hgit.list_tags.return_value = ["v1.3.5", "v1.3.4"]  # No hotfix tags yet
         mock_hgit.get_remote_branches.return_value = []
+        mock_hgit.branch = "ho-release/1.3.5"
+        mock_hgit._HGit__git_repo.tags = []
         mock_repo.hgit = mock_hgit
 
         release_mgr = ReleaseManager(mock_repo)
-
-        # Mock _apply_release_patches
         release_mgr._apply_release_patches = Mock()
 
         return release_mgr, releases_dir, mock_hgit
 
     def test_promote_first_hotfix(self, release_manager_hotfix_ready):
-        """Test promoting first hotfix for a version."""
-        release_mgr, _, mock_hgit = release_manager_hotfix_ready
+        release_mgr, releases_dir, mock_hgit = release_manager_hotfix_ready
 
         result = release_mgr.promote_to_hotfix()
 
-        # Verify hotfix number is 1
         assert result['version'] == "1.3.5"
         assert result['hotfix_tag'] == "v1.3.5.post1"
         assert result['branch'] == "ho-release/1.3.5"
-
-        # Verify Git operations
-        mock_hgit.checkout.assert_any_call("ho-prod")
-        mock_hgit.merge.assert_called_once_with(
-            "ho-release/1.3.5",
-            message="[release] Merge hotfix %1.3.5.post1"
-        )
-        mock_hgit.create_tag.assert_called_once_with(
-            "v1.3.5.post1",
-            "Hotfix release %1.3.5.post1"
-        )
+        mock_hgit.merge.assert_called_once_with("ho-release/1.3.5", no_commit=True)
+        mock_hgit.create_tag.assert_called_once_with("v1.3.5.post1", "Hotfix release %1.3.5.post1")
         mock_hgit.push_tag.assert_called_once_with("v1.3.5.post1")
-
-        # Verify commit_and_sync was called (replaces direct push_branch call)
-        # Note: commit_and_sync_to_active_branches handles the push internally
-        # The assertion on push_branch is no longer relevant
-
-        # Verify returned to ho-release branch
-        mock_hgit.checkout.assert_called_with("ho-prod")
+        mock_hgit.commit.assert_any_call("-m", "[HOP] Promote hotfix %1.3.5.post1 to production")
+        assert (releases_dir / "1.3.5.post1.txt").read_text() == "42-fix\n"
+        assert not (releases_dir / "1.3.5-patches.toml").exists()
 
     def test_promote_writes_the_schema_of_the_hotfix(self, release_manager_hotfix_ready):
         """The hotfix is the new production: schema-X.Y.Z.postN.sql (#67)."""
@@ -263,37 +249,24 @@ class TestPromoteToHotfix:
         assert result['prod_branch'] == "ho-prod-1.3.5.post1"
 
     def test_promote_second_hotfix(self, release_manager_hotfix_ready):
-        """Test promoting second hotfix for same version."""
         release_mgr, releases_dir, mock_hgit = release_manager_hotfix_ready
-
-        # First hotfix already exists
         (releases_dir / "1.3.5.post1.txt").touch()
 
         result = release_mgr.promote_to_hotfix()
 
-        # Verify hotfix number is 2
         assert result['hotfix_tag'] == "v1.3.5.post2"
+        mock_hgit.create_tag.assert_called_once_with("v1.3.5.post2", "Hotfix release %1.3.5.post2")
 
-        mock_hgit.create_tag.assert_called_once_with(
-            "v1.3.5.post2",
-            "Hotfix release %1.3.5.post2"
-        )
+    def test_promote_error_no_hotfix_in_progress(self, release_manager_hotfix_ready):
+        """Without the TOML of the production version, there is no hotfix to promote."""
+        release_mgr, releases_dir, _ = release_manager_hotfix_ready
+        (releases_dir / "1.3.5-patches.toml").unlink()
 
-    def test_promote_error_not_on_release_branch(self, release_manager_hotfix_ready):
-        """Test error when not on ho-release/* branch."""
-        release_mgr, _, mock_hgit = release_manager_hotfix_ready
-
-        # On wrong branch
-        mock_hgit.branch = "main"
-
-        with pytest.raises(ReleaseManagerError, match="Must be on ho-release/"):
+        with pytest.raises(ReleaseManagerError, match="No hotfix in progress"):
             release_mgr.promote_to_hotfix()
 
     def test_promote_error_candidates_not_empty(self, release_manager_hotfix_ready):
-        """Test error when TOML file has uncommitted candidate patches."""
         release_mgr, releases_dir, _ = release_manager_hotfix_ready
-
-        # Add candidate patches to TOML file
         from half_orm_dev.release_file import ReleaseFile
         release_file = ReleaseFile("1.3.5", releases_dir)
         release_file.add_patch("patch-001")
@@ -302,14 +275,23 @@ class TestPromoteToHotfix:
         with pytest.raises(ReleaseManagerError, match="Cannot promote hotfix: 2 candidate patch"):
             release_mgr.promote_to_hotfix()
 
-    def test_promote_applies_release_patches(self, release_manager_hotfix_ready):
-        """Test calls _apply_release_patches with correct version."""
+    def test_promote_applies_the_patches_of_the_hotfix_only(self, release_manager_hotfix_ready):
+        """The RCs of X.Y.Z are in production already: hotfix=True skips them."""
         release_mgr, _, _ = release_manager_hotfix_ready
 
         release_mgr.promote_to_hotfix()
 
-        # Verify patches applied
-        release_mgr._apply_release_patches.assert_called_once_with("1.3.5", True)
+        release_mgr._apply_release_patches.assert_called_once_with("1.3.5", hotfix=True)
+
+    def test_promote_prod_ignores_the_hotfix_in_progress(self, release_manager_hotfix_ready):
+        """With 1.3.5 reopened and 1.4.0 in preparation, promote prod promotes 1.4.0."""
+        release_mgr, releases_dir, _ = release_manager_hotfix_ready
+        from half_orm_dev.release_file import ReleaseFile
+        ReleaseFile("1.4.0", releases_dir).create_empty()
+
+        assert release_mgr._detect_version_to_promote('prod') == "1.4.0"
+        assert release_mgr._detect_version_to_promote('rc') == "1.4.0"
+        assert release_mgr._detect_version_to_promote('hotfix') == "1.3.5"
 
 
 class TestDetermineHotfixNumber:
