@@ -1217,11 +1217,6 @@ version: the first hotfix of 1.3.5 is <code>1.3.5.post1</code>, the next one
 production (<code>v1.3.5</code>, or <code>v1.3.5.post1</code> after a first hotfix), with an empty
 <code>1.3.5-patches.toml</code>, and switches to it. Whatever version you name, the
 version in production is the one reopened.</p>
-<div class="admonition warning">
-<p class="admonition-title">Not implemented yet (<a href="https://github.com/half-orm/half-orm-dev/issues/67">#67</a>)</p>
-<p>Today the version reopened is read from <code>.hop/model/schema.sql</code>, which a
-hotfix does not move yet: after a first hotfix, it is still <code>X.Y.Z</code>.</p>
-</div>
 <h2 id="write-the-fix">Write the fix<a class="headerlink" href="#write-the-fix" title="Permanent link">¶</a></h2>
 <p>The fix is written as any patch, from <code>ho-release/1.3.5</code>:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>half_orm<span class="w"> </span>dev<span class="w"> </span>patch<span class="w"> </span>create<span class="w"> </span><span class="m">42</span>-fix-rounding
@@ -1242,12 +1237,6 @@ writes <code>1.3.5.post1.txt</code>, the schema and data of the new version
 (<code>schema-1.3.5.post1.sql</code>, <code>data-1.3.5.post1.sql</code>, to which <code>schema.sql</code> now
 points), tags <code>v1.3.5.post1</code>, creates the branch <code>ho-prod-1.3.5.post1</code>, and
 deletes <code>ho-release/1.3.5</code>. You are left on <code>ho-prod</code>.</p>
-<div class="admonition warning">
-<p class="admonition-title">Not implemented yet (<a href="https://github.com/half-orm/half-orm-dev/issues/67">#67</a>)</p>
-<p>Today <code>promote hotfix</code> writes <code>1.3.5.post1.txt</code> and tags <code>v1.3.5.post1</code>,
-but writes no <code>schema-1.3.5.post1.sql</code> nor <code>data-1.3.5.post1.sql</code>, leaves
-<code>schema.sql</code> on 1.3.5, and creates no <code>ho-prod-1.3.5.post1</code> branch.</p>
-</div>
 <h2 id="the-releases-in-preparation">The releases in preparation<a class="headerlink" href="#the-releases-in-preparation" title="Permanent link">¶</a></h2>
 <p>The hotfix is now part of production, so the releases in preparation start
 from it, as after any <code>promote prod</code>: their <code>patch apply</code> restores
@@ -1256,22 +1245,12 @@ promotion merges <code>ho-prod</code> into each <code>ho-release/*</code> branch
 of the fix reaches them.</p>
 <p>If a release in preparation already contains a patch doing the same thing,
 it now runs on a database that has the fix: make it idempotent, or detach it.</p>
-<div class="admonition warning">
-<p class="admonition-title">Not implemented yet (<a href="https://github.com/half-orm/half-orm-dev/issues/67">#67</a>)</p>
-<p>Today the releases in preparation are rebuilt from <code>schema-1.3.5.sql</code>,
-without the hotfix.</p>
-</div>
 <h2 id="in-production">In production<a class="headerlink" href="#in-production" title="Permanent link">¶</a></h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>half_orm<span class="w"> </span>dev<span class="w"> </span>upgrade
 </code></pre></div>
 <p><code>upgrade</code> treats the hotfix as any release: <code>1.3.5.post1</code> comes after
 <code>1.3.5</code> and before <code>1.3.6</code>. A server at 1.3.5 goes through <code>1.3.5.post1</code>
 before reaching <code>1.3.6</code>, and <code>rollback</code> can return to either.</p>
-<div class="admonition warning">
-<p class="admonition-title">Not implemented yet (<a href="https://github.com/half-orm/half-orm-dev/issues/68">#68</a>)</p>
-<p>Today <code>upgrade</code> lists <code>1.3.5.post1</code> but stops, as no
-<code>ho-prod-1.3.5.post1</code> branch exists; nothing is applied.</p>
-</div>
 
 
 
