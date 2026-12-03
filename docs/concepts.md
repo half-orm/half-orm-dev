@@ -17,13 +17,10 @@ version. Several releases can be in preparation at once (say 1.3.6 and
 1.4.0); they reach production in increasing order, and a patch cannot be
 merged into a release while a smaller one still holds patches. When a
 release reaches production, the promotion merges `ho-prod` into the
-branches of the releases still in preparation, which start from it.
-
-!!! warning "Not implemented yet ([#72](https://github.com/half-orm/half-orm-dev/issues/72))"
-
-    Today the promotion only copies `.hop/` to the other release branches:
-    the schema of the new production version reaches them, but not the code
-    of the promoted release.
+branches of the releases still in preparation, which start from it, and
+regenerates their code. If the promoted code conflicts with the code of a
+release in preparation, the promotion stops before pushing anything and says
+how to bring the promoted release into it by hand.
 
 The version of a new release is computed from the production version
 only: with 1.3.5 in production, `patch` gives 1.3.6, `minor` 1.4.0 and

@@ -93,12 +93,6 @@ it now runs on a database that has the fix: make it idempotent, or detach it.
     Today the releases in preparation are rebuilt from `schema-1.3.5.sql`,
     without the hotfix.
 
-!!! warning "Not implemented yet ([#72](https://github.com/half-orm/half-orm-dev/issues/72))"
-
-    Today neither `promote hotfix` nor `promote prod` merges `ho-prod` into
-    the `ho-release/*` branches: they only copy `.hop/` to them, and the code
-    of the promoted release does not reach the releases in preparation.
-
 ## In production
 
 ```bash

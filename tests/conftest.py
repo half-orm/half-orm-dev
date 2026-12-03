@@ -142,6 +142,7 @@ def mock_hgit_complete():
     mock_hgit.delete_local_branch.return_value = None
     mock_hgit.push_branch.return_value = None
     mock_hgit.get_remote_branches.return_value = []
+    mock_hgit.get_local_branches.return_value = []
     mock_hgit.create_branch_from_tag.return_value = None
     mock_hgit.prune_local_branches.return_value = {'deleted': [], 'skipped': [], 'errors': []}
 

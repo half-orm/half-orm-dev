@@ -28,6 +28,7 @@ def release_manager(tmp_path):
 
     hgit = Mock()
     hgit.get_remote_branches = Mock(return_value=[])
+    hgit.get_local_branches = Mock(return_value=[])
     hgit._HGit__git_repo.tags = []
     repo.hgit = hgit
     repo.patch_manager = Mock()

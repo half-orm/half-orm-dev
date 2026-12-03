@@ -41,6 +41,7 @@ class TestReopenForHotfix:
 
         # Mock HGit
         mock_hgit = Mock()
+        mock_hgit.get_local_branches.return_value = []
         mock_hgit.tag_exists.return_value = True
         mock_hgit.branch_exists.return_value = False
         mock_hgit.list_tags.return_value = ["v1.3.5", "v1.3.4", "v1.3.3"]
@@ -180,6 +181,7 @@ class TestPromoteToHotfix:
 
         # Mock HGit
         mock_hgit = Mock()
+        mock_hgit.get_local_branches.return_value = []
         mock_hgit.branch = "ho-release/1.3.5"
         mock_hgit.list_tags.return_value = ["v1.3.5", "v1.3.4"]  # No hotfix tags yet
         mock_repo.hgit = mock_hgit
@@ -288,6 +290,7 @@ class TestDetermineHotfixNumber:
 
         # Mock HGit
         mock_hgit = Mock()
+        mock_hgit.get_local_branches.return_value = []
         mock_repo.hgit = mock_hgit
 
         release_mgr = ReleaseManager(mock_repo)
@@ -428,6 +431,7 @@ class TestHotfixTomlFile:
 
         # Mock HGit
         mock_hgit = Mock()
+        mock_hgit.get_local_branches.return_value = []
         mock_hgit.tag_exists.return_value = True
         mock_hgit.branch_exists.return_value = False
         mock_repo.hgit = mock_hgit

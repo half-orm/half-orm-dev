@@ -2442,13 +2442,18 @@ class ReleaseManager:
         try:
             self._promote_validate(version, temp_branch, rc_number, is_prod)
 
+            merged_releases = []
             if is_prod:
                 self._promote_execute_prod(version, release_branch, temp_branch, commit_msg, release_file)
+                # Before anything is pushed (#72): a conflict rolls back.
+                merged_releases = self._merge_prod_into_releases_in_preparation(
+                    release_branch, version)
             else:
                 self._promote_execute_rc(version, rc_number, release_branch, temp_branch, commit_msg, release_file)
 
             return self._promote_finalize(
-                version, tag, tag_message, target, is_prod, release_branch, detached
+                version, tag, tag_message, target, is_prod, release_branch, detached,
+                merged_releases
             )
 
         except Exception as e:
@@ -2624,11 +2629,15 @@ class ReleaseManager:
 
     def _promote_finalize(
         self, version: str, tag: str, tag_message: str, target: str, is_prod: bool,
-        release_branch: str, detached: list
+        release_branch: str, detached: list, merged_releases: list = None
     ) -> dict:
         """Push/sync, tag, cleanup branches, build result."""
         current_branch = self._repo.hgit.branch
         self._repo.hgit.push_branch(current_branch)
+        # The releases in preparation, ho-prod merged into them (#72).
+        for branch in merged_releases or []:
+            self._repo.hgit.push_branch(branch)
+            click.echo(f"  ✓ Merged production {version} into {branch}")
         self._repo.sync_hop_to_active_branches(reason=f"promote {version} to {target}")
 
         self._repo.hgit.create_tag(tag, tag_message)
@@ -2655,6 +2664,7 @@ class ReleaseManager:
         result = {'version': version, 'tag': tag, 'target': target}
         if is_prod:
             result['deleted_branches'] = deleted_branches
+            result['merged_releases'] = list(merged_releases or [])
             result['prod_branch'] = f"ho-prod-{version}"
             result['detached_patches'] = detached
             # Lock migration revert: delete all ho-migration/* tags so that
@@ -2819,6 +2829,123 @@ class ReleaseManager:
             'snapshot': snap_name,
             'branch': prod_branch,
         }
+
+    def _merge_prod_into_releases_in_preparation(self, promoted: str, prod_version: str) -> list:
+        """
+        Merge ho-prod into the branch of every other release in preparation
+        (#72), locally: the caller pushes them after ho-prod.
+
+        A release promoted to production (or a hotfix) is the new starting
+        point of the releases in preparation: its code, not only its .hop/,
+        must reach their branches. Only half_orm_dev commits on them, so the
+        promotion does it, under the lock it holds.
+
+        Args:
+            promoted: the branch just promoted (ho-release/X.Y.Z), left out.
+            prod_version: the version ho-prod now holds (X.Y.Z or X.Y.Z.postN).
+
+        Returns:
+            list of the release branches merged, in version order.
+
+        Raises:
+            ReleaseManagerError: a merge conflicts. It is aborted and the
+                branch left as it was; the caller rolls back the others and
+                ho-prod, so that nothing is pushed.
+        """
+        hgit = self._repo.hgit
+        git_repo = hgit._HGit__git_repo
+
+        def version_of(branch):
+            try:
+                return Version(branch[len('ho-release/'):])
+            except InvalidVersion:
+                return None
+
+        branches = sorted(
+            (b for b in hgit.get_local_branches(pattern='ho-release/*')
+             if b != promoted and version_of(b) is not None),
+            key=version_of)
+        merged = []
+        for branch in branches:
+            hgit.checkout(branch)
+            message = f"[HOP] Merge production %{prod_version} into {branch}"
+            try:
+                hgit.merge('ho-prod', no_ff=True, message=message)
+            except GitCommandError as e:
+                left = self._resolve_prod_merge_conflicts()
+                if left:
+                    try:
+                        git_repo.git.merge('--abort')
+                    except GitCommandError:
+                        pass
+                    hgit.checkout('ho-prod')
+                    raise ReleaseManagerError(
+                        f"ho-prod (production {prod_version}) conflicts with {branch}"
+                        f" ({', '.join(left)}).\n"
+                        f"Nothing was pushed. Bring {promoted} into {branch} by hand, "
+                        f"which raises the same conflict, then promote again:\n"
+                        f"  git checkout {branch} && git merge {promoted}\n"
+                        f"  # resolve, commit, git push"
+                    ) from e
+                hgit.commit('-m', message)
+            self._regenerate_release_code(branch[len('ho-release/'):], prod_version)
+            merged.append(branch)
+        hgit.checkout('ho-prod')
+        return merged
+
+    def _resolve_prod_merge_conflicts(self) -> list:
+        """
+        Settle the conflicts of ho-prod merged into a release branch in the
+        files half_orm_dev owns (#72): .hop/ is ho-prod's (the release's own
+        files reach it by the .hop/ sync), a file ho-prod deleted is
+        deleted; the files the generator writes whole (ho_baseclasses.py,
+        ho_typeddicts.py, the __init__.py of the package) take ho-prod's
+        side, then are regenerated (_regenerate_release_code).
+
+        Everything else is the developers' code, a relation module included
+        (its developer zones): its conflicts are left.
+
+        Returns:
+            list of the conflicted files left.
+        """
+        git_repo = self._repo.hgit._HGit__git_repo
+        package = f"{self._repo.name}/"
+        whole = {f"{package}ho_baseclasses.py", f"{package}ho_typeddicts.py"}
+        conflicted = [
+            f for f in git_repo.git.diff('--name-only', '--diff-filter=U').splitlines()
+            if f.strip()]
+        left = []
+        for path in conflicted:
+            generated = path.startswith(package) and (
+                path in whole or path.endswith('/__init__.py'))
+            if not (path.startswith('.hop/') or generated):
+                left.append(path)
+                continue
+            try:
+                git_repo.git.cat_file('-e', f'ho-prod:{path}')
+                git_repo.git.checkout('--theirs', '--', path)
+                git_repo.git.add('--', path)
+            except GitCommandError:
+                git_repo.git.rm('-q', '--', path)
+        return left
+
+    def _regenerate_release_code(self, version: str, prod_version: str) -> None:
+        """
+        Regenerate the code of the release branch checked out, once ho-prod
+        is merged into it (#72): the database rebuilt as `patch apply` does
+        (production, then the releases in preparation up to `version`), the
+        package generated again, committed if it changed.
+        """
+        hgit = self._repo.hgit
+        git_repo = hgit._HGit__git_repo
+        from half_orm_dev import modules
+        branch = hgit.branch
+        self.restore_to_release(version)
+        modules.generate(self._repo)
+        hgit.add(self._repo.name)
+        if git_repo.git.status('--porcelain', '--untracked-files=no', '--', self._repo.name).strip():
+            hgit.commit('-m', f"[HOP] Regenerate %{version} on production %{prod_version}")
+        hgit.checkout(branch)
 
     def _promote_rollback(
         self, original_branch: str, release_branch: str, temp_branch: str,
@@ -3293,11 +3420,29 @@ class ReleaseManager:
             # 6. Apply release patches and generate SQL dumps
             self._apply_release_patches(version, True)
 
-            # 7. Commit release file changes and sync to active branches
+            # 7. Commit release file changes and sync to active branches,
+            # without pushing yet: the releases in preparation receive the
+            # hotfix first (#72), and a conflict there must leave the origin
+            # untouched.
+            to_push = []
             sync_result = self._repo.commit_and_sync_to_active_branches(
                 message=f"[HOP] Finalize hotfix %{version}.post{post_num} release files",
-                reason=f"hotfix {version}.post{post_num}"
+                reason=f"hotfix {version}.post{post_num}",
+                defer_push=True,
+                modified_branches=to_push,
             )
+            try:
+                merged_releases = self._merge_prod_into_releases_in_preparation(
+                    current_branch, f"{version}.post{post_num}")
+            except ReleaseManagerError:
+                rollback = self._repo.hgit.rollback_to_snapshot()
+                for branch, message in rollback.get('errors', []):
+                    print(f"  ⚠ Rollback of {branch} failed: {message}", file=sys.stderr)
+                raise
+            for branch in dict.fromkeys(to_push + merged_releases):
+                self._repo.hgit.push_branch(branch)
+            for branch in merged_releases:
+                click.echo(f"  ✓ Merged hotfix {version}.post{post_num} into {branch}")
 
             # 8. Create post-release tag on ho-prod
             self._repo.hgit.create_tag(hotfix_tag, f"Hotfix release %{version}.post{post_num}")
@@ -3318,7 +3463,8 @@ class ReleaseManager:
                 'version': version,
                 'hotfix_tag': hotfix_tag,
                 'branch': current_branch,
-                'deleted_branches': deleted_branches
+                'deleted_branches': deleted_branches,
+                'merged_releases': merged_releases,
             }
 
         except ReleaseManagerError:

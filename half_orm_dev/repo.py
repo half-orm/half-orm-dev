@@ -1196,6 +1196,10 @@ class Repo:
                 "See Troubleshooting in the documentation."
             )
 
+        # The rollback of a failed command restores the branches as they are
+        # now, up to date, not as they were when the command started.
+        self.hgit.update_snapshot()
+
         # The .hop/config just received may require a newer half_orm_dev.
         # Raise only when installed < required (tool too old); when installed >
         # required, needs_migration() handles it via the CLI.
