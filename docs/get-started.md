@@ -124,8 +124,11 @@ class Author(ho_baseclasses.BC_BlogAuthor):
 
 `patch apply` rewrites this file each time, keeping only what is between the
 `#>>>` and `#<<<` lines, or at the end of the file: that is where business
-code goes (imports, methods of `Author`). The columns are those of the
-docstring; how to query and modify a table is the subject of the
+code goes (imports, methods of `Author`). A business predicate goes on the
+class of the relation it constrains, not in a service or a repository: see
+[Delete Your Repository Layer](https://half-orm.github.io/half-orm/latest/essays/predicate-locality/)
+on predicate locality. The columns are those of the docstring; how to query
+and modify a table is the subject of the
 [halfORM documentation](https://half-orm.github.io/half-orm/latest/).
 
 `patch apply` also generated a test, `tests/blog/author/test_blog_author.py`.
