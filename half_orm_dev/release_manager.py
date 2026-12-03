@@ -744,7 +744,7 @@ class ReleaseManager:
         else:
             # Production: read from hotfix snapshot if it exists
             # This handles the case where we're applying a hotfix release
-            hotfix_files = sorted(self._releases_dir.glob(f"{version}.post*.txt"))
+            hotfix_files = self._get_label_files(version, 'post')  # post10 after post9
             if hotfix_files:
                 # Apply the latest hotfix
                 stage_patches = self.read_release_patches(hotfix_files[-1].name)
@@ -895,7 +895,7 @@ class ReleaseManager:
         all_patches.extend(self.read_release_patches(base_file))
 
         # 2. Hotfix patches in order
-        hotfix_files = sorted(self._releases_dir.glob(f"{version}.post*.txt"))
+        hotfix_files = self._get_label_files(version, 'post')  # post10 after post9
         for hotfix_file in hotfix_files:
             all_patches.extend(self.read_release_patches(hotfix_file.name))
 
