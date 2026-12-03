@@ -15,6 +15,9 @@ from half_orm.model_errors import UnknownRelation
 from half_orm import utils
 from .utils import HOP_PATH
 
+# Updates of half_orm_meta, idempotent (#68): see the file.
+HALF_ORM_META_UPDATES = os.path.join(HOP_PATH, 'patches', 'sql', 'half_orm_meta-updates.sql')
+
 class DatabaseError(Exception):
     pass
 
@@ -110,8 +113,26 @@ class Database:
 
     @property
     def last_release_s(self):
-        "Returns the string representation of the last release X.Y.Z"
-        return '{major}.{minor}.{patch}'.format(**self.last_release)
+        """The last release: X.Y.Z, or X.Y.Z.postN for a hotfix (#68).
+
+        A release candidate is still given as X.Y.Z.
+        """
+        release = self.last_release
+        version = '{major}.{minor}.{patch}'.format(**release)
+        if release['pre_release'] == 'post':
+            version += f".post{release['pre_release_num']}"
+        return version
+
+    def update_half_orm_meta(self):
+        """Bring half_orm_meta up to date (half_orm_meta-updates.sql, idempotent).
+
+        Run before `upgrade` in production: the database may predate
+        the updates (e.g. a hotfix recorded with pre_release = 'post').
+        """
+        self.execute_pg_command(
+            'psql', '-X', '-1', '-v', 'ON_ERROR_STOP=1', '-q',
+            '-d', self.__name, '-f', HALF_ORM_META_UPDATES)
+        self.__model.reconnect(reload=True)
 
     @property
     def model(self):
@@ -173,6 +194,7 @@ class Database:
                     HOP_PATH, 'patches', 'sql', 'half_orm_meta.sql')
                 self.execute_pg_command(
                     'psql', '-f', hop_init_sql_file, stdout=subprocess.DEVNULL)
+                self.execute_pg_command('psql', '-f', HALF_ORM_META_UPDATES)
                 self.__model.reconnect(reload=True)
                 self.__last_release = self.register_release(
                     major=0, minor=0, patch=0, changelog='Initial release')
@@ -1049,6 +1071,9 @@ class Database:
                     '-d', database_name,
                     '-f', hop_init_sql_file
                 )
+                cls._execute_pg_command(
+                    database_name, complete_params,
+                    'psql', '-d', database_name, '-f', HALF_ORM_META_UPDATES)
                 model.reconnect(reload=True)
 
                 # Register initial release 0.0.0

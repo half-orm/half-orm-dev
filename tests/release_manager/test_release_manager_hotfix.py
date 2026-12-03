@@ -199,6 +199,7 @@ class TestPromoteToHotfix:
         mock_hgit.get_local_branches.return_value = []
         mock_hgit.branch = "ho-release/1.3.5"
         mock_hgit.list_tags.return_value = ["v1.3.5", "v1.3.4"]  # No hotfix tags yet
+        mock_hgit.get_remote_branches.return_value = []
         mock_repo.hgit = mock_hgit
 
         release_mgr = ReleaseManager(mock_repo)
@@ -247,6 +248,19 @@ class TestPromoteToHotfix:
 
         database._generate_schema_sql.assert_called_once()
         assert database._generate_schema_sql.call_args.args[0] == "1.3.5.post1"
+
+    def test_promote_records_the_hotfix_and_its_production_branch(self, release_manager_hotfix_ready):
+        """The database records X.Y.Z.postN, ho-prod-X.Y.Z.postN is created (#68)."""
+        release_mgr, _, mock_hgit = release_manager_hotfix_ready
+
+        result = release_mgr.promote_to_hotfix()
+
+        release_mgr._repo.database.register_release.assert_called_once_with(
+            1, 3, 5, pre_release='post', pre_release_num='1')
+        mock_hgit.create_branch_from_tag.assert_called_once_with(
+            "ho-prod-1.3.5.post1", "v1.3.5.post1")
+        mock_hgit.push_branch.assert_any_call("ho-prod-1.3.5.post1")
+        assert result['prod_branch'] == "ho-prod-1.3.5.post1"
 
     def test_promote_second_hotfix(self, release_manager_hotfix_ready):
         """Test promoting second hotfix for same version."""

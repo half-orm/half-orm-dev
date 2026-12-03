@@ -181,7 +181,9 @@ class TestDatabaseSetup:
         assert len(createdb_calls) == 0
 
         # Should execute psql command for metadata installation
-        mock_execute_pg.assert_called_once()
+        # half_orm_meta.sql, then its updates (#68)
+        assert mock_execute_pg.call_count == 2
+        assert mock_execute_pg.call_args_list[1][0][-1].endswith('half_orm_meta-updates.sql')
         psql_call = mock_execute_pg.call_args_list[0]
         assert 'psql' in psql_call[0]
         assert '-d' in psql_call[0]
@@ -262,7 +264,7 @@ class TestDatabaseSetup:
 
         # Verify psql was called
         psql_calls = [call for call in mock_execute_pg.call_args_list if 'psql' in call[0]]
-        assert len(psql_calls) == 1
+        assert len(psql_calls) == 2  # half_orm_meta.sql, then its updates (#68)
 
     @patch('half_orm_dev.database.Database._collect_connection_params')
     @patch('half_orm_dev.database.Model')
@@ -484,7 +486,7 @@ class TestDatabaseSetup:
 
         # Verify automatic metadata installation occurred
         psql_calls = [call for call in mock_execute_pg.call_args_list if 'psql' in call[0]]
-        assert len(psql_calls) == 1, "Should have executed psql for metadata installation"
+        assert len(psql_calls) == 2, "Should have executed psql for metadata installation and its updates"
 
         # Verify correct SQL file path
         psql_call = psql_calls[0]

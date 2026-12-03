@@ -66,10 +66,6 @@ writes `1.3.5.post1.txt`, the schema and data of the new version
 points), tags `v1.3.5.post1`, creates the branch `ho-prod-1.3.5.post1`, and
 deletes `ho-release/1.3.5`. You are left on `ho-prod`.
 
-!!! warning "Not implemented yet ([#68](https://github.com/half-orm/half-orm-dev/issues/68))"
-
-    Today `promote hotfix` creates no `ho-prod-1.3.5.post1` branch.
-
 ## The releases in preparation
 
 The hotfix is now part of production, so the releases in preparation start
@@ -90,8 +86,3 @@ half_orm dev upgrade
 `upgrade` treats the hotfix as any release: `1.3.5.post1` comes after
 `1.3.5` and before `1.3.6`. A server at 1.3.5 goes through `1.3.5.post1`
 before reaching `1.3.6`, and `rollback` can return to either.
-
-!!! warning "Not implemented yet ([#68](https://github.com/half-orm/half-orm-dev/issues/68))"
-
-    Today `upgrade` lists `1.3.5.post1` but stops, as no
-    `ho-prod-1.3.5.post1` branch exists; nothing is applied.

@@ -293,6 +293,50 @@ class TestUpgradeProductionSingleVersion:
         mock_repo.database.register_release.assert_called_once_with(1, 3, 6)
 
 
+    def test_upgrades_to_a_hotfix(self, release_manager_for_upgrade):
+        """A hotfix X.Y.Z.postN is applied and recorded with pre_release 'post' (#68)."""
+        release_mgr, mock_repo, tmp_path, releases_dir, _ = release_manager_for_upgrade
+        (releases_dir / "1.3.6.txt").unlink()
+        (releases_dir / "1.3.7.txt").unlink()
+        (releases_dir / "1.3.5.post1.txt").write_text("42-fix\n")
+        mock_tag = Mock()
+        mock_tag.name = "v1.3.5.post1"
+        mock_repo.hgit._HGit__git_repo.tags = [mock_tag]
+
+        release_mgr.upgrade_production(skip_backup=True)
+
+        mock_repo.patch_manager.apply_patch_files.assert_called_once_with(
+            "42-fix", mock_repo.model)
+        mock_repo.database.register_release.assert_called_once_with(
+            1, 3, 5, pre_release='post', pre_release_num='1')
+
+    def test_half_orm_meta_updated_before_applying(self, release_manager_for_upgrade):
+        """The production database gets the half_orm_meta updates first (#68)."""
+        release_mgr, mock_repo, _, _, _ = release_manager_for_upgrade
+        calls = []
+        mock_repo.database.update_half_orm_meta.side_effect = lambda: calls.append('meta')
+        mock_repo.patch_manager.apply_patch_files.side_effect = lambda *a: calls.append('patch')
+
+        release_mgr.upgrade_production(skip_backup=True)
+
+        assert calls[0] == 'meta' and 'patch' in calls
+
+    def test_hotfix_already_applied_is_up_to_date(self, release_manager_for_upgrade):
+        """At 1.3.5.post1, the tag v1.3.5.post1 is not applied again (#68)."""
+        release_mgr, mock_repo, _, releases_dir, _ = release_manager_for_upgrade
+        (releases_dir / "1.3.6.txt").unlink()
+        (releases_dir / "1.3.7.txt").unlink()
+        mock_repo.database.last_release_s = "1.3.5.post1"
+        mock_tag = Mock()
+        mock_tag.name = "v1.3.5.post1"
+        mock_repo.hgit._HGit__git_repo.tags = [mock_tag]
+
+        result = release_mgr.upgrade_production(skip_backup=True)
+
+        assert result['releases_applied'] == []
+        mock_repo.database.register_release.assert_not_called()
+
+
 # ============================================================================
 # UP-TO-DATE SCENARIO TESTS
 # ============================================================================

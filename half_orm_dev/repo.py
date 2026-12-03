@@ -2821,6 +2821,12 @@ INSERT INTO public.roles (name) VALUES ('admin'), ('user');
                     with open(sql_file, encoding='utf-8') as source:
                         shutil.copyfileobj(source, script)
                     script.write('\n')
+                # The snapshot carries the half_orm_meta of its time (#68)
+                from half_orm_dev.database import HALF_ORM_META_UPDATES
+                script.write('\n-- half_orm_meta-updates.sql\n')
+                with open(HALF_ORM_META_UPDATES, encoding='utf-8') as source:
+                    shutil.copyfileobj(source, script)
+                script.write('\n')
             try:
                 self.database.execute_pg_command(
                     'psql', '-X', '-1', '-v', 'ON_ERROR_STOP=1',

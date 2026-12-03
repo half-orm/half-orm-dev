@@ -175,8 +175,8 @@ def release_promote(target: str) -> None:
                 ho-release/X.Y.Z, with no candidate patch left. Merges it
                 into ho-prod, writes schema-X.Y.Z.postN.sql,
                 data-X.Y.Z.postN.sql (schema.sql points to them) and
-                X.Y.Z.postN.txt, tags vX.Y.Z.postN and deletes the release
-                branch.
+                X.Y.Z.postN.txt, tags vX.Y.Z.postN, creates
+                ho-prod-X.Y.Z.postN and deletes the release branch.
 
     \b
     Examples:
@@ -223,14 +223,13 @@ def release_promote(target: str) -> None:
             # Hotfix promotion output
             click.echo(f"  Version:     {utils.Color.bold(result['version'])}")
             click.echo(f"  Hotfix tag:  {utils.Color.bold(result['hotfix_tag'])}")
-            click.echo(f"  Branch:      {utils.Color.bold(result['branch'])}")
+            click.echo(f"  Production branch: {utils.Color.bold(result['prod_branch'])}")
             click.echo()
             click.echo("📝 Next steps:")
-            click.echo(f"  • Deploy hotfix to production servers")
-            click.echo(f"  • Monitor for additional issues")
-            click.echo(f"  • If more fixes needed: {utils.Color.bold('half_orm dev patch create <patch_id>')}")
+            click.echo(f"  • Deploy to production servers: {utils.Color.bold('half_orm dev upgrade')}")
+            click.echo(f"  • Another fix: {utils.Color.bold('half_orm dev release hotfix')}")
             click.echo()
-            click.echo(f"ℹ️  You are back on {utils.Color.bold(result['branch'])} - ready for more hotfixes if needed")
+            click.echo(f"ℹ️  You are on {utils.Color.bold('ho-prod')}; {result['branch']} was deleted")
 
         else:
             # Production promotion output

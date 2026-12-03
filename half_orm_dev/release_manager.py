@@ -1670,6 +1670,9 @@ class ReleaseManager:
                 )
 
         # === 5. Apply releases ===
+        # The database may predate the updates of half_orm_meta, e.g. the
+        # hotfixes recorded with pre_release = 'post' (#68).
+        self._repo.database.update_half_orm_meta()
         git_repo = self._repo.hgit._HGit__git_repo
         patches_applied = {}
         try:
@@ -2136,15 +2139,19 @@ class ReleaseManager:
                     f"Failed to apply patch {patch_id} from release {version}: {e}"
                 ) from e
 
-        # Update database version
-        version_parts = version.split('.')
-        if len(version_parts) != 3:
+        # Update database version: X.Y.Z, or X.Y.Z.postN for a hotfix (#68)
+        match = re.match(r'^(\d+)\.(\d+)\.(\d+)(?:\.post(\d+))?$', version)
+        if not match:
             raise ReleaseManagerError(
-                f"Invalid version format: {version}. Expected X.Y.Z"
+                f"Invalid version format: {version}. Expected X.Y.Z or X.Y.Z.postN"
             )
 
-        major, minor, patch = map(int, version_parts)
-        self._repo.database.register_release(major, minor, patch)
+        major, minor, patch = map(int, match.groups()[:3])
+        if match.group(4):
+            self._repo.database.register_release(
+                major, minor, patch, pre_release='post', pre_release_num=match.group(4))
+        else:
+            self._repo.database.register_release(major, minor, patch)
 
         return patches
 
@@ -2739,6 +2746,9 @@ class ReleaseManager:
         except ValueError:
             return None
         base = '.'.join(parts[:3])
+        # A hotfix X.Y.Z.postN, whose production branch is ho-prod-X.Y.Z.postN (#68)
+        if len(parts) == 4 and re.fullmatch(r'post\d+', parts[3]):
+            return f"{base}.{parts[3]}"
         return base + '-' + '_'.join(parts[3:]) if len(parts) > 3 else base
 
     def _list_rollback_versions(self) -> list:
@@ -3042,8 +3052,13 @@ class ReleaseManager:
         if toml_file.exists():
             toml_file.unlink()
 
-    def _cleanup_release_branch(self, release_branch: str) -> list:
-        """Delete release branch and its ho-staged/* branches after production promotion."""
+    def _cleanup_release_branch(self, release_branch: str, snapshot: Optional[Path] = None) -> list:
+        """Delete release branch and its ho-staged/* branches after production promotion.
+
+        Args:
+            snapshot: the release file listing the patches, X.Y.Z.txt by
+                default; X.Y.Z.postN.txt for a hotfix (#68).
+        """
         deleted_branches = []
 
         # Delete the release branch itself
@@ -3058,7 +3073,7 @@ class ReleaseManager:
         # At this point the X.Y.Z-patches.toml is already gone (replaced by
         # X.Y.Z.txt during production promotion), so we read the .txt file.
         version = release_branch.replace('ho-release/', '')
-        prod_txt = Path(self._releases_dir) / f"{version}.txt"
+        prod_txt = snapshot or Path(self._releases_dir) / f"{version}.txt"
         if prod_txt.exists():
             patch_ids = [
                 line.strip()
@@ -3423,6 +3438,11 @@ class ReleaseManager:
 
             # 6. Apply release patches and generate SQL dumps
             self._apply_release_patches(version, True)
+            # Recorded in the database before the dump, as promote prod
+            # does: data-X.Y.Z.postN.sql says which version it is (#68).
+            major, minor, patch_num = map(int, version.split('.'))
+            self._repo.database.register_release(
+                major, minor, patch_num, pre_release='post', pre_release_num=str(post_num))
             # The hotfix is the new production: its schema and data, and
             # schema.sql pointing to them, so that the releases in
             # preparation and the next ones start from it (#67).
@@ -3458,16 +3478,17 @@ class ReleaseManager:
             self._repo.hgit.create_tag(hotfix_tag, f"Hotfix release %{version}.post{post_num}")
             self._repo.hgit.push_tag(hotfix_tag)
 
-            deleted_branches = []
+            # 9. Production branch, which `upgrade` checks out (#68)
+            prod_branch = f"ho-prod-{version}.post{post_num}"
+            self._repo.hgit.create_branch_from_tag(prod_branch, hotfix_tag)
+            self._repo.hgit.push_branch(prod_branch)
+            click.echo(f"  ✓ Created production branch {prod_branch}")
+            self._cleanup_old_prod_branches(f"{version}.post{post_num}")
 
-            # 10. Delete release branch (force=True because Git may not recognize the merge)
-            try:
-                self._repo.hgit.delete_branch(current_branch, force=True)
-                self._repo.hgit.delete_remote_branch(current_branch)
-                deleted_branches.append(current_branch)
-            except Exception as e:
-                # Log error for debugging
-                print(f"Warning: Failed to delete release branch {current_branch}: {e}", file=sys.stderr)
+            # 10. Delete the release branch and the ho-staged/* branches of
+            # the hotfix, as promote prod does: left on the origin, every
+            # clone, production servers included, would try to delete them (#68).
+            deleted_branches = self._cleanup_release_branch(current_branch, hotfix_file)
 
             return {
                 'version': version,
@@ -3475,6 +3496,7 @@ class ReleaseManager:
                 'branch': current_branch,
                 'deleted_branches': deleted_branches,
                 'merged_releases': merged_releases,
+                'prod_branch': prod_branch,
             }
 
         except ReleaseManagerError:

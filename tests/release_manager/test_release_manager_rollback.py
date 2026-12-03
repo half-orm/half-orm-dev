@@ -72,6 +72,11 @@ class TestSlugToVersion:
     def test_prerelease_multi_part(self, mgr):
         assert mgr._slug_to_version("1_0_0_rc1") == "1.0.0-rc1"
 
+    def test_hotfix_version(self, mgr):
+        """X.Y.Z.postN, as its branch ho-prod-X.Y.Z.postN (#68)."""
+        assert mgr._slug_to_version("1_3_5_post1") == "1.3.5.post1"
+        assert mgr._slug_to_version("1_3_5_post12") == "1.3.5.post12"
+
     def test_too_short_returns_none(self, mgr):
         assert mgr._slug_to_version("1_3") is None
 
