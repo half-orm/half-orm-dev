@@ -9,19 +9,21 @@
 
 !!! warning "half-orm-dev is in alpha development phase"
 
-    **Only the latest alpha is supported.** Upgrade regularly: each version
-    migrates projects from the previous ones (`half_orm dev migrate`), but
-    migrations from older alphas are best effort, and older alphas receive no
-    fixes. In particular, half-orm-dev 0.17 relies on half-orm 0.17, which is
-    no longer maintained.
+    **Only the latest alpha is supported**, and this documentation describes
+    it. Upgrade regularly: each version migrates projects from the previous
+    ones (`half_orm dev migrate`, see
+    [Upgrading half-orm-dev](guides/migrate.md)); older alphas receive no
+    fixes.
 
     Please report any issues at
     [GitHub Issues](https://github.com/half-orm/half-orm-dev/issues).
 
 ## What it does
 
-half-orm-dev manages the life of a PostgreSQL database and of the halfORM
-package generated from it, with Git as the only source of truth.
+[halfORM](https://half-orm.github.io/half-orm/latest/) maps the tables of a
+PostgreSQL database to Python classes, without describing them in Python: the
+database is the model. half-orm-dev manages the life of that database and of
+the package generated from it, with Git as the only source of truth.
 
 - **A patch is a database change**: SQL and Python files in
   `Patches/<patch_id>/`, developed on their own branch `ho-patch/<patch_id>`,

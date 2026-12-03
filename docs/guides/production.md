@@ -24,7 +24,8 @@ half_orm dev upgrade
 Run from `ho-prod` or a `ho-prod-X.Y.Z` branch, with a clean working tree.
 `upgrade` fetches the origin, lists the releases newer than the database,
 asks for the target (the latest by default), and applies the patches of each
-release in order, on the existing data: nothing is dropped. For each release
+release in order, on the existing data: nothing is dropped. A hotfix
+(`1.3.5.post1`, see [Hotfix](hotfix.md)) is a release like the others. For each release
 it checks out `ho-prod-X.Y.Z`, so the code matches the database.
 
 ```bash

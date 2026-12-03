@@ -103,6 +103,7 @@ nav:
     - Detached patches: guides/detached-patches.md
     - Bootstrap data: guides/bootstrap.md
     - Production: guides/production.md
+    - Hotfix: guides/hotfix.md
     - Upgrading half-orm-dev: guides/migrate.md
   - Commands: commands.md
   - Troubleshooting: troubleshooting.md

@@ -7,7 +7,7 @@ settings.
 ```
 bootstrap/
 ├── 01-site-settings.sql
-└── 02-admin-account.py
+└── 02-owner.py
 ```
 
 They run **once**, at `half_orm dev clone`, after the database has been
@@ -19,11 +19,12 @@ of the project, on the open connection. The project root is on the Python
 path, so the generated package can be imported:
 
 ```python
-from blog.public.users import Users
+from blog.blog.author import Author
 
 
 def run(model):
-    Users(username='admin').ho_insert()
+    """The owner of this blog: each instance has its own."""
+    Author(name='owner').ho_insert()
 ```
 
 A file without `run(model)` is run as a script. When the project has a

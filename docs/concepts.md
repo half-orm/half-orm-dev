@@ -40,16 +40,27 @@ the candidates left in the release are detached: they become orphaned.
 | orphaned (detached) | nowhere | `Patches/orphaned/<id>/` | `ho-detached/<id>` |
 | released | `X.Y.Z.txt` | `Patches/staged/<id>/` | none |
 
+## Fixing or abandoning a patch
+
+A **staged** patch is not edited: it was validated as it is, and its merge
+commit is recorded. A fix is a new patch, in the same release if it is still
+in preparation.
+
+A **candidate** that is abandoned is detached (`patch detach`). There is no
+command to delete a patch: it stays in `Patches/orphaned/`, its branch
+`ho-detached/<id>` is kept, and its number remains taken. It can be attached
+to a release later (see [Detached patches](guides/detached-patches.md)).
+
 ## Branches
 
 | Branch | Role | Lifetime |
 |---|---|---|
 | `ho-prod` | Production history: what is released, plus `.hop/`. No direct commits. | Permanent |
-| `ho-release/X.Y.Z` | Integration branch of a release: staged patches are merged into it. | Until `promote prod` (or `promote hotfix`) |
+| `ho-release/X.Y.Z` | Integration branch of a release, or of a hotfix of production version X.Y.Z ([Hotfix](guides/hotfix.md)): staged patches are merged into it. | Until `promote prod` (or `promote hotfix`) |
 | `ho-patch/<id>` | Development of a candidate patch. | Until `patch merge` or `patch detach` |
 | `ho-staged/<id>` | The patch branch once merged, kept for reference. | Until `promote prod` |
 | `ho-detached/<id>` | A detached patch, frozen: no `.hop/` sync, commits refused by the hook. | Until `release attach-patch` |
-| `ho-prod-X.Y.Z` | The state of production version X.Y.Z, for `upgrade` and `rollback`. | The three latest are kept |
+| `ho-prod-X.Y.Z` | The state of production version X.Y.Z (or `X.Y.Z.postN`, a hotfix), for `upgrade` and `rollback`. | The three latest are kept |
 
 Temporary branches also appear while a command runs: `ho-validate/<id>`
 (`patch merge`), `ho-validate/release-X.Y.Z` (`release apply`),
