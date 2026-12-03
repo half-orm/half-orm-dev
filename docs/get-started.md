@@ -196,8 +196,8 @@ The release is merged into `ho-prod`. The schema and data of version 0.1.0
 are saved in `.hop/model/`, the tag `v0.1.0` and the branch `ho-prod-0.1.0`
 are created, and the release and staged branches are deleted. You are back
 on `ho-prod`; the next cycle starts with `release create`. A
-`release promote rc` before it would tag a release candidate `v0.1.0-rc1`;
-it is optional.
+`release promote rc` before it would tag a release candidate `v0.1.0-rc1`,
+for a [staging server](guides/staging.md); it is optional.
 
 On a production server, the project is cloned with `--production` and
 upgraded with `half_orm dev upgrade`: see [Production](guides/production.md).

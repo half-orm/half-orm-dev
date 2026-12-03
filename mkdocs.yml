@@ -104,6 +104,7 @@ nav:
     - Bootstrap data: guides/bootstrap.md
     - Production: guides/production.md
     - Hotfix: guides/hotfix.md
+    - Staging server: guides/staging.md
     - Upgrading half-orm-dev: guides/migrate.md
   - Commands: commands.md
   - Troubleshooting: troubleshooting.md

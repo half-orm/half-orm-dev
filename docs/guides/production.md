@@ -15,6 +15,9 @@ for `upgrade` and `rollback`. Only these two commands are then available.
 
 With `--no-create-db`, the database must already exist.
 
+A production server never receives release candidates; a server that should
+is a [staging server](staging.md) (`--staging`).
+
 ## Upgrade
 
 ```bash

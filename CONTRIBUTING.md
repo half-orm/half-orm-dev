@@ -65,6 +65,10 @@ The Commands page is generated from the Click help of the commands
 (`half_orm_dev/cli/reference.py`): a help text is documentation, keep it
 right. A change visible to users updates the page that describes it.
 
+The guides describe some behaviour before it is implemented, under a
+**"Not implemented yet"** note naming its issue. The change that implements
+it removes the note (`grep -rn "Not implemented yet" docs/`).
+
 ## Code
 
 - Command modules (`half_orm_dev/cli/commands/`) stay thin: options, a call
