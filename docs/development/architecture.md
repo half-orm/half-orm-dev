@@ -105,7 +105,7 @@ origin, and:
   to `Patches/staged/`, commits and syncs everything, then pushes all
   branches at once, and renames the branch `ho-staged/<id>`.
 - **`detach_patch()` / `attach_patch()`**: move between a release and
-  `Patches/orphaned/`, renaming `ho-patch/<id>` ↔ `ho-detached/<id>`.
+  `Patches/detached/`, renaming `ho-patch/<id>` ↔ `ho-detached/<id>`.
 
 ## ReleaseManager
 

@@ -1,11 +1,11 @@
 """
 Tests for PatchManager.attach_patch() method.
 
-Tests the workflow of reattaching an orphaned patch to a release:
-1. Validate patch exists and is orphaned
+Tests the workflow of reattaching an detached patch to a release:
+1. Validate patch exists and is detached
 2. Validate target release exists
 3. Add patch to TOML as candidate
-4. Move directory from Patches/orphaned/ to Patches/
+4. Move directory from Patches/detached/ to Patches/
 5. Commit and sync changes
 """
 
@@ -29,15 +29,15 @@ def patch_manager_for_attach(tmp_path):
     releases_dir.mkdir()
     patches_dir = base_dir / 'Patches'
     patches_dir.mkdir()
-    orphaned_dir = patches_dir / 'orphaned'
-    orphaned_dir.mkdir()
+    detached_dir = patches_dir / 'detached'
+    detached_dir.mkdir()
     staged_dir = patches_dir / 'staged'
     staged_dir.mkdir()
 
-    # Create orphaned patch directory
-    patch_orphaned_dir = orphaned_dir / '123-feature'
-    patch_orphaned_dir.mkdir()
-    (patch_orphaned_dir / '01_schema.sql').write_text('CREATE TABLE test (id INT);')
+    # Create detached patch directory
+    patch_detached_dir = detached_dir / '123-feature'
+    patch_detached_dir.mkdir()
+    (patch_detached_dir / '01_schema.sql').write_text('CREATE TABLE test (id INT);')
 
     # Create candidate patch directory
     patch_candidate_dir = patches_dir / '456-active'
@@ -87,8 +87,8 @@ def patch_manager_for_attach(tmp_path):
 class TestAttachPatch:
     """Test PatchManager.attach_patch() method."""
 
-    def test_attach_orphaned_patch_success(self, patch_manager_for_attach):
-        """Test successfully attaching an orphaned patch."""
+    def test_attach_detached_patch_success(self, patch_manager_for_attach):
+        """Test successfully attaching an detached patch."""
         pm, repo, tmp_path, releases_dir, patches_dir = patch_manager_for_attach
 
         result = pm.attach_patch('123-feature', '0.17.0')
@@ -97,7 +97,7 @@ class TestAttachPatch:
         assert result['patch_id'] == '123-feature'
         assert result['version'] == '0.17.0'
         assert '123-feature' in result['patch_path']
-        assert '/orphaned/' not in result['patch_path']
+        assert '/detached/' not in result['patch_path']
 
         # Verify git operations were called
         repo.hgit.add.assert_called()
@@ -189,18 +189,18 @@ class TestAttachPatch:
         with pytest.raises(PatchManagerError, match="not found"):
             pm.attach_patch('999-unknown', '0.17.0')
 
-    def test_attach_moves_directory_from_orphaned(self, patch_manager_for_attach):
-        """Test that attach calls git mv to move directory from orphaned."""
+    def test_attach_moves_directory_from_detached(self, patch_manager_for_attach):
+        """Test that attach calls git mv to move directory from detached."""
         pm, repo, tmp_path, releases_dir, patches_dir = patch_manager_for_attach
 
         pm.attach_patch('123-feature', '0.17.0')
 
         repo.hgit.mv.assert_called_once()
         call_args = repo.hgit.mv.call_args[0]
-        assert 'orphaned' in call_args[0]     # Source: orphaned/
+        assert 'detached' in call_args[0]     # Source: detached/
         assert '123-feature' in call_args[0]
         assert '123-feature' in call_args[1]   # Destination: root
-        assert 'orphaned' not in call_args[1]
+        assert 'detached' not in call_args[1]
 
     def test_attach_updates_status_cache(self, patch_manager_for_attach):
         """Test that cache is updated after attach."""
@@ -208,7 +208,7 @@ class TestAttachPatch:
 
         # Get initial status
         status_map = pm.get_patch_status_map()
-        assert status_map.get('123-feature', {}).get('status') == 'orphaned'
+        assert status_map.get('123-feature', {}).get('status') == 'detached'
 
         pm.attach_patch('123-feature', '0.17.0')
 
@@ -228,16 +228,16 @@ class TestAttachPatchEdgeCases:
     """Test edge cases for attach_patch."""
 
     def test_attach_with_missing_directory(self, patch_manager_for_attach):
-        """Test attach when orphaned directory doesn't exist."""
+        """Test attach when detached directory doesn't exist."""
         pm, repo, tmp_path, releases_dir, patches_dir = patch_manager_for_attach
 
-        # Remove the orphaned directory (but keep on filesystem scan)
+        # Remove the detached directory (but keep on filesystem scan)
         import shutil
-        shutil.rmtree(patches_dir / 'orphaned' / '123-feature')
+        shutil.rmtree(patches_dir / 'detached' / '123-feature')
 
-        # Manually set status to orphaned (since filesystem scan won't find it)
+        # Manually set status to detached (since filesystem scan won't find it)
         pm._patch_status_map = {
-            '123-feature': {'status': 'orphaned'},
+            '123-feature': {'status': 'detached'},
             '456-active': {'status': 'candidate', 'version': '0.17.0'},
             '789-staged': {'status': 'staged', 'version': '0.17.0'},
         }
@@ -275,7 +275,7 @@ class TestAttachExistingDestination:
         with pytest.raises(PatchManagerError, match="two directories") as e:
             pm.attach_patch('123-feature', '0.17.0')
 
-        assert 'Patches/orphaned/123-feature' in str(e.value)
+        assert 'Patches/detached/123-feature' in str(e.value)
         repo.hgit.mv.assert_not_called()
         repo.commit_and_sync_to_active_branches.assert_not_called()
         assert (releases_dir / '0.17.0-patches.toml').read_text() == toml_before

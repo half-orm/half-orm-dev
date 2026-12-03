@@ -4,7 +4,7 @@ Tests for PatchManager.detach_patch() method.
 Tests the workflow of detaching a candidate patch from its release:
 1. Validate patch exists and is a candidate (not staged)
 2. Remove patch from TOML file
-3. Move directory to Patches/orphaned/
+3. Move directory to Patches/detached/
 4. Keep git branch (for future reattachment)
 5. Commit and sync changes
 """
@@ -29,8 +29,8 @@ def patch_manager_for_detach(tmp_path):
     releases_dir.mkdir()
     patches_dir = base_dir / 'Patches'
     patches_dir.mkdir()
-    orphaned_dir = patches_dir / 'orphaned'
-    orphaned_dir.mkdir()
+    detached_dir = patches_dir / 'detached'
+    detached_dir.mkdir()
     staged_dir = patches_dir / 'staged'
     staged_dir.mkdir()
 
@@ -44,9 +44,9 @@ def patch_manager_for_detach(tmp_path):
     patch_staged_dir.mkdir()
     (patch_staged_dir / '01_schema.sql').write_text('CREATE TABLE staged (id INT);')
 
-    # Create orphaned patch directory
-    patch_orphaned_dir = orphaned_dir / '789-orphan'
-    patch_orphaned_dir.mkdir()
+    # Create detached patch directory
+    patch_detached_dir = detached_dir / '789-orphan'
+    patch_detached_dir.mkdir()
 
     # Create config
     config_file = hop_dir / 'config'
@@ -98,7 +98,7 @@ class TestDetachPatch:
         # Verify result
         assert result['patch_id'] == '123-feature'
         assert result['version'] == '0.17.0'
-        assert 'orphaned' in result['orphaned_path']
+        assert 'detached' in result['detached_path']
 
         # Verify git operations were called
         repo.hgit.add.assert_called()
@@ -182,16 +182,16 @@ class TestDetachPatch:
         with pytest.raises(PatchManagerError, match="Cannot detach staged"):
             pm.detach_patch('456-staged')
 
-    def test_detach_orphaned_patch_fails(self, patch_manager_for_detach):
-        """Test that detaching an already orphaned patch raises error."""
+    def test_detach_detached_patch_fails(self, patch_manager_for_detach):
+        """Test that detaching an already detached patch raises error."""
         pm, repo, tmp_path, releases_dir, patches_dir = patch_manager_for_detach
 
-        # Manually mark as orphaned in status map
+        # Manually mark as detached in status map
         pm._patch_status_map = {
-            '789-orphan': {'status': 'orphaned', 'version': None}
+            '789-orphan': {'status': 'detached', 'version': None}
         }
 
-        with pytest.raises(PatchManagerError, match="already orphaned"):
+        with pytest.raises(PatchManagerError, match="already detached"):
             pm.detach_patch('789-orphan')
 
     def test_detach_nonexistent_patch_fails(self, patch_manager_for_detach):
@@ -201,7 +201,7 @@ class TestDetachPatch:
         with pytest.raises(PatchManagerError, match="not found"):
             pm.detach_patch('999-unknown')
 
-    def test_detach_moves_directory_to_orphaned(self, patch_manager_for_detach):
+    def test_detach_moves_directory_to_detached(self, patch_manager_for_detach):
         """Test that detach calls git mv to move directory."""
         pm, repo, tmp_path, releases_dir, patches_dir = patch_manager_for_detach
 
@@ -211,7 +211,7 @@ class TestDetachPatch:
         repo.hgit.mv.assert_called_once()
         call_args = repo.hgit.mv.call_args[0]
         assert '123-feature' in call_args[0]  # Source path
-        assert 'orphaned' in call_args[1]     # Destination path
+        assert 'detached' in call_args[1]     # Destination path
 
     def test_detach_updates_status_cache(self, patch_manager_for_detach):
         """Test that cache is updated after detach."""
@@ -226,7 +226,7 @@ class TestDetachPatch:
 
         # Verify cache was updated
         status_map = pm.get_patch_status_map()
-        assert status_map.get('123-feature', {}).get('status') == 'orphaned'
+        assert status_map.get('123-feature', {}).get('status') == 'detached'
 
 
 class TestDetachPatchEdgeCases:
@@ -270,18 +270,18 @@ class TestDetachPatchEdgeCases:
         assert '999-other' in patches    # Other candidate preserved
 
 class TestDetachExistingDestination:
-    """#62: git mv into an existing Patches/orphaned/<id> nested the directory."""
+    """#62: git mv into an existing Patches/detached/<id> nested the directory."""
 
-    def test_detach_refuses_existing_orphaned_copy(self, patch_manager_for_detach):
+    def test_detach_refuses_existing_detached_copy(self, patch_manager_for_detach):
         pm, repo, tmp_path, releases_dir, patches_dir = patch_manager_for_detach
-        (patches_dir / 'orphaned' / '123-feature').mkdir()
+        (patches_dir / 'detached' / '123-feature').mkdir()
         toml_before = (releases_dir / '0.17.0-patches.toml').read_text()
 
         with pytest.raises(PatchManagerError, match="two directories") as e:
             pm.detach_patch('123-feature')
 
         assert 'Patches/123-feature' in str(e.value)
-        assert 'Patches/orphaned/123-feature' in str(e.value)
+        assert 'Patches/detached/123-feature' in str(e.value)
         assert 'Nothing was changed' in str(e.value)
         repo.hgit.mv.assert_not_called()
         repo.commit_and_sync_to_active_branches.assert_not_called()

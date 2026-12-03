@@ -6,7 +6,9 @@ End-to-end tests: the branch of a detached patch is ho-detached/<id> (#61).
 - the frozen branch receives no .hop/ sync commit and refuses commits;
 - `release attach-patch` refuses a frozen branch that differs from origin,
   renames it back to ho-patch/<id> and merges the release into it;
-- the 2.0.0a5 migration renames the branches of patches detached before.
+- `patch detach` moves the directory to Patches/detached/<id> (#66);
+- the 2.0.0a5 migration renames the branches of patches detached before
+  (transitional: marked compat).
 """
 
 import pytest
@@ -22,6 +24,10 @@ def _sha(run, ref):
 
 def _remote_heads(run):
     return run(['git', 'ls-remote', '--heads', 'origin']).stdout
+
+
+def _tree(run, ref, path):
+    return run(['git', 'ls-tree', '-r', '--name-only', ref, '--', path]).stdout.split()
 
 
 def _create_patch_with_work(run, project_dir, patch_id):
@@ -57,8 +63,8 @@ class TestDetachFreezesTheBranch:
         assert 'refs/heads/ho-patch/1-frozen' not in heads
         assert run(['git', 'branch', '--list', 'ho-patch/1-frozen']).stdout == ''
         assert _sha(run, 'ho-detached/1-frozen') == _sha(run, 'origin/ho-detached/1-frozen')
-        # The work is on the frozen branch, in Patches/orphaned/
-        assert run(['git', 'show', 'ho-detached/1-frozen:Patches/orphaned/1-frozen/01_t.sql']
+        # The work is on the frozen branch, in Patches/detached/
+        assert run(['git', 'show', 'ho-detached/1-frozen:Patches/detached/1-frozen/01_t.sql']
                    ).stdout == SQL
 
     def test_frozen_branch_gets_no_sync_commit(self, project_with_release):
@@ -90,6 +96,21 @@ class TestDetachFreezesTheBranch:
 
 
 @pytest.mark.integration
+class TestDetachedDirectory:
+
+    def test_detach_moves_the_directory_to_patches_detached(self, project_with_release):
+        env = project_with_release
+        run, project_dir = env['run'], env['project_dir']
+        _detach(run, project_dir, '1-gone')
+
+        for ref in ('ho-release/0.1.0', 'ho-prod', 'ho-detached/1-gone'):
+            assert 'Patches/detached/1-gone/01_t.sql' in _tree(run, ref, 'Patches/detached/1-gone'), ref
+            assert _tree(run, ref, 'Patches/orphaned') == [], ref
+        result = run(['half_orm', 'dev', 'check'], check=False)
+        assert 'Detached patches' in result.stdout
+
+
+@pytest.mark.integration
 class TestAttachThawsTheBranch:
 
     def test_attach_renames_back_and_merges_the_release(self, project_with_release):
@@ -113,7 +134,7 @@ class TestAttachThawsTheBranch:
         assert _sha(run, 'ho-patch/5-thawed') == _sha(run, 'origin/ho-patch/5-thawed')
         # Its directory is back at Patches/<id>, its .hop/ is the release's
         assert run(['git', 'show', 'ho-patch/5-thawed:Patches/5-thawed/01_t.sql']).stdout == SQL
-        assert run(['git', 'ls-tree', '-d', 'ho-patch/5-thawed', 'Patches/orphaned/5-thawed']
+        assert run(['git', 'ls-tree', '-d', 'ho-patch/5-thawed', 'Patches/detached/5-thawed']
                    ).stdout == ''
         assert run(['git', 'diff', '--stat', 'ho-release/0.1.0', 'ho-patch/5-thawed', '--', '.hop/']
                    ).stdout == ''
@@ -152,6 +173,7 @@ class TestAttachThawsTheBranch:
 
 
 @pytest.mark.integration
+@pytest.mark.compat("2.0.0a5")
 class TestMigrationFreezesLegacyBranches:
 
     def test_migration_renames_the_branch_of_an_orphaned_patch(self, project_with_release):
@@ -163,6 +185,9 @@ class TestMigrationFreezesLegacyBranches:
              'ho-detached/9-legacy:refs/heads/ho-patch/9-legacy', ':refs/heads/ho-detached/9-legacy'])
         run(['git', 'branch', '-m', 'ho-detached/9-legacy', 'ho-patch/9-legacy'])
         run(['git', 'fetch', '--prune', 'origin'])
+        # And as before 2.0.0a7 (#66), when the a5 migration runs: the
+        # directory is Patches/orphaned/.
+        run(['git', 'mv', 'Patches/detached', 'Patches/orphaned'])
 
         result = run(['python', '-c', '''
 import importlib.util, pathlib, half_orm_dev

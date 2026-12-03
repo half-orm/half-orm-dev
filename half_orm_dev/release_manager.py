@@ -2477,7 +2477,7 @@ class ReleaseManager:
         A release goes to production with its staged patches only. Each
         candidate is detached from its own branch (cf. `patch detach` and
         PatchManager.detach_patch): out of the TOML, its directory moved to
-        Patches/orphaned/, its branch kept as ho-detached/<id>.
+        Patches/detached/, its branch kept as ho-detached/<id>.
         `release attach-patch` attaches it to a later release.
 
         Each detachment is committed and pushed on its own, before the
@@ -2498,7 +2498,7 @@ class ReleaseManager:
 
         self._prompt_candidate_detach(version, candidates)
         # From each patch branch, as `patch detach` does: the patch's
-        # directory, with its work, is the one moved to Patches/orphaned/
+        # directory, with its work, is the one moved to Patches/detached/
         # and propagated to the other active branches.
         for patch_id in candidates:
             self._repo.hgit.checkout(f"ho-patch/{patch_id}")

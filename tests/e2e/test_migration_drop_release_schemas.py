@@ -37,10 +37,13 @@ MIGRATION_VERSION = '1.0.0a36'
 # it tests. Pin it instead.
 VERSION_BEFORE_MIGRATION = '1.0.0-a35'
 
-pytestmark = pytest.mark.skipif(
-    Version(installed_hop_version()) < Version(MIGRATION_VERSION),
-    reason=f"migration {MIGRATION_VERSION} only runs once that version is released",
-)
+pytestmark = [
+    pytest.mark.compat(MIGRATION_VERSION),
+    pytest.mark.skipif(
+        Version(installed_hop_version()) < Version(MIGRATION_VERSION),
+        reason=f"migration {MIGRATION_VERSION} only runs once that version is released",
+    ),
+]
 
 
 def _downgrade_hop_version(run, project_dir, old_version):

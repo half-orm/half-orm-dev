@@ -4,7 +4,7 @@ End-to-end test: `release promote prod` detaches the candidate patches.
 A release goes to production with its staged patches only. When it still
 has candidates, the promotion offers to detach them, as `patch detach` would
 from each patch branch: out of the release, directory moved to
-Patches/orphaned/, branch kept as ho-detached/<id>. Attaching them back is
+Patches/detached/, branch kept as ho-detached/<id>. Attaching them back is
 never automatic: `release create` lists them, `release attach-patch` attaches.
 
 It used to offer to migrate them to the next patch release instead, by
@@ -70,10 +70,10 @@ class TestPromoteProdDetachesCandidates:
         remote = run(['git', 'ls-remote', '--heads', 'origin']).stdout
         assert 'refs/heads/ho-release/0.1.0' not in remote
 
-        # The candidate is orphaned, its work kept, on production and on
+        # The candidate is detached, its work kept, on production and on
         # its own branch, pushed.
         for ref in ('ho-prod', 'ho-detached/2-candidate'):
-            assert run(['git', 'show', f'{ref}:Patches/orphaned/2-candidate/01_table.sql']
+            assert run(['git', 'show', f'{ref}:Patches/detached/2-candidate/01_table.sql']
                        ).stdout == CANDIDATE_SQL
         assert (run(['git', 'rev-parse', 'ho-detached/2-candidate']).stdout
                 == run(['git', 'rev-parse', 'origin/ho-detached/2-candidate']).stdout)
@@ -97,7 +97,7 @@ class TestPromoteProdDetachesCandidates:
         assert 'Attach 2-candidate' not in result.stdout
         toml = run(['git', 'show', 'ho-release/0.1.1:.hop/releases/0.1.1-patches.toml']).stdout
         assert tomllib.loads(toml)['patches'] == {}
-        assert run(['git', 'show', 'ho-release/0.1.1:Patches/orphaned/2-candidate/01_table.sql']
+        assert run(['git', 'show', 'ho-release/0.1.1:Patches/detached/2-candidate/01_table.sql']
                    ).stdout == CANDIDATE_SQL
 
     def test_declining_leaves_the_release_as_it_was(self, project_with_release):
@@ -136,7 +136,7 @@ class TestPromoteProdDetachesCandidates:
             f"promote prod failed:\nSTDOUT: {result.stdout}\nSTDERR: {result.stderr}"
         )
         assert run(['git', 'show', 'ho-prod:.hop/releases/0.1.0.txt']).stdout == '1-merged\n'
-        assert run(['git', 'show', 'ho-prod:Patches/orphaned/2-candidate/01_table.sql']
+        assert run(['git', 'show', 'ho-prod:Patches/detached/2-candidate/01_table.sql']
                    ).stdout == CANDIDATE_SQL
         assert run(['git', 'status', '--porcelain']).stdout == ''
 

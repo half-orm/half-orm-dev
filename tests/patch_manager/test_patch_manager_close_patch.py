@@ -31,10 +31,10 @@ def patch_manager(tmp_path):
     releases_dir.mkdir()
     patches_dir = base_dir / 'Patches'
     # staged_patches_dir = patches_dir / 'staged'
-    # orphaned_patches_dir = patches_dir / 'orphaned'
+    # detached_patches_dir = patches_dir / 'detached'
     patches_dir.mkdir()
     # staged_patches_dir.mkdir()
-    # orphaned_patches_dir.mkdir()
+    # detached_patches_dir.mkdir()
     patch_123_dir = patches_dir / '123-test'
     patch_123_dir.mkdir()
     patch_124_dir = patches_dir / '124-add-user-auth'

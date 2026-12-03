@@ -62,7 +62,7 @@ def test_staged_in_progress(mgr):
 
 def test_detached_with_its_branch(mgr):
     patch_mgr, repo = mgr
-    (patch_mgr._schema_patches_dir / 'orphaned' / '12-add-index').mkdir(parents=True)
+    (patch_mgr._schema_patches_dir / 'detached' / '12-add-index').mkdir(parents=True)
     repo.hgit.get_remote_branches.return_value = ['origin/ho-detached/12-add-index']
 
     message = _refusal(patch_mgr)
@@ -74,7 +74,7 @@ def test_detached_with_its_branch(mgr):
 
 def test_detached_without_branch(mgr):
     patch_mgr, _ = mgr
-    (patch_mgr._schema_patches_dir / 'orphaned' / '12-add-index').mkdir(parents=True)
+    (patch_mgr._schema_patches_dir / 'detached' / '12-add-index').mkdir(parents=True)
 
     message = _refusal(patch_mgr)
 

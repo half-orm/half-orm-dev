@@ -192,10 +192,10 @@ class TestInteractive:
 
         assert patch_mgr.select_release_for_new_patch('12-x', interactive=True) == '1.0.1'
 
-    def test_orphaned_patch_branch_not_offered(self, mgr, answers):
+    def test_detached_patch_branch_not_offered(self, mgr, answers):
         patch_mgr, repo = mgr
         repo.hgit.branch = 'ho-patch/7-other'
-        patch_mgr.get_patch_status_map.return_value = {'7-other': {'status': 'orphaned'}}
+        patch_mgr.get_patch_status_map.return_value = {'7-other': {'status': 'detached'}}
         _in_progress(repo, '1.0.1', '1.1.0')
         asked = answers(2)
 

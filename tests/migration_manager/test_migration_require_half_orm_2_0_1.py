@@ -12,6 +12,8 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+pytestmark = pytest.mark.compat("2.0.0a2")
+
 MIGRATION_PATH = (
     Path(__file__).resolve().parents[2]
     / "half_orm_dev" / "migrations" / "2" / "0" / "0" / "a2"

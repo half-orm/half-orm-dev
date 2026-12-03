@@ -167,11 +167,11 @@ def _display_check_results(repo, result: dict, dry_run: bool, verbose: bool):
     elif verbose:
         click.echo(f"\n📦 {utils.Color.bold('Active releases:')} None")
 
-    # Show orphaned patches
-    orphaned_patches = result.get('orphaned_patches', [])
-    if orphaned_patches:
-        click.echo(f"\n🔧 {utils.Color.bold('Orphaned patches')} ({len(orphaned_patches)}):")
-        for patch_id in sorted(orphaned_patches):
+    # Show detached patches
+    detached_patches = result.get('detached_patches', [])
+    if detached_patches:
+        click.echo(f"\n🔧 {utils.Color.bold('Detached patches')} ({len(detached_patches)}):")
+        for patch_id in sorted(detached_patches):
             click.echo(f"  • {patch_id}")
         click.echo(f"""  {utils.Color.blue('(Use "half_orm dev release attach-patch <id>" to reattach)')}""")
 

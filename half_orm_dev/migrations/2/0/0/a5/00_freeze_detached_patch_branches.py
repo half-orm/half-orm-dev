@@ -14,6 +14,8 @@ locally and on origin. A branch that diverged from origin is left as it
 is and reported: renaming it would publish one history and drop the other.
 """
 
+from pathlib import Path
+
 from half_orm_dev.patch_manager import (
     DETACHED_BRANCH_PREFIX, PATCH_BRANCH_PREFIX, PatchManagerError,
 )
@@ -25,11 +27,13 @@ def get_description():
 
 def migrate(repo):
     patch_manager = repo.patch_manager
+    # Read from the directory, not from the status map: since 2.0.0a7 (#66)
+    # the map looks in Patches/detached/, which this migration, run before
+    # the one of 2.0.0a7, does not see yet.
+    directory = Path(repo.base_dir) / 'Patches' / 'orphaned'
     orphaned = sorted(
-        patch_id
-        for patch_id, info in patch_manager.get_patch_status_map().items()
-        if info.get('status') == 'orphaned'
-    )
+        entry.name for entry in directory.iterdir() if entry.is_dir()
+    ) if directory.is_dir() else []
 
     renamed, left = [], []
     for patch_id in orphaned:

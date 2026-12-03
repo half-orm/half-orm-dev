@@ -1,9 +1,9 @@
 """
 End-to-end tests for release attach-patch functionality.
 
-Tests the workflow of reattaching an orphaned patch to a release:
+Tests the workflow of reattaching an detached patch to a release:
 - Patch is added back to TOML file as candidate
-- Directory is moved from Patches/orphaned/ to Patches/
+- Directory is moved from Patches/detached/ to Patches/
 - CLI command with confirmation
 - Error cases (candidate, nonexistent, wrong branch)
 """
@@ -40,8 +40,8 @@ def _create_and_detach_patch(run, project_dir, patch_id):
 class TestReleaseAttachPatch:
     """Test release attach-patch workflow."""
 
-    def test_attach_orphaned_patch_success(self, project_with_release):
-        """Test successfully attaching an orphaned patch."""
+    def test_attach_detached_patch_success(self, project_with_release):
+        """Test successfully attaching an detached patch."""
         env = project_with_release
         run = env['run']
         project_dir = env['project_dir']
@@ -49,9 +49,9 @@ class TestReleaseAttachPatch:
         # Create and detach a patch
         _create_and_detach_patch(run, project_dir, '1-attach-test')
 
-        # Verify patch is orphaned
-        orphaned_dir = project_dir / 'Patches' / 'orphaned' / '1-attach-test'
-        assert orphaned_dir.exists(), "Patch should be in orphaned/ before attach"
+        # Verify patch is detached
+        detached_dir = project_dir / 'Patches' / 'detached' / '1-attach-test'
+        assert detached_dir.exists(), "Patch should be in detached/ before attach"
 
         # Attach the patch
         result = run(['half_orm', 'dev', 'release', 'attach-patch', '1-attach-test', '--force'])
@@ -63,8 +63,8 @@ class TestReleaseAttachPatch:
         assert patch_dir.exists(), "Patch should be at Patches/ root after attach"
         assert (patch_dir / '01_test.sql').exists(), "SQL file should be preserved"
 
-        # Verify orphaned directory is cleaned up
-        assert not orphaned_dir.exists(), "Patch should NOT be in orphaned/ after attach"
+        # Verify detached directory is cleaned up
+        assert not detached_dir.exists(), "Patch should NOT be in detached/ after attach"
 
     def test_attach_adds_to_toml(self, project_with_release):
         """Test that attach adds patch back to TOML file."""
@@ -157,7 +157,7 @@ class TestReleaseAttachPatch:
 
         _create_and_detach_patch(run, project_dir, '4-status-attach')
 
-        # Verify orphaned before attach
+        # Verify detached before attach
         result = run_cmd(
             ['python', '-c', '''
 import sys
@@ -172,7 +172,7 @@ print(f"STATUS:{patch_info.get('status', 'NOT_FOUND')}")
             env=env['env'],
             check=False
         )
-        assert 'STATUS:orphaned' in result.stdout, "Patch should be orphaned before attach"
+        assert 'STATUS:detached' in result.stdout, "Patch should be detached before attach"
 
         # Attach
         run(['half_orm', 'dev', 'release', 'attach-patch', '4-status-attach', '--force'])
@@ -246,10 +246,10 @@ class TestAttachPatchEdgeCases:
         run(['half_orm', 'dev', 'patch', 'detach', '--force'])
         run(['git', 'checkout', 'ho-release/0.1.0'])
 
-        # Verify orphaned
+        # Verify detached
         toml_file = project_dir / '.hop' / 'releases' / '0.1.0-patches.toml'
         assert '6-roundtrip' not in toml_file.read_text()
-        assert (project_dir / 'Patches' / 'orphaned' / '6-roundtrip').exists()
+        assert (project_dir / 'Patches' / 'detached' / '6-roundtrip').exists()
 
         # Attach back
         run(['half_orm', 'dev', 'release', 'attach-patch', '6-roundtrip', '--force'])
@@ -257,4 +257,4 @@ class TestAttachPatchEdgeCases:
         # Verify candidate again
         assert '6-roundtrip' in toml_file.read_text()
         assert (project_dir / 'Patches' / '6-roundtrip').exists()
-        assert not (project_dir / 'Patches' / 'orphaned' / '6-roundtrip').exists()
+        assert not (project_dir / 'Patches' / 'detached' / '6-roundtrip').exists()

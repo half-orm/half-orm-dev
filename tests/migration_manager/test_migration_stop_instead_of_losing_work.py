@@ -6,9 +6,12 @@ Covers half_orm_dev/migrations/2/0/0/a3/00_stop_instead_of_losing_work.py,
 which changes nothing in the repository but announces the two behaviours.
 """
 
+import pytest
 import importlib.util
 from pathlib import Path
 from unittest.mock import Mock
+
+pytestmark = pytest.mark.compat("2.0.0a3")
 
 MIGRATION_PATH = (
     Path(__file__).resolve().parents[2]

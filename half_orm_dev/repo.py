@@ -643,7 +643,8 @@ class Repo:
         additional_files: list = None,
         removed_files: list = None,
         defer_push: bool = False,
-        modified_branches: list = None
+        modified_branches: list = None,
+        moved_paths: list = None
     ) -> dict:
         """
         Synchronize .hop/ directory and optional files from current branch to all other active branches.
@@ -662,6 +663,9 @@ class Repo:
             reason: Description of why sync is happening (for commit message)
             additional_files: Optional list of additional file paths to sync
                              (e.g., ['pyproject.toml'] for migration files)
+            moved_paths: Optional list of (old, new) directories renamed on
+                          each target branch with its own content (cf.
+                          move_directory_contents), before any copy.
             removed_files: Optional list of paths to delete on the target
                           branches. The counterpart of additional_files:
                           a `git checkout <source> -- <path>` adds and
@@ -827,6 +831,10 @@ class Repo:
 
                 self.__config = Config(self.base_dir)
 
+                for old, new in moved_paths or []:
+                    for error in self.move_directory_contents(old, new):
+                        result['errors'].append(f"{branch}: {error}")
+
                 # Copy .hop/ from source branch
                 self.hgit._HGit__git_repo.git.checkout(source_branch, '--', '.hop/')
 
@@ -907,7 +915,7 @@ class Repo:
                     # commits. Put ho-prod back as it was so the next
                     # checkout succeeds, then skip gracefully. --hard also
                     # removes the files the sync brought from the source
-                    # branch (additional_files, e.g. Patches/orphaned/<id>):
+                    # branch (additional_files, e.g. Patches/detached/<id>):
                     # left untracked, they block checking out a branch that
                     # tracks them. The working tree was clean before the
                     # sync, so nothing else is lost.
@@ -1207,7 +1215,8 @@ class Repo:
         files: list = None,
         removed_files: list = None,
         defer_push: bool = False,
-        modified_branches: list = None
+        modified_branches: list = None,
+        moved_paths: list = None
     ) -> dict:
         """
         Commit files on current branch, push it, and sync .hop/ to all other active branches.
@@ -1226,6 +1235,9 @@ class Repo:
                           active branches (already removed on this one)
             defer_push: If True, collect branches instead of pushing immediately (for atomic transactions)
             modified_branches: List to collect modified branches when defer_push=True
+            moved_paths: Optional list of (old, new) directories, already
+                          renamed on this branch, to rename on each other
+                          active branch with its own content
 
         Returns:
             dict: {
@@ -1302,7 +1314,8 @@ class Repo:
             additional_files=additional_files if additional_files else None,
             removed_files=removed_files if removed_files else None,
             defer_push=defer_push,
-            modified_branches=modified_branches
+            modified_branches=modified_branches,
+            moved_paths=moved_paths
         )
         result['sync_result'] = sync_result
         for error in sync_result.get('errors', []):
@@ -1311,6 +1324,38 @@ class Repo:
         self.hgit.update_snapshot()
 
         return result
+
+    def move_directory_contents(self, old: str, new: str) -> list:
+        """
+        git mv each entry of directory `old` (relative to the repository)
+        into directory `new`, on the current branch.
+
+        An entry already in `new` is left where it is and reported: `git mv`
+        would nest it, and which copy is right is the developer's call.
+        Nothing happens when `old` does not exist.
+
+        Returns:
+            list of str: one message per entry left in `old`.
+        """
+        base = Path(self.base_dir)
+        source = base / old
+        if not source.is_dir():
+            return []
+        left = []
+        for entry in sorted(source.iterdir()):
+            destination = base / new / entry.name
+            if destination.exists():
+                left.append(
+                    f"{old}/{entry.name} not moved: {new}/{entry.name} exists")
+                continue
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                self.hgit.mv(str(entry), str(destination))
+            except GitCommandError as e:
+                left.append(f"{old}/{entry.name} not moved: {e}")
+        if source.is_dir() and not any(source.iterdir()):
+            source.rmdir()
+        return left
 
     def revert_migration(self) -> None:
         """Revert the most recently tagged migration. Delegates to MigrationManager."""
@@ -2028,19 +2073,19 @@ class Repo:
                     'production_version': production_version,
                 }
 
-            # Get orphaned patches. The PatchManager is built if needed: the
+            # Get detached patches. The PatchManager is built if needed: the
             # list used to be shown only when another step had built it,
             # i.e. never for `check` itself.
-            orphaned_patches = []
+            detached_patches = []
             try:
                 status_map = self.patch_manager.get_patch_status_map()
-                orphaned_patches = [
+                detached_patches = [
                     patch_id for patch_id, info in status_map.items()
-                    if info.get('status') == 'orphaned'
+                    if info.get('status') == 'detached'
                 ]
             except PatchManagerError:
                 pass  # Not in devel mode, or no PatchManager for this repo
-            result['orphaned_patches'] = orphaned_patches
+            result['detached_patches'] = detached_patches
 
         except Exception as e:
             print(f"⚠️  Warning: Failed to gather status info: {e}", file=sys.stderr)
@@ -2051,7 +2096,7 @@ class Repo:
             }
             result['releases_info'] = {}
             result['production_version'] = None
-            result['orphaned_patches'] = []
+            result['detached_patches'] = []
 
         # 3. Detect and optionally prune stale branches
         # Always detect stale branches (for display), but only prompt/delete when not silent
@@ -2352,7 +2397,7 @@ class Repo:
 Each patch is a directory `Patches/<patch-id>/`, created by
 `half_orm dev patch create <patch-id>` on its branch `ho-patch/<patch-id>`.
 Once merged, it moves to `Patches/staged/<patch-id>/`; a detached patch is
-in `Patches/orphaned/<patch-id>/`.
+in `Patches/detached/<patch-id>/`.
 
 ## Files
 

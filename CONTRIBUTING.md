@@ -104,6 +104,40 @@ ships within the current major version, with:
 - if users must know, a note `half_orm_dev/migrations/hop/BREAKING_CHANGES-X.Y.Z.md`,
   which `half_orm dev migrate` shows before migrating.
 
+### Transitional code
+
+A change of direction leaves code that only serves repositories made before
+it: the migration, and sometimes code that still accepts the old state (a
+frozen branch the migration cannot touch, for instance). It is written to be
+removed:
+
+- **A migration is self-contained.** It reads git and the files itself, and
+  uses only stable primitives (`repo.hgit`, `repo.commit_and_sync_to_active_branches`,
+  `repo.move_directory_contents`), never the current interpretation of the
+  repository (`get_patch_status_map()` and the like): that interpretation
+  changes with later versions, and the migration runs before their own
+  migrations. It is removed with its tests without touching anything else.
+- **Code that accepts the old state is marked**
+  `# compat(<version>, #<issue>): <what it accepts>`, on every place it
+  touches, `<version>` being the version whose migration made the old state
+  obsolete.
+- **Their tests carry the marker** `@pytest.mark.compat("<version>")`, and
+  only them: a test of the current behaviour builds the current state, not
+  the old one. A test file of transitional code alone is named
+  `test_compat_<version>_<subject>.py`.
+
+They go when the minimum version a repository must have reached before
+upgrading is past `<version>`: the migrations up to it, their tests, and the
+code and tests marked with it, found with
+
+```bash
+grep -rn "compat(" half_orm_dev tests
+pytest -m compat --collect-only -q tests tests/e2e
+```
+
+Not implemented yet: half_orm_dev does not refuse a repository below a
+minimum version, so nothing can be removed yet.
+
 ## Submitting changes
 
 Open an issue first, then a pull request from a branch of your fork, with

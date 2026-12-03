@@ -190,12 +190,16 @@ class MigrationManager:
             - version: Version string
             - applied_files: List of applied file names
             - sync_files: List of files to sync to active branches
+            - moved_paths: List of (old, new) directories the scripts
+              renamed here, to rename on each active branch with its own
+              content (a script declares them in its result)
             - errors: List of error messages
         """
         result = {
             'version': version_str,
             'applied_files': [],
             'sync_files': [],
+            'moved_paths': [],
             'errors': []
         }
 
@@ -243,6 +247,9 @@ class MigrationManager:
                 all_sync = list(dict.fromkeys(declared + list(auto_staged)))
                 if all_sync:
                     result['sync_files'].extend(all_sync)
+                if isinstance(migration_result, dict):
+                    result['moved_paths'].extend(
+                        tuple(pair) for pair in migration_result.get('moved_paths', []))
 
             except Exception as e:
                 error_msg = f"Error in {migration_file.name}: {e}"
@@ -310,7 +317,16 @@ class MigrationManager:
         all_sync_files = ['pyproject.toml']
         for migration in result['migrations_applied']:
             all_sync_files.extend(migration.get('sync_files', []))
-        all_sync_files = list(dict.fromkeys(all_sync_files))
+        moved_paths = []
+        for migration in result['migrations_applied']:
+            moved_paths.extend(migration.get('moved_paths', []))
+        # A moved directory is moved on each branch with its own content:
+        # copying this branch's would overwrite it.
+        all_sync_files = [
+            f for f in dict.fromkeys(all_sync_files)
+            if not any(f == d or f.startswith(f"{d}/")
+                       for pair in moved_paths for d in pair)
+        ]
 
         if create_commit and self._repo.hgit:
             commit_msg = self._create_migration_commit_message(
@@ -320,7 +336,8 @@ class MigrationManager:
             sync_result = self._repo.commit_and_sync_to_active_branches(
                 message=commit_msg,
                 reason=f"migration {current_version} → {target_version}",
-                files=all_sync_files
+                files=all_sync_files,
+                moved_paths=moved_paths or None
             )
 
             result['commit_created'] = True

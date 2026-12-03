@@ -15,6 +15,8 @@ from unittest.mock import Mock
 
 from half_orm_dev.repo import Repo
 
+pytestmark = pytest.mark.compat("1.0.0a33")
+
 
 MIGRATION_PATH = (
     Path(__file__).resolve().parents[2]

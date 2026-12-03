@@ -34,9 +34,15 @@ from .decorators import with_dynamic_branch_lock
 
 #: Branch of a patch in development (candidate of a release).
 PATCH_BRANCH_PREFIX = "ho-patch/"
-#: Branch of a detached (orphaned) patch: frozen, left out of the .hop/
+#: Branch of a detached patch: frozen, left out of the .hop/
 #: sync, renamed back to ho-patch/ when the patch is attached again.
 DETACHED_BRANCH_PREFIX = "ho-detached/"
+#: Directory of the detached patches, under Patches/.
+DETACHED_DIR = "detached"
+#: Its name before 2.0.0a7 (#66). The migration renames it on ho-prod and
+#: the active branches; a ho-detached/ branch, frozen, still has it.
+# compat(2.0.0a7, #66): branches frozen before 2.0.0a7 have Patches/orphaned/.
+LEGACY_DETACHED_DIR = "orphaned"
 
 
 class PatchManagerError(Exception):
@@ -241,7 +247,7 @@ class PatchManager:
 
         Args:
             patch_id: Patch identifier to analyze
-            status: Optional status ("candidate", "staged", "orphaned")
+            status: Optional status ("candidate", "staged", "detached")
                     pinning which directory to read, instead of letting
                     the filesystem decide
 
@@ -357,7 +363,7 @@ class PatchManager:
 
         Args:
             patch_id: Patch identifier to validate
-            status: Optional status ("candidate", "staged", "orphaned")
+            status: Optional status ("candidate", "staged", "detached")
                     pinning which directory to check
 
         Returns:
@@ -641,7 +647,7 @@ class PatchManager:
         Args:
             patch_id: Patch identifier to apply
             database_model: halfORM Model instance for SQL execution
-            status: Optional status ("candidate", "staged", "orphaned")
+            status: Optional status ("candidate", "staged", "detached")
                     pinning which directory to apply from
 
         Returns:
@@ -723,7 +729,7 @@ class PatchManager:
             {
                 "123-auth": {"status": "staged", "version": "0.1.0", "merge_commit": "abc123"},
                 "456-feature": {"status": "candidate", "version": "0.2.0"},
-                "789-delayed": {"status": "orphaned"}
+                "789-delayed": {"status": "detached"}
             }
         """
         if self._patch_status_map is None:
@@ -752,7 +758,7 @@ class PatchManager:
         Reads from:
         - TOML files: development releases with candidate/staged status
         - TXT files: production releases (all staged)
-        - Filesystem: patches not in any file are orphaned
+        - Filesystem: patches not in any file are detached
 
         Returns:
             Dict mapping patch_id to status info
@@ -786,12 +792,12 @@ class PatchManager:
                     if patch_id not in patch_map:
                         patch_map[patch_id] = {"status": "staged", "version": version}
 
-        # 3. Scan subdirectories for staged/orphaned patches on filesystem
+        # 3. Scan subdirectories for staged/detached patches on filesystem
         # NOTE: Patches at root (Patches/) are considered "candidate" by default
-        # and don't need to be in the cache. Only staged/ and orphaned/ are scanned.
+        # and don't need to be in the cache. Only staged/ and detached/ are scanned.
         subdir_status = {
             self._schema_patches_dir / "staged": "staged",
-            self._schema_patches_dir / "orphaned": "orphaned"
+            self._schema_patches_dir / DETACHED_DIR: "detached"
         }
         for subdir, status in subdir_status.items():
             try:
@@ -813,11 +819,11 @@ class PatchManager:
         Returns Path object for patch directory. Location depends on status:
         - candidate: Patches/{patch_id}/
         - staged: Patches/staged/{patch_id}/
-        - orphaned: Patches/orphaned/{patch_id}/
+        - detached: Patches/detached/{patch_id}/
 
         Args:
             patch_id: Patch identifier
-            status: Optional status override ("candidate", "staged", "orphaned").
+            status: Optional status override ("candidate", "staged", "detached").
                     If None, uses status from cache.
 
         Returns:
@@ -837,8 +843,8 @@ class PatchManager:
         if status is not None:
             if status == "staged":
                 return self._schema_patches_dir / "staged" / normalized_patch_id
-            elif status == "orphaned":
-                return self._schema_patches_dir / "orphaned" / normalized_patch_id
+            elif status == "detached":
+                return self._schema_patches_dir / DETACHED_DIR / normalized_patch_id
             else:  # candidate
                 return self._schema_patches_dir / normalized_patch_id
 
@@ -847,7 +853,7 @@ class PatchManager:
         # in different locations than the current status map indicates
         candidate_path = self._schema_patches_dir / normalized_patch_id
         staged_path = self._schema_patches_dir / "staged" / normalized_patch_id
-        orphaned_path = self._schema_patches_dir / "orphaned" / normalized_patch_id
+        detached_path = self._schema_patches_dir / DETACHED_DIR / normalized_patch_id
 
         # Helper to safely check if path exists (handles PermissionError)
         def _path_exists(path: Path) -> bool:
@@ -861,8 +867,8 @@ class PatchManager:
             return candidate_path
         if _path_exists(staged_path):
             return staged_path
-        if _path_exists(orphaned_path):
-            return orphaned_path
+        if _path_exists(detached_path):
+            return detached_path
 
         # No existing path found: fall back to cache-based resolution
         status_map = self.get_patch_status_map()
@@ -870,8 +876,8 @@ class PatchManager:
 
         if cached_status == "staged":
             return staged_path
-        elif cached_status == "orphaned":
-            return orphaned_path
+        elif cached_status == "detached":
+            return detached_path
         else:
             return candidate_path
 
@@ -2825,7 +2831,7 @@ class PatchManager:
                 f"Patch {patch_id} is already in release {version} ({status}).\n"
                 f"To resume it: git checkout ho-patch/{patch_id}"
             )
-        if status == 'orphaned':
+        if status == 'detached':
             branch = f"ho-detached/{patch_id}"
             try:
                 has_branch = (
@@ -3249,12 +3255,12 @@ class PatchManager:
 
     def _detach_patch(self, patch_id: str) -> dict:
         """
-        Detach a candidate patch from its release (move to orphaned/).
+        Detach a candidate patch from its release (move to detached/).
 
         Workflow:
         1. Validate patch is candidate (not staged)
         2. Remove patch from TOML file
-        3. Move directory to Patches/orphaned/
+        3. Move directory to Patches/detached/
         4. Keep git branch as-is (for future reattachment)
         5. Update cache
         6. Commit and sync changes
@@ -3263,7 +3269,7 @@ class PatchManager:
             patch_id: Patch identifier to detach
 
         Returns:
-            dict with 'patch_id', 'version', 'orphaned_path'
+            dict with 'patch_id', 'version', 'detached_path'
 
         Raises:
             PatchManagerError: If patch not found, not candidate, or operation fails
@@ -3283,33 +3289,33 @@ class PatchManager:
                 f"Cannot detach staged patch '{patch_id}'. "
                 "Only candidate patches can be detached."
             )
-        if status == "orphaned":
-            raise PatchManagerError(f"Patch '{patch_id}' is already orphaned.")
+        if status == "detached":
+            raise PatchManagerError(f"Patch '{patch_id}' is already detached.")
 
         # Before changing anything: the branch must be renamable once the
         # detachment is committed (cf. _check_patch_branch_movable).
         patch_branch = f"{PATCH_BRANCH_PREFIX}{patch_id}"
         self._check_patch_branch_movable(patch_branch, allow_ahead=True)
-        orphaned_path = self.get_patch_directory_path(patch_id, "orphaned")
-        if orphaned_path.exists():
+        detached_path = self.get_patch_directory_path(patch_id, "detached")
+        if detached_path.exists():
             raise self._two_copies_error(
                 patch_id,
                 [self._relative(self.get_patch_directory_path(patch_id, "candidate")),
-                 self._relative(orphaned_path)])
+                 self._relative(detached_path)])
 
         # 3. Remove from TOML
         release_file = ReleaseFile(version, self._releases_dir)
         release_file.remove_patch(patch_id)
         self._repo.hgit.add(str(release_file.file_path))
 
-        # 4. Move directory to orphaned/
+        # 4. Move directory to detached/
         old_path = self.get_patch_directory_path(patch_id)
-        orphaned_dir = self._schema_patches_dir / "orphaned"
-        new_path = orphaned_dir / patch_id
+        detached_dir = self._schema_patches_dir / DETACHED_DIR
+        new_path = detached_dir / patch_id
 
         # Detached from another branch (the release): the directory, with
         # the patch's work, is on the patch branch only. Taken from there,
-        # or the release would not know the patch is orphaned.
+        # or the release would not know the patch is detached.
         if not old_path.exists():
             self._take_patch_directory_from(patch_branch, [old_path])
 
@@ -3317,7 +3323,7 @@ class PatchManager:
             self._move_patch_directory(patch_id, old_path, new_path)
 
         # 5. Update cache
-        self._update_patch_status_cache(patch_id, "orphaned")
+        self._update_patch_status_cache(patch_id, "detached")
 
         # 6. Commit, and propagate the move: the new path is copied to the
         # other active branches and the old one removed from them (copying
@@ -3337,27 +3343,27 @@ class PatchManager:
         return {
             'patch_id': patch_id,
             'version': version,
-            'orphaned_path': str(new_path),
+            'detached_path': str(new_path),
             'branch': detached_branch,
         }
 
     @with_dynamic_branch_lock(lambda self, patch_id, version: "ho-prod")
     def attach_patch(self, patch_id: str, version: str) -> dict:
         """
-        Attach an orphaned patch to a release, under the ho-prod lock (cf.
+        Attach an detached patch to a release, under the ho-prod lock (cf.
         detach_patch).
         """
         return self._attach_patch(patch_id, version)
 
     def _attach_patch(self, patch_id: str, version: str) -> dict:
         """
-        Attach an orphaned patch to a release (move from orphaned/ to root).
+        Attach an detached patch to a release (move from detached/ to root).
 
         Reverse of detach_patch(). Workflow:
-        1. Validate patch is orphaned
+        1. Validate patch is detached
         2. Validate target release exists (TOML file)
         3. Add patch to TOML as candidate
-        4. Move directory from Patches/orphaned/ to Patches/
+        4. Move directory from Patches/detached/ to Patches/
         5. Update cache
         6. Commit and sync changes
 
@@ -3369,7 +3375,7 @@ class PatchManager:
             dict with 'patch_id', 'version', 'patch_path'
 
         Raises:
-            PatchManagerError: If patch not found, not orphaned, or release doesn't exist
+            PatchManagerError: If patch not found, not detached, or release doesn't exist
         """
         # 1. Get patch status
         status_map = self.get_patch_status_map()
@@ -3379,7 +3385,7 @@ class PatchManager:
         patch_info = status_map[patch_id]
         status = patch_info.get("status")
 
-        # 2. Validate: only orphaned patches can be attached
+        # 2. Validate: only detached patches can be attached
         if status == "candidate":
             raise PatchManagerError(
                 f"Patch '{patch_id}' is already a candidate in release "
@@ -3390,7 +3396,7 @@ class PatchManager:
                 f"Cannot attach staged patch '{patch_id}'. "
                 "Staged patches are already integrated."
             )
-        if status != "orphaned":
+        if status != "detached":
             raise PatchManagerError(
                 f"Patch '{patch_id}' has unexpected status '{status}'."
             )
@@ -3405,7 +3411,8 @@ class PatchManager:
 
         # Before changing anything: the frozen branch must be exactly what
         # origin has (a commit on it, or a rewrite, is not attached blindly).
-        # A patch detached before ho-detached/ existed still has its
+        # compat(2.0.0a5, #61): a patch detached before ho-detached/ existed,
+        # whose branch the 2.0.0a5 migration could not rename, still has its
         # ho-patch/ branch.
         detached_branch = f"{DETACHED_BRANCH_PREFIX}{patch_id}"
         patch_branch = f"{PATCH_BRANCH_PREFIX}{patch_id}"
@@ -3419,28 +3426,35 @@ class PatchManager:
                 f"nor {patch_branch} exists, locally or on origin."
             )
 
-        orphaned_path = self._schema_patches_dir / "orphaned" / patch_id
+        detached_path = self._schema_patches_dir / DETACHED_DIR / patch_id
+        legacy_path = self._schema_patches_dir / LEGACY_DETACHED_DIR / patch_id
         new_path = self._schema_patches_dir / patch_id
-        if orphaned_path.exists() and new_path.exists():
+        if detached_path.exists() and new_path.exists():
             raise self._two_copies_error(
-                patch_id, [self._relative(new_path), self._relative(orphaned_path)])
+                patch_id, [self._relative(new_path), self._relative(detached_path)])
 
         release_file.add_patch(patch_id)
         self._repo.hgit.add(str(release_file.file_path))
 
-        # 4. Move directory from orphaned/ to root
-        # Not recorded on this branch (detached before the fix of #61 from
-        # another branch): taken from the patch's own branch.
-        if not orphaned_path.exists() and not new_path.exists():
+        # 4. Move directory from detached/ to root
+        # compat(2.0.0a5, #61): not recorded on this branch (detached before
+        # the fix of #61 from another branch): taken from the patch's own
+        # branch.
+        if not detached_path.exists() and not new_path.exists():
             # Patches/<id> when the branch was never told it was detached.
             self._take_patch_directory_from(
-                detached_branch or patch_branch, [orphaned_path, new_path]
+                detached_branch or patch_branch,
+                [detached_path, legacy_path, new_path]
             )
-            if new_path.exists() and not orphaned_path.exists():
+            # compat(2.0.0a7, #66): a branch frozen before 2.0.0a7 has it
+            # under the old name.
+            if legacy_path.exists():
+                self._move_patch_directory(patch_id, legacy_path, detached_path)
+            if new_path.exists() and not detached_path.exists():
                 self._repo.hgit.add(self._relative(new_path))
 
-        if orphaned_path.exists():
-            self._move_patch_directory(patch_id, orphaned_path, new_path)
+        if detached_path.exists():
+            self._move_patch_directory(patch_id, detached_path, new_path)
 
         # 5. Update cache
         self._update_patch_status_cache(patch_id, "candidate")
@@ -3449,7 +3463,7 @@ class PatchManager:
         self._repo.commit_and_sync_to_active_branches(
             message=f"[HOP] attach patch #{patch_id} to release %{version}",
             files=[self._relative(new_path)],
-            removed_files=[self._relative(orphaned_path)],
+            removed_files=[self._relative(detached_path)],
         )
 
         # 7. Thaw the branch, then bring it up to date with the release it
@@ -3596,7 +3610,7 @@ class PatchManager:
         Merge ho-release/<version> into the patch branch just attached.
 
         The branch was frozen since its detachment: it lacks what the release
-        received meanwhile, starting with its own move from Patches/orphaned/
+        received meanwhile, starting with its own move from Patches/detached/
         back to Patches/. .hop/ is taken from the release (the branch's copy
         is stale by construction). Any other conflict is left to the
         developer: the merge is aborted and the patch stays attached.
@@ -3646,14 +3660,17 @@ class PatchManager:
                 # The patch directory belongs at Patches/<id> again. When the
                 # branch never had it there, both sides added it at different
                 # paths: the release at Patches/<id> (attach), the branch at
-                # Patches/orphaned/<id> (detach). The branch's copy is the
+                # Patches/detached/<id> (detach). The branch's copy is the
                 # patch's own work: it replaces the release's.
-                orphaned_dir = Path('Patches') / 'orphaned' / patch_id
+                # compat(2.0.0a7, #66): Patches/orphaned/<id> on a branch
+                # frozen before 2.0.0a7.
                 root_dir = Path('Patches') / patch_id
-                if (base / orphaned_dir).exists():
-                    if (base / root_dir).exists():
-                        git_repo.git.rm('-r', '-q', '-f', '--', str(root_dir))
-                    hgit.mv(str(orphaned_dir), str(root_dir))
+                for name in (DETACHED_DIR, LEGACY_DETACHED_DIR):
+                    detached_dir = Path('Patches') / name / patch_id
+                    if (base / detached_dir).exists():
+                        if (base / root_dir).exists():
+                            git_repo.git.rm('-r', '-q', '-f', '--', str(root_dir))
+                        hgit.mv(str(detached_dir), str(root_dir))
 
                 merging = (base / '.git' / 'MERGE_HEAD').exists()
                 if merging or git_repo.git.status('--porcelain', '--untracked-files=no').strip():

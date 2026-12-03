@@ -42,18 +42,18 @@ stateDiagram-v2
     candidate --> staged: patch merge
     staged --> released: release promote prod
     released --> [*]
-    candidate --> orphaned: patch detach
-    orphaned --> candidate: release attach-patch
+    candidate --> detached: patch detach
+    detached --> candidate: release attach-patch
 ```
 
 `patch merge` stages a patch only if the tests pass. At `release promote prod`,
-the candidates left in the release are detached: they become orphaned.
+the candidates left in the release are detached.
 
 | State | Recorded in | Directory | Branch |
 |---|---|---|---|
 | candidate | `X.Y.Z-patches.toml` | `Patches/<id>/` (on the patch branch) | `ho-patch/<id>` |
 | staged | `X.Y.Z-patches.toml` | `Patches/staged/<id>/` | `ho-staged/<id>` |
-| orphaned (detached) | nowhere | `Patches/orphaned/<id>/` | `ho-detached/<id>` |
+| detached | nowhere | `Patches/detached/<id>/` | `ho-detached/<id>` |
 | released | `X.Y.Z.txt` | `Patches/staged/<id>/` | none |
 
 ## Fixing or abandoning a patch
@@ -63,7 +63,7 @@ commit is recorded. A fix is a new patch, in the same release if it is still
 in preparation.
 
 A **candidate** that is abandoned is detached (`patch detach`). There is no
-command to delete a patch: it stays in `Patches/orphaned/`, its branch
+command to delete a patch: it stays in `Patches/detached/`, its branch
 `ho-detached/<id>` is kept, and its number remains taken. It can be attached
 to a release later (see [Detached patches](guides/detached-patches.md)).
 

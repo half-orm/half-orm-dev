@@ -366,7 +366,7 @@ def patch_detach(patch_id: Optional[str], force: bool) -> None:
     Detach a candidate patch from its release.
 
     Removes the patch from its release, moves its directory to
-    Patches/orphaned/, and renames its branch ho-patch/PATCH_ID to
+    Patches/detached/, and renames its branch ho-patch/PATCH_ID to
     ho-detached/PATCH_ID: the branch is kept, frozen (no .hop/ sync, no
     commits), until `release attach-patch` attaches it to a release.
 
@@ -408,8 +408,8 @@ def patch_detach(patch_id: Optional[str], force: bool) -> None:
             ))
             raise click.Abort()
 
-        if status == 'orphaned':
-            click.echo(utils.Color.red(f"Patch '{patch_id}' is already orphaned."))
+        if status == 'detached':
+            click.echo(utils.Color.red(f"Patch '{patch_id}' is already detached."))
             raise click.Abort()
 
         # Confirmation
@@ -418,7 +418,7 @@ def patch_detach(patch_id: Optional[str], force: bool) -> None:
             click.echo()
             click.echo("This will:")
             click.echo(f"  • Remove patch from {version}-patches.toml")
-            click.echo(f"  • Move directory to Patches/orphaned/{patch_id}/")
+            click.echo(f"  • Move directory to Patches/detached/{patch_id}/")
             click.echo(f"  • Rename git branch ho-patch/{patch_id} → ho-detached/{patch_id} (frozen)")
             click.echo()
             if not click.confirm("Continue?", default=True):
@@ -430,7 +430,7 @@ def patch_detach(patch_id: Optional[str], force: bool) -> None:
 
         click.echo()
         click.echo(utils.Color.green(f"✓ Patch '{patch_id}' detached from release {version}"))
-        click.echo(f"  Directory moved to: {result['orphaned_path']}")
+        click.echo(f"  Directory moved to: {result['detached_path']}")
         if result.get('branch'):
             click.echo(f"  Branch frozen as: {result['branch']}")
         click.echo()

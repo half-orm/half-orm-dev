@@ -381,3 +381,32 @@ class TestEnsureActiveBranchesSynced:
         msg = str(exc_info.value)
         assert 'git push origin ho-patch/1-ahead' in msg
         assert 'ho-patch/2-diverged' in msg
+
+
+class TestMigrationMovedPaths:
+    """A directory a migration renames is renamed on each active branch
+    with that branch's own content (#66): passed as moved_paths, and kept
+    out of the files copied from ho-prod."""
+
+    def test_moved_paths_passed_and_left_out_of_the_copied_files(
+            self, mock_repo_with_migration_files):
+        mock_repo, tmp_path, migrations_root = mock_repo_with_migration_files
+        (migrations_root / "0" / "17" / "1" / "00_test_migration.py").write_text(
+            "def get_description():\n    return 'rename'\n\n"
+            "def migrate(repo):\n"
+            "    return {'moved_paths': [('Patches/orphaned', 'Patches/detached')],\n"
+            "            'sync_files': ['other.txt']}\n"
+        )
+        # What git diff --cached reports after the git mv
+        mock_repo.hgit._HGit__git_repo.git.diff.return_value = '\n'.join([
+            'Patches/orphaned/1-a/01.sql', 'Patches/detached/1-a/01.sql'])
+        mock_repo._migration_running = True
+        mgr = MigrationManager(mock_repo)
+        mgr._migrations_root = migrations_root
+
+        mgr.run_migrations(target_version="0.17.1", create_commit=True)
+
+        kwargs = mock_repo.commit_and_sync_to_active_branches.call_args[1]
+        assert kwargs['moved_paths'] == [('Patches/orphaned', 'Patches/detached')]
+        assert not [f for f in kwargs['files'] if f.startswith('Patches/')]
+        assert 'other.txt' in kwargs['files']

@@ -45,7 +45,7 @@ def release():
 
 def _remind_detached_patches(repo) -> None:
     """
-    List the detached (orphaned) patches, if any, after `release create`.
+    List the detached patches, if any, after `release create`.
 
     Attaching one is never proposed here: it is a decision of its own,
     taken with `release attach-patch` from the release branch.
@@ -53,7 +53,7 @@ def _remind_detached_patches(repo) -> None:
     detached = sorted(
         patch_id
         for patch_id, info in repo.patch_manager.get_patch_status_map().items()
-        if info.get('status') == 'orphaned'
+        if info.get('status') == 'detached'
     )
     if not detached:
         return
@@ -396,7 +396,7 @@ def release_attach_patch(patch_id: str, force: bool) -> None:
     Attach a detached patch to the current release.
 
     Run from ho-release/X.Y.Z. Adds PATCH_ID to the release as a candidate,
-    moves Patches/orphaned/PATCH_ID back to Patches/, renames ho-detached/
+    moves Patches/detached/PATCH_ID back to Patches/, renames ho-detached/
     PATCH_ID to ho-patch/PATCH_ID and merges the release branch into it.
 
     \b
@@ -432,7 +432,7 @@ def release_attach_patch(patch_id: str, force: bool) -> None:
             click.echo(f"Attaching patch '{patch_id}' to release {version}")
             click.echo("This will:")
             click.echo(f"  • Add patch to {version}-patches.toml as candidate")
-            click.echo(f"  • Move directory from Patches/orphaned/{patch_id}/ to Patches/{patch_id}/")
+            click.echo(f"  • Move directory from Patches/detached/{patch_id}/ to Patches/{patch_id}/")
             click.echo(f"  • Rename branch ho-detached/{patch_id} → ho-patch/{patch_id}")
             click.echo(f"  • Merge ho-release/{version} into ho-patch/{patch_id}")
             if not click.confirm("Continue?", default=True):

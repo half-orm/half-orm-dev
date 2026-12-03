@@ -3,10 +3,10 @@ End-to-end tests for patch detach functionality.
 
 Tests the workflow of detaching a candidate patch from its release:
 - Patch is removed from TOML file
-- Directory is moved to Patches/orphaned/
+- Directory is moved to Patches/detached/
 - Git branch is kept, renamed ho-detached/<id>, for future reattachment
 - CLI command with confirmation
-- Check command shows orphaned patches
+- Check command shows detached patches
 """
 
 import pytest
@@ -50,13 +50,13 @@ class TestPatchDetach:
         # Go to release branch to verify changes
         run(['git', 'checkout', 'ho-release/0.1.0'])
 
-        # Verify patch is in orphaned/
-        orphaned_dir = project_dir / 'Patches' / 'orphaned' / '1-feature-to-detach'
+        # Verify patch is in detached/
+        detached_dir = project_dir / 'Patches' / 'detached' / '1-feature-to-detach'
         root_dir = project_dir / 'Patches' / '1-feature-to-detach'
 
-        assert orphaned_dir.exists(), "Patch should be moved to Patches/orphaned/"
+        assert detached_dir.exists(), "Patch should be moved to Patches/detached/"
         assert not root_dir.exists(), "Patch should NOT be at root anymore"
-        assert (orphaned_dir / '01_test.sql').exists(), "SQL file should be preserved"
+        assert (detached_dir / '01_test.sql').exists(), "SQL file should be preserved"
 
     def test_detach_removes_from_toml(self, project_with_release):
         """Test that detach removes patch from TOML file."""
@@ -153,8 +153,8 @@ class TestPatchDetach:
         assert 'not found' in result.stdout.lower() or 'not found' in result.stderr.lower(), \
             "Error message should say not found"
 
-    def test_check_shows_orphaned_patches(self, project_with_release):
-        """Test that 'check' command displays orphaned patches."""
+    def test_check_shows_detached_patches(self, project_with_release):
+        """Test that 'check' command displays detached patches."""
         env = project_with_release
         run = env['run']
         project_dir = env['project_dir']
@@ -172,19 +172,19 @@ class TestPatchDetach:
         run(['git', 'checkout', 'ho-release/0.1.0'])
         run(['half_orm', 'dev', 'patch', 'detach', '5-orphan-check', '--force'])
 
-        # Run check and verify orphaned patches are shown
+        # Run check and verify detached patches are shown
         result = run(['half_orm', 'dev', 'check'])
 
         # (The patch name contains "orphan": look for the section itself.)
-        assert 'Orphaned patches' in result.stdout, "Check should list orphaned patches"
-        section = result.stdout.split('Orphaned patches', 1)[1]
-        assert '5-orphan-check' in section, "Check should show orphaned patch"
+        assert 'Detached patches' in result.stdout, "Check should list detached patches"
+        section = result.stdout.split('Detached patches', 1)[1]
+        assert '5-orphan-check' in section, "Check should show detached patch"
 
     def test_detach_from_release_records_the_patch_directory(self, project_with_release):
         """Detached from the release branch, where the patch directory is
         not: it is taken from the patch branch, so the release records the
-        patch as orphaned, with its work. The move is propagated: no branch
-        is left with both Patches/<id> and Patches/orphaned/<id>."""
+        patch as detached, with its work. The move is propagated: no branch
+        is left with both Patches/<id> and Patches/detached/<id>."""
         env = project_with_release
         run = env['run']
         project_dir = env['project_dir']
@@ -199,7 +199,7 @@ class TestPatchDetach:
         run(['half_orm', 'dev', 'patch', 'detach', '10-from-release', '--force'])
 
         for ref in ('ho-release/0.1.0', 'ho-prod', 'ho-detached/10-from-release'):
-            assert run(['git', 'show', f'{ref}:Patches/orphaned/10-from-release/01_test.sql']
+            assert run(['git', 'show', f'{ref}:Patches/detached/10-from-release/01_test.sql']
                        ).stdout == sql, ref
             assert run(['git', 'ls-tree', '-d', ref, 'Patches/10-from-release']).stdout == '', ref
         assert run(['git', 'status', '--porcelain']).stdout == ''
@@ -232,12 +232,12 @@ class TestPatchDetach:
         # Verify success message mentions the patch
         assert '6-auto-detect' in result.stdout or result.returncode == 0
 
-        # Checkout release branch to see orphaned directory
+        # Checkout release branch to see detached directory
         run(['git', 'checkout', 'ho-release/0.1.0'])
 
-        # Verify patch is in orphaned/
-        orphaned_dir = project_dir / 'Patches' / 'orphaned' / '6-auto-detect'
-        assert orphaned_dir.exists(), "Patch should be moved to orphaned/"
+        # Verify patch is in detached/
+        detached_dir = project_dir / 'Patches' / 'detached' / '6-auto-detect'
+        assert detached_dir.exists(), "Patch should be moved to detached/"
 
         # Verify patch is removed from TOML
         toml_file = project_dir / '.hop' / 'releases' / '0.1.0-patches.toml'
@@ -300,7 +300,7 @@ print(f"STATUS:{patch_info.get('status', 'NOT_FOUND')}")
             env=env['env'],
             check=False
         )
-        assert 'STATUS:orphaned' in result.stdout, "Patch should be orphaned after detach"
+        assert 'STATUS:detached' in result.stdout, "Patch should be detached after detach"
 
     def test_detach_preserves_other_patches(self, project_with_release):
         """Test that detaching one patch doesn't affect others."""
@@ -344,7 +344,7 @@ print(f"STATUS:{patch_info.get('status', 'NOT_FOUND')}")
 
         ho-prod's pre-commit hook refuses the sync commit of a detach (no
         lock is held). Cleaning up after that refusal used to restore .hop/
-        only: Patches/orphaned/<first> stayed in the working tree, untracked,
+        only: Patches/detached/<first> stayed in the working tree, untracked,
         and the second detach failed checking out the release branch, which
         tracks it ("untracked working tree files would be overwritten").
         """
@@ -375,7 +375,7 @@ print(f"STATUS:{patch_info.get('status', 'NOT_FOUND')}")
         toml = (project_dir / '.hop' / 'releases' / '0.1.0-patches.toml').read_text()
         assert '91-first' not in toml and '92-second' not in toml
         for patch_id in ('91-first', '92-second'):
-            assert (project_dir / 'Patches' / 'orphaned' / patch_id / '01_test.sql').exists()
+            assert (project_dir / 'Patches' / 'detached' / patch_id / '01_test.sql').exists()
 
     def test_detach_syncs_ho_prod_under_the_lock(self, project_with_release):
         """
@@ -399,7 +399,7 @@ print(f"STATUS:{patch_info.get('status', 'NOT_FOUND')}")
 
         prod_toml = run(['git', 'show', 'ho-prod:.hop/releases/0.1.0-patches.toml']).stdout
         assert '93-detached' not in prod_toml
-        assert run(['git', 'show', 'ho-prod:Patches/orphaned/93-detached/01_test.sql']
+        assert run(['git', 'show', 'ho-prod:Patches/detached/93-detached/01_test.sql']
                    ).stdout == "CREATE TABLE t_93 (id INT);"
         assert run(['git', 'tag', '-l', 'lock-*']).stdout == ''
         assert 'refs/tags/lock-' not in run(['git', 'ls-remote', '--tags', 'origin']).stdout

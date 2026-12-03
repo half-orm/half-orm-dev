@@ -98,23 +98,23 @@ class TestGetPatchStatusMap:
         assert "1-old-patch" in status_map
         assert status_map["1-old-patch"]["status"] == "staged"
 
-    def test_status_map_from_orphaned_directory(self, patch_manager_with_releases):
-        """Test status map reads patches from orphaned/ directory."""
+    def test_status_map_from_detached_directory(self, patch_manager_with_releases):
+        """Test status map reads patches from detached/ directory."""
         patch_mgr, repo, tmp_path, patches_dir, releases_dir = patch_manager_with_releases
 
-        # Create orphaned directory with a patch
-        orphaned_dir = patches_dir / "orphaned"
-        orphaned_dir.mkdir()
-        orphaned_patch = orphaned_dir / "1-abandoned"
-        orphaned_patch.mkdir()
-        (orphaned_patch / "README.md").write_text("# Abandoned")
+        # Create detached directory with a patch
+        detached_dir = patches_dir / "detached"
+        detached_dir.mkdir()
+        detached_patch = detached_dir / "1-abandoned"
+        detached_patch.mkdir()
+        (detached_patch / "README.md").write_text("# Abandoned")
 
         # Clear cache
         patch_mgr._patch_status_map = None
         status_map = patch_mgr.get_patch_status_map()
 
         assert "1-abandoned" in status_map
-        assert status_map["1-abandoned"]["status"] == "orphaned"
+        assert status_map["1-abandoned"]["status"] == "detached"
 
 
 class TestAddPatchToStatusCache:
@@ -200,13 +200,13 @@ class TestGetPatchDirectoryPathWithStatus:
 
         assert path == patches_dir / "staged" / "1-test"
 
-    def test_path_explicit_orphaned(self, patch_manager_with_releases):
-        """Test explicit orphaned status returns orphaned/ path."""
+    def test_path_explicit_detached(self, patch_manager_with_releases):
+        """Test explicit detached status returns detached/ path."""
         patch_mgr, repo, tmp_path, patches_dir, releases_dir = patch_manager_with_releases
 
-        path = patch_mgr.get_patch_directory_path("1-test", "orphaned")
+        path = patch_mgr.get_patch_directory_path("1-test", "detached")
 
-        assert path == patches_dir / "orphaned" / "1-test"
+        assert path == patches_dir / "detached" / "1-test"
 
     def test_path_from_cache(self, patch_manager_with_releases):
         """Test path uses cache when no status provided."""
