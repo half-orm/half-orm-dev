@@ -792,6 +792,62 @@
   
   
     <li class="md-nav__item">
+      <a href="guides/hotfix/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Hotfix
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="guides/staging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Staging server
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="guides/migrate/" class="md-nav__link">
         
   
@@ -1087,17 +1143,19 @@
 <a href="https://pepy.tech/projects/half-orm-dev"><img alt="PyPI Downloads" src="https://static.pepy.tech/personalized-badge/half-orm-dev?period=total&amp;units=INTERNATIONAL_SYSTEM&amp;left_color=BLACK&amp;right_color=GREEN&amp;left_text=downloads"></a></p>
 <div class="admonition warning">
 <p class="admonition-title">half-orm-dev is in alpha development phase</p>
-<p><strong>Only the latest alpha is supported.</strong> Upgrade regularly: each version
-migrates projects from the previous ones (<code>half_orm dev migrate</code>), but
-migrations from older alphas are best effort, and older alphas receive no
-fixes. In particular, half-orm-dev 0.17 relies on half-orm 0.17, which is
-no longer maintained.</p>
+<p><strong>Only the latest alpha is supported</strong>, and this documentation describes
+it. Upgrade regularly: each version migrates projects from the previous
+ones (<code>half_orm dev migrate</code>, see
+<a href="guides/migrate/">Upgrading half-orm-dev</a>); older alphas receive no
+fixes.</p>
 <p>Please report any issues at
 <a href="https://github.com/half-orm/half-orm-dev/issues">GitHub Issues</a>.</p>
 </div>
 <h2 id="what-it-does">What it does<a class="headerlink" href="#what-it-does" title="Permanent link">¶</a></h2>
-<p>half-orm-dev manages the life of a PostgreSQL database and of the halfORM
-package generated from it, with Git as the only source of truth.</p>
+<p><a href="https://half-orm.github.io/half-orm/latest/">halfORM</a> maps the tables of a
+PostgreSQL database to Python classes, without describing them in Python: the
+database is the model. half-orm-dev manages the life of that database and of
+the package generated from it, with Git as the only source of truth.</p>
 <ul>
 <li><strong>A patch is a database change</strong>: SQL and Python files in
   <code>Patches/&lt;patch_id&gt;/</code>, developed on their own branch <code>ho-patch/&lt;patch_id&gt;</code>,

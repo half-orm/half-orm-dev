@@ -41,11 +41,19 @@
          <lastmod>2026-12-03</lastmod>
     </url>
     <url>
+         <loc>https://half-orm.github.io/half-orm-dev/dev/guides/hotfix/</loc>
+         <lastmod>2026-12-03</lastmod>
+    </url>
+    <url>
          <loc>https://half-orm.github.io/half-orm-dev/dev/guides/migrate/</loc>
          <lastmod>2026-12-03</lastmod>
     </url>
     <url>
          <loc>https://half-orm.github.io/half-orm-dev/dev/guides/production/</loc>
+         <lastmod>2026-12-03</lastmod>
+    </url>
+    <url>
+         <loc>https://half-orm.github.io/half-orm-dev/dev/guides/staging/</loc>
          <lastmod>2026-12-03</lastmod>
     </url>
     <url>

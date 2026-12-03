@@ -788,6 +788,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../hotfix/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Hotfix
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../staging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Staging server
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../migrate/" class="md-nav__link">
         
   
@@ -1073,8 +1129,8 @@ patch number reservations and branch locks there, as it would on a server.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>git<span class="w"> </span>init<span class="w"> </span>--bare<span class="w"> </span>~/repos/myproject.git
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>half_orm<span class="w"> </span>dev<span class="w"> </span>init<span class="w"> </span>myproject<span class="w"> </span>--git-origin<span class="w"> </span>~/repos/myproject.git
 </code></pre></div>
-<p>This is how half-orm-dev's own end-to-end tests run. Keep in mind that the
-bare repository is then your only copy besides the working tree: back it up.</p>
+<p>The bare repository is then your only copy besides the working tree: back
+it up.</p>
 <h2 id="changing-the-origin">Changing the origin<a class="headerlink" href="#changing-the-origin" title="Permanent link">¶</a></h2>
 <p>To move the project to a server, push it there, then:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>half_orm<span class="w"> </span>dev<span class="w"> </span>set-git-origin<span class="w"> </span>git@github.com:user/myproject.git

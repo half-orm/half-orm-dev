@@ -566,6 +566,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#fixing-or-abandoning-a-patch" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixing or abandoning a patch
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#branches" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -603,6 +614,17 @@
     <span class="md-ellipsis">
       
         Tests block integration
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-projects-python" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The project's Python
       
     </span>
   </a>
@@ -829,6 +851,62 @@
     
   
     Production
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/hotfix/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Hotfix
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/staging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Staging server
   
 
     
@@ -1095,6 +1173,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#fixing-or-abandoning-a-patch" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fixing or abandoning a patch
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#branches" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1132,6 +1221,17 @@
     <span class="md-ellipsis">
       
         Tests block integration
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-projects-python" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The project's Python
       
     </span>
   </a>
@@ -1253,6 +1353,14 @@ the candidates left in the release are detached: they become orphaned.</p>
 </tr>
 </tbody>
 </table>
+<h2 id="fixing-or-abandoning-a-patch">Fixing or abandoning a patch<a class="headerlink" href="#fixing-or-abandoning-a-patch" title="Permanent link">¶</a></h2>
+<p>A <strong>staged</strong> patch is not edited: it was validated as it is, and its merge
+commit is recorded. A fix is a new patch, in the same release if it is still
+in preparation.</p>
+<p>A <strong>candidate</strong> that is abandoned is detached (<code>patch detach</code>). There is no
+command to delete a patch: it stays in <code>Patches/orphaned/</code>, its branch
+<code>ho-detached/&lt;id&gt;</code> is kept, and its number remains taken. It can be attached
+to a release later (see <a href="../guides/detached-patches/">Detached patches</a>).</p>
 <h2 id="branches">Branches<a class="headerlink" href="#branches" title="Permanent link">¶</a></h2>
 <table>
 <thead>
@@ -1270,7 +1378,7 @@ the candidates left in the release are detached: they become orphaned.</p>
 </tr>
 <tr>
 <td><code>ho-release/X.Y.Z</code></td>
-<td>Integration branch of a release: staged patches are merged into it.</td>
+<td>Integration branch of a release, or of a hotfix of production version X.Y.Z (<a href="../guides/hotfix/">Hotfix</a>): staged patches are merged into it.</td>
 <td>Until <code>promote prod</code> (or <code>promote hotfix</code>)</td>
 </tr>
 <tr>
@@ -1290,7 +1398,7 @@ the candidates left in the release are detached: they become orphaned.</p>
 </tr>
 <tr>
 <td><code>ho-prod-X.Y.Z</code></td>
-<td>The state of production version X.Y.Z, for <code>upgrade</code> and <code>rollback</code>.</td>
+<td>The state of production version X.Y.Z (or <code>X.Y.Z.postN</code>, a hotfix), for <code>upgrade</code> and <code>rollback</code>.</td>
 <td>The three latest are kept</td>
 </tr>
 </tbody>
@@ -1348,6 +1456,17 @@ merges the patch into the release, replays the release, checks that
 <p>The tests run as soon as the project has a <code>tests/</code> directory or a test
 configuration file; a failing test blocks the merge. If <code>pytest</code> is not
 installed, the merge goes on with a warning.</p>
+<h2 id="the-projects-python">The project's Python<a class="headerlink" href="#the-projects-python" title="Permanent link">¶</a></h2>
+<p>The <code>.py</code> files of the patches and of <code>bootstrap/</code> run with the project's
+own Python when the project has a <code>.venv</code> at its root, and with the Python of
+half-orm-dev otherwise.</p>
+<p><code>clone</code> creates that <code>.venv</code> when the project has a <code>requirements.txt</code>, with
+the project installed in it; you can also create it yourself. While a <code>.venv</code>
+exists, <code>patch apply</code> and <code>upgrade</code> reinstall the dependencies whenever
+<code>pyproject.toml</code> or <code>requirements.txt</code> changed, before running any script:
+a release that adds a dependency brings it in before its scripts need it.
+In production, <code>upgrade</code> also keeps a copy of <code>.venv</code> to restore it if the
+upgrade fails (see <a href="../guides/production/#project-dependencies">Production</a>).</p>
 <h2 id="working-together">Working together<a class="headerlink" href="#working-together" title="Permanent link">¶</a></h2>
 <p>All developers share the <strong>origin</strong> repository recorded in <code>.hop/config</code>
 (<code>git_origin</code>). half-orm-dev relies on it:</p>
@@ -1358,11 +1477,24 @@ installed, the merge goes on with a warning.</p>
   branch) first pushes a tag <code>lock-&lt;branch&gt;-&lt;timestamp&gt;</code>, and removes it at
   the end. A lock older than its timeout (30 minutes by default) is
   considered stale and removed.</li>
+<li><strong>Up to date before changing anything</strong>: such a command refuses to run
+  with uncommitted changes. Once it holds the lock, it fetches the origin and
+  brings every local <code>ho-*</code> branch up to date with it (creating those you do
+  not have yet). It stops only on what needs you: a shared branch with
+  commits that are not on the origin, a branch that has diverged, or an
+  origin it cannot reach.</li>
 <li><strong><code>.hop/</code> is the same on every branch</strong>: when a command changes it (a
   patch added to a release, a promotion, a migration), the change is
   committed on every active branch (<code>ho-prod</code>, <code>ho-release/*</code>, <code>ho-patch/*</code>)
   and pushed. If this is interrupted, <code>half_orm dev recover</code> completes it.</li>
 </ul>
+<div class="admonition warning">
+<p class="admonition-title">Not implemented yet (<a href="https://github.com/half-orm/half-orm-dev/issues/70">#70</a>)</p>
+<p>Today the command updates <code>ho-prod</code> and fetches the other branches
+<em>before</em> taking the lock, and goes on if the origin cannot be reached.
+<code>patch create</code> refuses when the release branch is behind the origin, and
+<code>patch merge</code> asks whether to pull the patch branch.</p>
+</div>
 <p>A clone whose <code>origin</code> is another repository is a <em>mirror</em>: it can apply
 patches but pushes nothing. See <a href="../guides/git-origin/">Git origin and mirrors</a>.</p>
 <h2 id="git-hooks">Git hooks<a class="headerlink" href="#git-hooks" title="Permanent link">¶</a></h2>

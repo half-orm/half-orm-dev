@@ -701,6 +701,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../../guides/hotfix/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Hotfix
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/staging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Staging server
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../guides/migrate/" class="md-nav__link">
         
   
@@ -1220,6 +1276,9 @@ so building the site needs no LaTeX.</p>
 <p>The Commands page is generated from the Click help of the commands
 (<code>half_orm_dev/cli/reference.py</code>): a help text is documentation, keep it
 right. A change visible to users updates the page that describes it.</p>
+<p>The guides describe some behaviour before it is implemented, under a
+<strong>"Not implemented yet"</strong> note naming its issue. The change that implements
+it removes the note (<code>grep -rn "Not implemented yet" docs/</code>).</p>
 <h2 id="code">Code<a class="headerlink" href="#code" title="Permanent link">¶</a></h2>
 <ul>
 <li>Command modules (<code>half_orm_dev/cli/commands/</code>) stay thin: options, a call

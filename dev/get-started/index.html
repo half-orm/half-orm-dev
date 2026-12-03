@@ -838,6 +838,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../guides/hotfix/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Hotfix
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/staging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Staging server
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guides/migrate/" class="md-nav__link">
         
   
@@ -1322,8 +1378,8 @@ patch and merge again.</p>
 are saved in <code>.hop/model/</code>, the tag <code>v0.1.0</code> and the branch <code>ho-prod-0.1.0</code>
 are created, and the release and staged branches are deleted. You are back
 on <code>ho-prod</code>; the next cycle starts with <code>release create</code>. A
-<code>release promote rc</code> before it would tag a release candidate <code>v0.1.0-rc1</code>;
-it is optional.</p>
+<code>release promote rc</code> before it would tag a release candidate <code>v0.1.0-rc1</code>,
+for a <a href="../guides/staging/">staging server</a>; it is optional.</p>
 <p>On a production server, the project is cloned with <code>--production</code> and
 upgraded with <code>half_orm dev upgrade</code>: see <a href="../guides/production/">Production</a>.</p>
 <h2 id="join-an-existing-project">Join an existing project<a class="headerlink" href="#join-an-existing-project" title="Permanent link">¶</a></h2>
@@ -1335,13 +1391,7 @@ upgraded with <code>half_orm dev upgrade</code>: see <a href="../guides/producti
 database and restores it from the production schema, then runs the <code>bootstrap/</code> scripts (see
 <a href="../guides/bootstrap/">Bootstrap data</a>). When the project has a
 <code>requirements.txt</code>, it also creates a <code>.venv</code> with the project installed in
-it.</p>
-<p>Whenever a <code>.venv</code> exists (made by <code>clone</code> or by hand), <code>patch apply</code> and
-<code>upgrade</code> reinstall the dependencies when <code>pyproject.toml</code> or
-<code>requirements.txt</code> changed, and run the patches' Python files with its
-interpreter. A release that adds a dependency therefore brings it in before
-its scripts run. Without <code>.venv</code>, Python files run with the interpreter of
-half-orm-dev.</p>
+it (see <a href="../concepts/#the-projects-python">The project's Python</a>).</p>
 <p>From there, <code>patch create</code> works from any branch: on a release branch, the
 patch goes into that release; elsewhere, half-orm-dev asks which release
 (see <a href="../commands/#half_orm-dev-patch-create"><code>patch create</code></a>).</p>

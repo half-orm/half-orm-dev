@@ -703,6 +703,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../guides/hotfix/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Hotfix
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/staging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Staging server
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guides/migrate/" class="md-nav__link">
         
   
@@ -1142,10 +1198,21 @@ run <code>half_orm dev patch apply</code> to rebuild the database.</p>
 <h2 id="creating-a-patch">Creating a patch<a class="headerlink" href="#creating-a-patch" title="Permanent link">¶</a></h2>
 <p><strong>"Repository has uncommitted changes. Commit or stash changes before creating patch."</strong>
 Commit or stash, then retry.</p>
-<p><strong>"ho-release/X.Y.Z is behind origin/ho-release/X.Y.Z"</strong> (or <em>ahead</em>, or
-<em>has diverged</em>)
-The release branch must match the origin before a patch is added to it. Pull
-(<code>git pull origin ho-release/X.Y.Z</code>), push, or rebase as the message says.</p>
+<p><strong>A branch "is ahead of" or "has diverged from" the origin</strong>
+A command that changes the origin first brings your <code>ho-*</code> branches up to
+date, but cannot decide for you when a shared branch (<code>ho-prod</code>,
+<code>ho-release/*</code>) carries commits that are not on the origin, or when a branch
+has diverged: only half-orm-dev commits on shared branches. Find the commits
+(<code>git log origin/&lt;branch&gt;..&lt;branch&gt;</code>), move them to a patch branch if they
+are yours, reset the branch to the origin
+(<code>git reset --hard origin/&lt;branch&gt;</code>, on that branch), and run the command
+again.</p>
+<div class="admonition warning">
+<p class="admonition-title">Not implemented yet (<a href="https://github.com/half-orm/half-orm-dev/issues/70">#70</a>)</p>
+<p>Today <code>patch create</code> also refuses when the release branch is only
+<em>behind</em> the origin ("ho-release/X.Y.Z is behind origin/ho-release/X.Y.Z"):
+pull it (<code>git pull origin ho-release/X.Y.Z</code>) and run it again.</p>
+</div>
 <p><strong>"Patch number N is used by patch … "</strong>
 The number is reserved by another patch, named in the message. Resume it if it
 is in a release in progress, attach it again if it is detached

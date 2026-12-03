@@ -799,6 +799,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../hotfix/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Hotfix
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../staging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Staging server
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../migrate/" class="md-nav__link">
         
   
@@ -1096,11 +1152,18 @@ keeps <code>.hop/</code> identical on every active branch (see
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>half_orm<span class="w"> </span>dev<span class="w"> </span>release<span class="w"> </span>create<span class="w"> </span>minor<span class="w">          </span><span class="c1"># ho-release/1.4.0</span>
 </code></pre></div>
 <p>Each developer then creates a patch, from any branch:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>git<span class="w"> </span>fetch
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>half_orm<span class="w"> </span>dev<span class="w"> </span>patch<span class="w"> </span>create<span class="w"> </span><span class="m">456</span>-dashboard<span class="w"> </span>--release<span class="w"> </span><span class="m">1</span>.4.0
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="c1"># ... write Patches/456-dashboard/, apply, code, test, commit ...</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>half_orm<span class="w"> </span>dev<span class="w"> </span>patch<span class="w"> </span>merge
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>half_orm<span class="w"> </span>dev<span class="w"> </span>patch<span class="w"> </span>create<span class="w"> </span><span class="m">456</span>-dashboard<span class="w"> </span>--release<span class="w"> </span><span class="m">1</span>.4.0
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="c1"># ... write Patches/456-dashboard/, apply, code, test, commit ...</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>half_orm<span class="w"> </span>dev<span class="w"> </span>patch<span class="w"> </span>merge
 </code></pre></div>
+<p>No <code>git pull</code> is needed first: every command that changes the origin
+brings your branches up to date with it (see
+<a href="../../concepts/#working-together">Concepts</a>).</p>
+<div class="admonition warning">
+<p class="admonition-title">Not implemented yet (<a href="https://github.com/half-orm/half-orm-dev/issues/70">#70</a>)</p>
+<p>Today <code>patch create</code> refuses when your release branch is behind the
+origin: pull it (<code>git pull origin ho-release/1.4.0</code>) and run it again.</p>
+</div>
 <p>Another developer does the same with <code>789-reports</code>. When <code>456-dashboard</code> is
 merged first, its files land in <code>Patches/staged/456-dashboard/</code> on every
 active branch, <code>ho-patch/789-reports</code> included. The next <code>patch apply</code> on

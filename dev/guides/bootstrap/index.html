@@ -766,6 +766,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../hotfix/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Hotfix
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../staging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Staging server
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../migrate/" class="md-nav__link">
         
   
@@ -1026,7 +1082,7 @@ what is specific to it: an initial admin account, a per-site secret, local
 settings.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>bootstrap/
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>├── 01-site-settings.sql
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>└── 02-admin-account.py
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>└── 02-owner.py
 </code></pre></div>
 <p>They run <strong>once</strong>, at <code>half_orm dev clone</code>, after the database has been
 restored from the production schema, in the alphabetical order of their
@@ -1034,11 +1090,12 @@ names. <code>.sql</code> files are run on the open connection.</p>
 <p>A <code>.py</code> file can define <code>run(model)</code>: it is then called with the halfORM model
 of the project, on the open connection. The project root is on the Python
 path, so the generated package can be imported:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">blog.public.users</span><span class="w"> </span><span class="kn">import</span> <span class="n">Users</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">blog.blog.author</span><span class="w"> </span><span class="kn">import</span> <span class="n">Author</span>
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
 <a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="k">def</span><span class="w"> </span><span class="nf">run</span><span class="p">(</span><span class="n">model</span><span class="p">):</span>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>    <span class="n">Users</span><span class="p">(</span><span class="n">username</span><span class="o">=</span><span class="s1">'admin'</span><span class="p">)</span><span class="o">.</span><span class="n">ho_insert</span><span class="p">()</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="w">    </span><span class="sd">"""The owner of this blog: each instance has its own."""</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>    <span class="n">Author</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s1">'owner'</span><span class="p">)</span><span class="o">.</span><span class="n">ho_insert</span><span class="p">()</span>
 </code></pre></div>
 <p>A file without <code>run(model)</code> is run as a script. When the project has a
 <code>requirements.txt</code>, every Python file is run with the interpreter of the
