@@ -15,13 +15,23 @@ A **release** is a version `X.Y.Z` of the database, made of patches. It is
 created with `release create patch|minor|major`, from the latest production
 version. Several releases can be in preparation at once (say 1.3.6 and
 1.4.0); they reach production in increasing order, and a patch cannot be
-merged into a release while a smaller one still holds patches.
+merged into a release while a smaller one still holds patches. When a
+release reaches production, the promotion merges `ho-prod` into the
+branches of the releases still in preparation, which start from it.
+
+!!! warning "Not implemented yet ([#72](https://github.com/half-orm/half-orm-dev/issues/72))"
+
+    Today the promotion only copies `.hop/` to the other release branches:
+    the schema of the new production version reaches them, but not the code
+    of the promoted release.
 
 The version of a new release is computed from the production version
 only: with 1.3.5 in production, `patch` gives 1.3.6, `minor` 1.4.0 and
 `major` 2.0.0, whatever is already in preparation. There is therefore at
 most one release in preparation per level, three in all, and `release
-create` refuses a level that already has its release.
+create` refuses a level that already has its release. A
+[hotfix](guides/hotfix.md) is the only exception: it is a release of the
+version in production, made while the others are in preparation.
 
 ## Life cycle of a patch
 

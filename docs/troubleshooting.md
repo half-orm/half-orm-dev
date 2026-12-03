@@ -26,11 +26,21 @@ Commit or stash, then retry.
 A command that changes the origin first brings your `ho-*` branches up to
 date, but cannot decide for you when a shared branch (`ho-prod`,
 `ho-release/*`) carries commits that are not on the origin, or when a branch
-has diverged: only half-orm-dev commits on shared branches. Find the commits
-(`git log origin/<branch>..<branch>`), move them to a patch branch if they
-are yours, reset the branch to the origin
-(`git reset --hard origin/<branch>`, on that branch), and run the command
-again.
+has diverged: only half-orm-dev commits on shared branches. To put the
+branch back on the origin without losing anything:
+
+1. Look at the commits that are not on the origin:
+   `git log origin/<branch>..<branch>`.
+2. Keep them on a branch of their own: `git branch keep-<branch> <branch>`.
+3. On the branch, reset it to the origin:
+   `git reset --hard origin/<branch>`. This also discards the uncommitted
+   changes of the working tree; there are none, since the command refuses to
+   run with them.
+4. Run the command again.
+
+The commits stay on `keep-<branch>`. Bring those you need into a patch
+(`git cherry-pick <commit>` on its `ho-patch/*` branch), then delete it:
+`git branch -D keep-<branch>`.
 
 !!! warning "Not implemented yet ([#70](https://github.com/half-orm/half-orm-dev/issues/70))"
 
