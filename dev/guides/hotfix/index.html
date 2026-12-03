@@ -1229,14 +1229,16 @@ version in production is the one reopened.</p>
 is developed and tested against what runs in production, without the patches
 of the releases in preparation.</p>
 <h2 id="publish-it">Publish it<a class="headerlink" href="#publish-it" title="Permanent link">¶</a></h2>
-<p>From <code>ho-release/1.3.5</code>, once every patch of the hotfix is staged:</p>
+<p>Once every patch of the hotfix is staged, from any branch:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>half_orm<span class="w"> </span>dev<span class="w"> </span>release<span class="w"> </span>promote<span class="w"> </span>hotfix
 </code></pre></div>
-<p>As <code>promote prod</code> does for a release, it merges the hotfix into <code>ho-prod</code>,
-writes <code>1.3.5.post1.txt</code>, the schema and data of the new version
-(<code>schema-1.3.5.post1.sql</code>, <code>data-1.3.5.post1.sql</code>, to which <code>schema.sql</code> now
-points), tags <code>v1.3.5.post1</code>, creates the branch <code>ho-prod-1.3.5.post1</code>, and
-deletes <code>ho-release/1.3.5</code>. You are left on <code>ho-prod</code>.</p>
+<p>It runs <code>promote prod</code> with the version <code>1.3.5.post1</code>: it refuses candidate
+patches, replays the patches of the hotfix on the production schema, merges
+the hotfix into <code>ho-prod</code>, writes <code>1.3.5.post1.txt</code>, the schema and data of
+the new version (<code>schema-1.3.5.post1.sql</code>, <code>data-1.3.5.post1.sql</code>, to which
+<code>schema.sql</code> now points), tags <code>v1.3.5.post1</code>, creates the branch
+<code>ho-prod-1.3.5.post1</code>, and deletes <code>ho-release/1.3.5</code> and the <code>ho-staged/*</code>
+branches of the hotfix. You are left on <code>ho-prod</code>.</p>
 <h2 id="the-releases-in-preparation">The releases in preparation<a class="headerlink" href="#the-releases-in-preparation" title="Permanent link">¶</a></h2>
 <p>The hotfix is now part of production, so the releases in preparation start
 from it, as after any <code>promote prod</code>: their <code>patch apply</code> restores

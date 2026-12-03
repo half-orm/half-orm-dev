@@ -1947,8 +1947,10 @@ are then created and merged as usual, and the hotfix is published with
 <p>Promote a release to RC, production, or hotfix.</p>
 <p>rc and prod promote the smallest release in preparation (the smallest
 X.Y.Z with a .hop/releases/X.Y.Z-patches.toml): releases reach
-production in order. Both rebuild the database from the production
-schema and apply the release's patches before committing anything.</p>
+production in order. hotfix promotes the production version reopened
+by <code>release hotfix</code>. All three rebuild the database from the
+production schema and apply the release's patches before committing
+anything.</p>
 <p><strong>TARGET</strong></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-47-1" name="__codelineno-47-1" href="#__codelineno-47-1"></a>rc      Release candidate: writes X.Y.Z-rcN.txt (the staged patches)
 <a id="__codelineno-47-2" name="__codelineno-47-2" href="#__codelineno-47-2"></a>        on ho-release/X.Y.Z and tags it vX.Y.Z-rcN. Optional; may
@@ -1960,12 +1962,14 @@ schema and apply the release's patches before committing anything.</p>
 <a id="__codelineno-47-8" name="__codelineno-47-8" href="#__codelineno-47-8"></a>        ho-prod-X.Y.Z (the three latest are kept), and deletes
 <a id="__codelineno-47-9" name="__codelineno-47-9" href="#__codelineno-47-9"></a>        ho-release/X.Y.Z and the ho-staged/* branches of the
 <a id="__codelineno-47-10" name="__codelineno-47-10" href="#__codelineno-47-10"></a>        release.
-<a id="__codelineno-47-11" name="__codelineno-47-11" href="#__codelineno-47-11"></a>hotfix  Promotes a release reopened by `release hotfix`. Run from
-<a id="__codelineno-47-12" name="__codelineno-47-12" href="#__codelineno-47-12"></a>        ho-release/X.Y.Z, with no candidate patch left. Merges it
-<a id="__codelineno-47-13" name="__codelineno-47-13" href="#__codelineno-47-13"></a>        into ho-prod, writes schema-X.Y.Z.postN.sql,
-<a id="__codelineno-47-14" name="__codelineno-47-14" href="#__codelineno-47-14"></a>        data-X.Y.Z.postN.sql (schema.sql points to them) and
-<a id="__codelineno-47-15" name="__codelineno-47-15" href="#__codelineno-47-15"></a>        X.Y.Z.postN.txt, tags vX.Y.Z.postN, creates
-<a id="__codelineno-47-16" name="__codelineno-47-16" href="#__codelineno-47-16"></a>        ho-prod-X.Y.Z.postN and deletes the release branch.
+<a id="__codelineno-47-11" name="__codelineno-47-11" href="#__codelineno-47-11"></a>hotfix  Production of the version reopened by `release hotfix`,
+<a id="__codelineno-47-12" name="__codelineno-47-12" href="#__codelineno-47-12"></a>        as X.Y.Z.postN, the way prod does it: refused while a
+<a id="__codelineno-47-13" name="__codelineno-47-13" href="#__codelineno-47-13"></a>        candidate patch is left. Merges ho-release/X.Y.Z into
+<a id="__codelineno-47-14" name="__codelineno-47-14" href="#__codelineno-47-14"></a>        ho-prod, writes schema-X.Y.Z.postN.sql,
+<a id="__codelineno-47-15" name="__codelineno-47-15" href="#__codelineno-47-15"></a>        data-X.Y.Z.postN.sql and X.Y.Z.postN.txt, tags
+<a id="__codelineno-47-16" name="__codelineno-47-16" href="#__codelineno-47-16"></a>        vX.Y.Z.postN, creates ho-prod-X.Y.Z.postN, and deletes
+<a id="__codelineno-47-17" name="__codelineno-47-17" href="#__codelineno-47-17"></a>        ho-release/X.Y.Z and the ho-staged/* branches of the
+<a id="__codelineno-47-18" name="__codelineno-47-18" href="#__codelineno-47-18"></a>        hotfix.
 </code></pre></div>
 <p><strong>Examples</strong></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-48-1" name="__codelineno-48-1" href="#__codelineno-48-1"></a>$ half_orm dev release promote rc
