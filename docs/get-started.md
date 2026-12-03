@@ -4,9 +4,22 @@ This page takes a new project from an empty database to its first production
 release, then shows how a second developer joins it. The whole cycle is drawn
 in [Concepts](concepts.md#the-whole-cycle).
 
-You need PostgreSQL access with the right to create a database, and an empty
-Git repository to serve as origin (on a forge, or a bare repository on your
-disk: see [Git origin and mirrors](guides/git-origin.md)).
+## Before you start
+
+You need:
+
+- a PostgreSQL role allowed to create a database;
+- an empty Git repository to serve as origin: on a forge, or a bare
+  repository on your disk (see [Git origin and mirrors](guides/git-origin.md));
+- a directory where halfORM keeps the connection settings of each database,
+  given by `HALFORM_CONF_DIR`. It defaults to `/etc/half_orm`, which an
+  ordinary user cannot write to, so set it, for instance in your shell
+  profile:
+
+```bash
+mkdir -p ~/.half_orm && chmod 700 ~/.half_orm
+export HALFORM_CONF_DIR=~/.half_orm
+```
 
 ## Create the project
 
@@ -14,6 +27,13 @@ disk: see [Git origin and mirrors](guides/git-origin.md)).
 half_orm dev init blog --git-origin git@github.com:user/blog.git
 cd blog
 ```
+
+`init` asks for the database user (your login by default) and its password,
+and saves them in `$HALFORM_CONF_DIR/blog`, the password in clear text: keep
+that directory private, or leave the password empty if PostgreSQL
+authenticates you by your login (`peer`). The server is taken from `PGHOST`
+and `PGPORT` (default `localhost:5432`); `--host`, `--port`, `--user` and
+`--password` give them on the command line.
 
 `blog` is the name of the database, of the directory and of the Python
 package. `init` creates the database if needed and installs the half-orm-dev
@@ -69,24 +89,65 @@ half_orm dev patch apply
 
 `patch apply` rebuilds the database: it restores the production schema,
 replays the patches already merged into the release, applies yours, and
-regenerates the package. The table now has its class `Author` in
-`blog/blog/author.py` (package `blog`, schema `blog`), and a generated test in
-`tests/blog/author/`. Run it
-as often as you change the patch: the database is never edited by hand.
+regenerates the package. Run it as often as you change the patch: the
+database is never edited by hand.
 
-Business code goes into the generated module, between the lines
-`#>>> PLACE YOUR CODE BELOW...` and `#<<< PLACE YOUR CODE ABOVE...` or at the
-end of the file: that is what regeneration preserves. Tests go next to the
-generated one:
+The table now has its class `Author`, in the module `blog/blog/author.py`
+(package `blog`, schema `blog`). Abridged:
+
+```python
+from blog import MODEL, ho_baseclasses
+#>>> PLACE YOUR CODE BELOW THIS LINE. DO NOT REMOVE THIS LINE!
+
+#<<< PLACE YOUR CODE ABOVE THIS LINE. DO NOT REMOVE THIS LINE!
+
+@register
+class Author(ho_baseclasses.BC_BlogAuthor):
+    """
+    SCHEMA: blog
+    TABLE: author
+
+    FIELDS:
+    - id:   (uuid) NOT NULL
+    - name: (text) NOT NULL
+
+    PRIMARY KEY (id)
+    UNIQUE CONSTRAINT (name)
+    """
+
+    #>>> PLACE YOUR CODE BELOW THIS LINE. DO NOT REMOVE THIS LINE!
+    #<<< PLACE YOUR CODE ABOVE THIS LINE. DO NOT REMOVE THIS LINE!
+    def __init__(self, id: 'typing.Optional[uuid.UUID]'=None, name: 'typing.Optional[str]'=None, **kwargs):
+        super().__init__(id=id, name=name, **kwargs)
+        ...
+```
+
+`patch apply` rewrites this file each time, keeping only what is between the
+`#>>>` and `#<<<` lines, or at the end of the file: that is where business
+code goes (imports, methods of `Author`). The columns are those of the
+docstring; how to query and modify a table is the subject of the
+[halfORM documentation](https://half-orm.github.io/half-orm/latest/).
+
+`patch apply` also generated a test, `tests/blog/author/test_blog_author.py`.
+Yours go next to it. Tests run on the development database: a test that
+writes must clean up behind it, or the next run finds its rows there.
 
 ```bash
 cat > tests/blog/author/test_blog_author_methods.py << 'EOF'
+import pytest
 from blog.blog.author import Author
 
 
-def test_insert_author():
+@pytest.fixture
+def alice():
+    """An author, deleted after the test: the database stays as it was."""
     author = Author(name='alice').ho_insert()
-    assert author['name'] == 'alice'
+    yield author
+    Author(id=author['id']).ho_delete()
+
+
+def test_author_is_unique_by_name(alice):
+    assert Author(name='alice').ho_count() == 1
 EOF
 pytest
 ```
@@ -104,7 +165,7 @@ git commit -m "Add the author table"
 half_orm dev patch merge
 ```
 
-On a temporary branch, half-orm-dev merges the patch into the release,
+Once you confirm, on a temporary branch, half-orm-dev merges the patch into the release,
 replays the release with it (`patch apply` must not change any file: the
 generated code must be up to date), and runs `pytest`. If everything passes,
 the patch is merged into `ho-release/0.1.0` and becomes *staged*, and its
@@ -133,7 +194,8 @@ half_orm dev release promote prod
 
 The release is merged into `ho-prod`. The schema and data of version 0.1.0
 are saved in `.hop/model/`, the tag `v0.1.0` and the branch `ho-prod-0.1.0`
-are created, and the release and staged branches are deleted. A
+are created, and the release and staged branches are deleted. You are back
+on `ho-prod`; the next cycle starts with `release create`. A
 `release promote rc` before it would tag a release candidate `v0.1.0-rc1`;
 it is optional.
 
@@ -147,8 +209,9 @@ half_orm dev clone git@github.com:user/blog.git
 cd blog
 ```
 
-`clone` creates the local database and restores it from the production
-schema, then runs the `bootstrap/` scripts (see
+The second developer needs the same [prerequisites](#before-you-start):
+`clone` asks for their own database user and password. It creates the local
+database and restores it from the production schema, then runs the `bootstrap/` scripts (see
 [Bootstrap data](guides/bootstrap.md)). When the project has a
 `requirements.txt`, it also creates a `.venv` with the project installed in
 it.

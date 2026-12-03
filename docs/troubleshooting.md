@@ -4,6 +4,19 @@ The messages below are those half-orm-dev prints; most of them already give
 the command to run. When in doubt, `half_orm dev` alone shows the state of the
 repository, and `half_orm dev check` repairs its configuration.
 
+## First steps
+
+**"Configuration directory /etc/half_orm is not writable"**
+halfORM keeps the connection settings of each database in
+`HALFORM_CONF_DIR`, `/etc/half_orm` by default. Point it to a directory of
+yours (`export HALFORM_CONF_DIR=~/.half_orm`) and run the command again; see
+[Get started](get-started.md#before-you-start).
+
+**A test passes once, then fails with "duplicate key value violates unique constraint"**
+Tests run on the development database, and the first run left its rows
+there. Clean up in the test (a fixture that deletes what it inserted), or
+run `half_orm dev patch apply` to rebuild the database.
+
 ## Creating a patch
 
 **"Repository has uncommitted changes. Commit or stash changes before creating patch."**

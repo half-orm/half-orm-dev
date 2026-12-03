@@ -38,6 +38,8 @@ half_orm dev --help
 ## Quick start
 
 ```bash
+export HALFORM_CONF_DIR=~/.half_orm   # connection settings (default /etc/half_orm)
+mkdir -p $HALFORM_CONF_DIR
 half_orm dev init myproject --git-origin git@github.com:user/myproject.git
 cd myproject
 half_orm dev release create minor      # ho-release/0.1.0
