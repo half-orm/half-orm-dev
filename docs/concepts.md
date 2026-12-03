@@ -23,13 +23,6 @@ only: with 1.3.5 in production, `patch` gives 1.3.6, `minor` 1.4.0 and
 most one release in preparation per level, three in all, and `release
 create` refuses a level that already has its release.
 
-!!! warning "Not implemented yet ([#71](https://github.com/half-orm/half-orm-dev/issues/71))"
-
-    Today a second `release create` of the same level does not refuse: it
-    empties the `X.Y.Z-patches.toml` of the release in preparation, commits
-    and pushes it, then fails because `ho-release/X.Y.Z` exists. Do not run
-    it: the release loses its patches.
-
 ## Life cycle of a patch
 
 ```mermaid

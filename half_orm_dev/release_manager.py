@@ -2294,6 +2294,12 @@ class ReleaseManager:
         version = self._calculate_next_version(level)
         release_branch = f"ho-release/{version}"
 
+        # The version only depends on production: a level that already has
+        # its release in preparation would get the same version, and
+        # create_empty() would wipe that release's patches. Refuse before
+        # changing anything.
+        self._ensure_release_not_in_preparation(level, version, release_branch)
+
         # Ensure we're on ho-prod (unless we just initialized and are already there)
         if not was_initialized or self._repo.hgit.branch != "ho-prod":
             try:
@@ -2341,6 +2347,37 @@ class ReleaseManager:
             'patches_file': str(release_file.file_path)
         }
 
+
+    def _ensure_release_not_in_preparation(
+        self, level: str, version: str, release_branch: str
+    ) -> None:
+        """
+        Refuse to create a release that is already in preparation.
+
+        The next version of a level is computed from the production version
+        only, so creating the same level twice gives the same version. The
+        release exists if its patches file or its branch (local or on
+        origin) does.
+
+        Raises:
+            ReleaseManagerError: If release X.Y.Z is already in preparation
+        """
+        release_file = ReleaseFile(version, self._releases_dir)
+        found = []
+        if release_file.file_path.exists():
+            found.append(f".hop/releases/{version}-patches.toml")
+        if self._repo.hgit.branch_exists(release_branch):
+            found.append(release_branch)
+        if f"origin/{release_branch}" in self._repo.hgit.get_remote_branches():
+            found.append(f"origin/{release_branch}")
+        if found:
+            raise ReleaseManagerError(
+                f"Release {version} is already in preparation "
+                f"({', '.join(found)}): there is one release per level, and "
+                f"the next {level} release is {version} until it is promoted.\n"
+                f"Add patches to it: half_orm dev patch create <patch_id> "
+                f"--release {version}"
+            )
 
     def _detect_version_to_promote(self, target: str) -> str:
         """

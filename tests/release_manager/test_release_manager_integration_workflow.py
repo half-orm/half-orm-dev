@@ -100,6 +100,7 @@ class TestReleaseIntegrationWorkflow:
         """Test that 'release create' creates a release branch."""
         rel_mgr, repo, temp_dir, releases_dir = release_manager
         repo.hgit = mock_hgit_complete
+        mock_hgit_complete.branch_exists.side_effect = lambda branch: branch == "ho-prod"
 
         # Mock version calculation
         rel_mgr._calculate_next_version = Mock(return_value="0.1.0")
@@ -123,6 +124,37 @@ class TestReleaseIntegrationWorkflow:
         # Should return version
         assert result['version'] == "0.1.0"
         assert result['branch'] == "ho-release/0.1.0"
+
+    @pytest.mark.parametrize("existing", ["patches_file", "local_branch", "remote_branch"])
+    def test_create_release_refuses_a_level_already_in_preparation(
+        self, release_manager, mock_hgit_complete, existing
+    ):
+        """A second `release create` of the same level gets the same version:
+        it is refused before anything is written, committed or pushed, so the
+        release in preparation keeps its patches (#71)."""
+        rel_mgr, repo, temp_dir, releases_dir = release_manager
+        repo.hgit = mock_hgit_complete
+        local = {"ho-prod"} | ({"ho-release/0.1.0"} if existing == "local_branch" else set())
+        mock_hgit_complete.branch_exists.side_effect = lambda branch: branch in local
+        mock_hgit_complete.get_remote_branches.return_value = (
+            ["origin/ho-prod", "origin/ho-release/0.1.0"]
+            if existing == "remote_branch" else ["origin/ho-prod"])
+        patches_file = releases_dir / "0.1.0-patches.toml"
+        if existing == "patches_file":
+            patches_file.write_text('[patches]\n"1-a" = { status = "candidate" }\n')
+        rel_mgr._calculate_next_version = Mock(return_value="0.1.0")
+
+        with pytest.raises(ReleaseManagerError,
+                           match=r"Release 0\.1\.0 is already in preparation"):
+            rel_mgr.create_release("minor")
+
+        repo.commit_and_sync_to_active_branches.assert_not_called()
+        mock_hgit_complete.create_branch.assert_not_called()
+        mock_hgit_complete.checkout.assert_not_called()
+        if existing == "patches_file":
+            assert '"1-a"' in patches_file.read_text()
+        else:
+            assert not patches_file.exists()
 
     def test_promote_rc_tags_release_branch(self, release_manager, mock_hgit_complete):
         """Test that 'promote rc' creates tag on release branch."""
