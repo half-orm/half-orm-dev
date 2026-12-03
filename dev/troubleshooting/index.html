@@ -1217,12 +1217,6 @@ branch back on the origin without losing anything:</p>
 <p>The commits stay on <code>keep-&lt;branch&gt;</code>. Bring those you need into a patch
 (<code>git cherry-pick &lt;commit&gt;</code> on its <code>ho-patch/*</code> branch), then delete it:
 <code>git branch -D keep-&lt;branch&gt;</code>.</p>
-<div class="admonition warning">
-<p class="admonition-title">Not implemented yet (<a href="https://github.com/half-orm/half-orm-dev/issues/70">#70</a>)</p>
-<p>Today <code>patch create</code> also refuses when the release branch is only
-<em>behind</em> the origin ("ho-release/X.Y.Z is behind origin/ho-release/X.Y.Z"):
-pull it (<code>git pull origin ho-release/X.Y.Z</code>) and run it again.</p>
-</div>
 <p><strong>"Patch number N is used by patch … "</strong>
 The number is reserved by another patch, named in the message. Resume it if it
 is in a release in progress, attach it again if it is detached

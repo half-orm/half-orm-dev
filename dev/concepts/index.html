@@ -1503,13 +1503,6 @@ upgrade fails (see <a href="../guides/production/#project-dependencies">Producti
   committed on every active branch (<code>ho-prod</code>, <code>ho-release/*</code>, <code>ho-patch/*</code>)
   and pushed. If this is interrupted, <code>half_orm dev recover</code> completes it.</li>
 </ul>
-<div class="admonition warning">
-<p class="admonition-title">Not implemented yet (<a href="https://github.com/half-orm/half-orm-dev/issues/70">#70</a>)</p>
-<p>Today the command updates <code>ho-prod</code> and fetches the other branches
-<em>before</em> taking the lock, and goes on if the origin cannot be reached.
-<code>patch create</code> refuses when the release branch is behind the origin, and
-<code>patch merge</code> asks whether to pull the patch branch.</p>
-</div>
 <p>A clone whose <code>origin</code> is another repository is a <em>mirror</em>: it can apply
 patches but pushes nothing. See <a href="../guides/git-origin/">Git origin and mirrors</a>.</p>
 <h2 id="git-hooks">Git hooks<a class="headerlink" href="#git-hooks" title="Permanent link">¶</a></h2>

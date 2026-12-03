@@ -1159,11 +1159,6 @@ keeps <code>.hop/</code> identical on every active branch (see
 <p>No <code>git pull</code> is needed first: every command that changes the origin
 brings your branches up to date with it (see
 <a href="../../concepts/#working-together">Concepts</a>).</p>
-<div class="admonition warning">
-<p class="admonition-title">Not implemented yet (<a href="https://github.com/half-orm/half-orm-dev/issues/70">#70</a>)</p>
-<p>Today <code>patch create</code> refuses when your release branch is behind the
-origin: pull it (<code>git pull origin ho-release/1.4.0</code>) and run it again.</p>
-</div>
 <p>Another developer does the same with <code>789-reports</code>. When <code>456-dashboard</code> is
 merged first, its files land in <code>Patches/staged/456-dashboard/</code> on every
 active branch, <code>ho-patch/789-reports</code> included. The next <code>patch apply</code> on
