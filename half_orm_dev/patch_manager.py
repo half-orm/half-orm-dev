@@ -574,12 +574,17 @@ class PatchManager:
                 # then replay the release context on top of it.
                 self._repo.restore_database_from_schema()
 
-                # Get and apply all staged release patches
-                release_patches = self._repo.release_manager.get_all_release_context_patches()
-                release_version = self._repo.release_manager.get_next_release_version()
+                # The release context of the patch's own release: the
+                # releases in preparation up to it, each patch once (#73).
+                release_manager = self._repo.release_manager
+                release_version = (release_manager.release_of_patch(patch_id)
+                                   or release_manager.get_next_release_version())
+                context = (release_manager.get_release_context_patches(release_version)
+                           if release_version else [])
+                release_patches = [patch for patch, _ in context]
 
-                for patch in release_patches:
-                    self._check_staged_patch_available(patch, release_version)
+                for patch, version in context:
+                    self._check_staged_patch_available(patch, version)
 
                 # Read them from Patches/staged/ explicitly: a branch cut
                 # while one of them was still a candidate may keep an

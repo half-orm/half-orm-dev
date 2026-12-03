@@ -64,7 +64,8 @@ def mock_rollback_environment(patch_manager):
 
     # Mock ReleaseManager (no release context for these tests)
     mock_release_mgr = Mock()
-    mock_release_mgr.get_all_release_context_patches = Mock(return_value=[])
+    mock_release_mgr.release_of_patch = Mock(return_value='0.1.0')
+    mock_release_mgr.get_release_context_patches = Mock(return_value=[])
     repo.release_manager = mock_release_mgr
 
     return (patch_mgr, repo, schema_file, patch_path,
@@ -292,7 +293,8 @@ class TestApplyPatchRollback:
                 (patch_path_ctx / "01_test.sql").write_text(f"-- {patch_id}")
 
         # Mock release context
-        repo.release_manager.get_all_release_context_patches.return_value = ["123", "456-test-patch", "789"]
+        repo.release_manager.get_release_context_patches.return_value = [
+            ("123", "0.1.0"), ("456-test-patch", "0.1.0"), ("789", "0.1.0")]
 
         # Mock restore to succeed
         mock_execute.side_effect = [None, None, None]

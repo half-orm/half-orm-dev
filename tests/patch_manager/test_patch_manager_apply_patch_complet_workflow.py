@@ -422,3 +422,47 @@ class TestApplyPatchErrorHandlingWithReleaseContext:
 
         # Code generation should not be called
         mock_generate.assert_not_called()
+
+
+class TestReleaseContextOfARelease:
+    """get_release_context_patches(version): the chain up to the release of
+    the patch, not only the smallest release in preparation (#73).
+    Production is 1.3.5 (fixture)."""
+
+    def test_minor_replays_the_patch_release_then_itself(self, mock_workflow_with_release_context):
+        *_, release_mgr, releases_dir = mock_workflow_with_release_context
+        create_release_toml_file(releases_dir, "1.3.6", ["1-fix"])
+        create_release_toml_file(releases_dir, "1.4.0", ["2-feature"])
+        create_release_toml_file(releases_dir, "2.0.0", ["3-major"])
+
+        assert release_mgr.get_release_context_patches("1.4.0") == [
+            ("1-fix", "1.3.6"), ("2-feature", "1.4.0")]
+        assert release_mgr.get_release_context_patches("1.3.6") == [("1-fix", "1.3.6")]
+
+    def test_candidates_then_staged_each_once(self, mock_workflow_with_release_context):
+        *_, release_mgr, releases_dir = mock_workflow_with_release_context
+        create_release_file(releases_dir, "1.4.0-rc1.txt", ["2-feature:abc"])
+        create_release_toml_file(releases_dir, "1.4.0", ["2-feature", "4-more"])
+
+        assert release_mgr.get_release_context_patches("1.4.0") == [
+            ("2-feature", "1.4.0"), ("4-more", "1.4.0")]
+
+    def test_hotfix_in_progress_stays_out_of_the_other_releases(
+            self, mock_workflow_with_release_context):
+        """1.3.5 reopened by `release hotfix` is not in production yet."""
+        *_, release_mgr, releases_dir = mock_workflow_with_release_context
+        create_release_file(releases_dir, "1.3.5-rc1.txt", ["0-old"])
+        create_release_toml_file(releases_dir, "1.3.5", ["9-urgent"])
+        create_release_toml_file(releases_dir, "1.4.0", ["2-feature"])
+
+        assert release_mgr.get_release_context_patches("1.4.0") == [("2-feature", "1.4.0")]
+        # Its own context: its patches, not the candidates already in production
+        assert release_mgr.get_release_context_patches("1.3.5") == [("9-urgent", "1.3.5")]
+
+    def test_release_of_patch(self, mock_workflow_with_release_context):
+        *_, release_mgr, releases_dir = mock_workflow_with_release_context
+        create_release_toml_file(releases_dir, "1.3.6", ["1-fix"])
+        create_release_toml_file(releases_dir, "1.4.0", ["2-feature"])
+
+        assert release_mgr.release_of_patch("2-feature") == "1.4.0"
+        assert release_mgr.release_of_patch("5-unknown") is None

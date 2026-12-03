@@ -144,7 +144,8 @@ def patch_apply(from_dump: Optional[str]) -> None:
 
     Run from ho-patch/PATCH_ID. Restores the database from the production
     schema (.hop/model/schema.sql and its data), applies the staged patches
-    of the release context, then the files of Patches/PATCH_ID/ in
+    of the releases in preparation up to the patch's own (patch, then
+    minor, then major), then the files of Patches/PATCH_ID/ in
     lexicographic order (.sql on the connection, .psql with psql, .py with
     the project's Python), and
     regenerates the halfORM classes of the package.

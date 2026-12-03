@@ -128,7 +128,8 @@ the patches inserted), and `schema.sql`, a link to the latest version.
 In development the database is never modified by hand. `patch apply` drops
 the user schemas (`DROP SCHEMA ... CASCADE`: no superuser needed), restores
 the latest production version, replays the patches staged in the releases in
-preparation, applies the current patch, and regenerates the Python package.
+preparation up to the release of the patch (1.3.6, then 1.4.0, for a patch of
+1.4.0), applies the current patch, and regenerates the Python package.
 What is in the database is therefore always what is in Git.
 
 In production, the opposite: `upgrade` applies the patches of each new release

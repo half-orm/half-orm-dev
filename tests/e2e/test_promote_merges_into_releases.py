@@ -51,9 +51,6 @@ class TestPromoteMergesIntoReleases:
         env = two_releases
         run, package = env['run'], env['package']
         helper = f'{package}/fix_helper.py'
-        # One patch per release: `patch apply` on a second patch of 0.1.0
-        # would not replay the first one while 0.0.1 is in preparation
-        # (a bug of its own).
         _merged_patch(env, '0.1.0', '2-feature',
                       'CREATE TABLE public.feature (id INT PRIMARY KEY);')
         _merged_patch(env, '0.0.1', '1-fix', 'CREATE TABLE public.fix (id INT PRIMARY KEY);',

@@ -54,7 +54,8 @@ def mock_validation_environment(patch_manager):
 
     # Mock ReleaseManager (no release context)
     mock_release_mgr = Mock()
-    mock_release_mgr.get_all_release_context_patches = Mock(return_value=[])
+    mock_release_mgr.release_of_patch = Mock(return_value='0.1.0')
+    mock_release_mgr.get_release_context_patches = Mock(return_value=[])
     repo.release_manager = mock_release_mgr
 
     return patch_mgr, repo, model_dir, mock_model, mock_execute, mock_generate

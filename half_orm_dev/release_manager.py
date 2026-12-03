@@ -796,22 +796,78 @@ class ReleaseManager:
             ReleaseManagerError: If `version` is not in preparation, or if
                 patch application fails
         """
-        target = Version(version)
-        chain = [v for v in self.releases_in_preparation() if Version(v) <= target]
-
+        chain = self._release_chain(version)
         if version not in chain:
             in_prep = ", ".join(self.releases_in_preparation()) or "none"
             raise ReleaseManagerError(
                 f"Release {version} is not in preparation "
                 f"(no {version}-patches.toml). Releases in preparation: {in_prep}"
             )
-
         self._repo.restore_database_from_schema()
-
         current_branch = self._repo.hgit.branch
         for chained_version in chain:
-            self._apply_patches_for_version(chained_version)
+            self._apply_patches_for_version(
+                chained_version, hotfix=self._is_reopened_production(chained_version))
         self._repo.hgit.checkout(current_branch)
+
+    def _production_base(self) -> Optional[Version]:
+        """X.Y.Z of the production version (X.Y.Z or X.Y.Z.postN), or None."""
+        try:
+            return Version(Version(self._get_production_version()).base_version)
+        except (ReleaseFileError, InvalidVersion):
+            return None
+
+    def _is_reopened_production(self, version: str) -> bool:
+        """Whether `version` is the production version reopened by `release hotfix`."""
+        production = self._production_base()
+        return production is not None and Version(version) <= production
+
+    def _release_chain(self, version: str) -> List[str]:
+        """
+        The releases in preparation replayed, after production, to rebuild
+        release `version` (#73): every one up to `version`, in version order
+        (patch, then minor, then major).
+
+        The production version reopened by `release hotfix` is not in
+        production yet: it is in no other release's chain, and its own
+        chain is itself.
+        """
+        if self._is_reopened_production(version):
+            return [version] if version in self.releases_in_preparation() else []
+        target = Version(version)
+        return [
+            v for v in self.releases_in_preparation()
+            if Version(v) <= target and not self._is_reopened_production(v)
+        ]
+
+    def release_of_patch(self, patch_id: str) -> Optional[str]:
+        """The release in preparation whose patches file lists `patch_id`, or None."""
+        for version in self.releases_in_preparation():
+            if patch_id in ReleaseFile(version, self._releases_dir).get_patches():
+                return version
+        return None
+
+    def get_release_context_patches(self, version: str) -> List[Tuple[str, str]]:
+        """
+        The validated patches replayed, after production, to rebuild release
+        `version` (#73): for each release of its chain (_release_chain), the
+        patches of its candidates (X.Y.Z-rcN.txt) then its staged patches,
+        each patch once, in order.
+
+        Returns:
+            [(patch_id, release version), ...]
+        """
+        context = {}
+        for chained_version in self._release_chain(version):
+            if not self._is_reopened_production(chained_version):
+                for rc_file in self._get_label_files(chained_version, 'rc'):
+                    for patch_id in self.read_release_patches(rc_file):
+                        context.setdefault(patch_id, chained_version)
+            release_file = ReleaseFile(chained_version, self._releases_dir)
+            if release_file.exists():
+                for patch_id in release_file.get_patches(status="staged"):
+                    context.setdefault(patch_id, chained_version)
+        return list(context.items())
 
     def _collect_all_version_patches(self, version: str) -> List[str]:
         """
