@@ -139,7 +139,7 @@ class ReleaseManager:
         except Exception:  # GitCommandError, no ho-prod, no such path
             return None
 
-        match = re.match(r'^schema-(\d+\.\d+\.\d+)\.sql$', target.strip())
+        match = re.match(r'^schema-(\d+\.\d+\.\d+(?:\.post\d+)?)\.sql$', target.strip())
         return match.group(1) if match else None
 
     def get_releases_info_on_ho_prod(self) -> Optional[Dict]:
@@ -234,7 +234,8 @@ class ReleaseManager:
         target_name = target.name if hasattr(target, 'name') else str(target)
 
         # Parse version from target filename: schema-X.Y.Z.sql
-        pattern = r'^schema-(\d+\.\d+\.\d+)\.sql$'
+        # schema-X.Y.Z.sql, or schema-X.Y.Z.postN.sql after a hotfix (#67)
+        pattern = r'^schema-(\d+\.\d+\.\d+(?:\.post\d+)?)\.sql$'
         match = re.match(pattern, target_name)
 
         if not match:
@@ -3254,8 +3255,11 @@ class ReleaseManager:
             8. Switch to branch
         """
         try:
-            # Get current production version from model/schema.sql
-            version = self._get_production_version()
+            # Production version from model/schema.sql: X.Y.Z, or
+            # X.Y.Z.postN after a hotfix (#67). The branch reopened is
+            # ho-release/X.Y.Z, created from the tag of that production.
+            production = self._get_production_version()
+            version = production.split('.post')[0]
 
             # Validate version format
             if not re.match(r'^\d+\.\d+\.\d+$', version):
@@ -3265,7 +3269,7 @@ class ReleaseManager:
                 )
 
             # 2. Verify production tag exists
-            prod_tag = f"v{version}"
+            prod_tag = f"v{production}"
             if not self._repo.hgit.tag_exists(prod_tag):
                 raise ReleaseManagerError(
                     f"Production tag {prod_tag} does not exist.\n"
@@ -3419,6 +3423,12 @@ class ReleaseManager:
 
             # 6. Apply release patches and generate SQL dumps
             self._apply_release_patches(version, True)
+            # The hotfix is the new production: its schema and data, and
+            # schema.sql pointing to them, so that the releases in
+            # preparation and the next ones start from it (#67).
+            self._repo.database._generate_schema_sql(
+                f"{version}.post{post_num}", Path(self._repo.model_dir))
+            self._repo.hgit.add(str(Path(self._repo.model_dir)))
 
             # 7. Commit release file changes and sync to active branches,
             # without pushing yet: the releases in preparation receive the

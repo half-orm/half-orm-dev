@@ -80,6 +80,21 @@ class TestReopenForHotfix:
         patches = release_file.get_patches()
         assert len(patches) == 0  # No patches yet
 
+    def test_reopen_after_a_hotfix(self, release_manager_with_tag):
+        """After a hotfix, production is X.Y.Z.postN: X.Y.Z is reopened from vX.Y.Z.postN (#67)."""
+        release_mgr, _, mock_hgit, mock_repo = release_manager_with_tag
+        model_dir = Path(mock_repo.model_dir)
+        (model_dir / "schema-1.3.5.post1.sql").write_text("-- 1.3.5.post1\n")
+        (model_dir / "schema.sql").unlink()
+        (model_dir / "schema.sql").symlink_to("schema-1.3.5.post1.sql")
+
+        result = release_mgr.reopen_for_hotfix()
+
+        assert result['branch'] == "ho-release/1.3.5"
+        mock_hgit.tag_exists.assert_called_once_with("v1.3.5.post1")
+        mock_hgit.create_branch_from_tag.assert_called_once_with(
+            "ho-release/1.3.5", "v1.3.5.post1")
+
     def test_reopen_specific_version(self, release_manager_with_tag):
         """Test reopening specific version."""
         release_mgr, releases_dir, mock_hgit, _ = release_manager_with_tag
@@ -222,6 +237,16 @@ class TestPromoteToHotfix:
 
         # Verify returned to ho-release branch
         mock_hgit.checkout.assert_called_with("ho-prod")
+
+    def test_promote_writes_the_schema_of_the_hotfix(self, release_manager_hotfix_ready):
+        """The hotfix is the new production: schema-X.Y.Z.postN.sql (#67)."""
+        release_mgr, _, _ = release_manager_hotfix_ready
+        database = release_mgr._repo.database
+
+        release_mgr.promote_to_hotfix()
+
+        database._generate_schema_sql.assert_called_once()
+        assert database._generate_schema_sql.call_args.args[0] == "1.3.5.post1"
 
     def test_promote_second_hotfix(self, release_manager_hotfix_ready):
         """Test promoting second hotfix for same version."""

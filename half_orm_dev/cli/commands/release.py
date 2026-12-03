@@ -173,8 +173,10 @@ def release_promote(target: str) -> None:
                 release.
         hotfix  Promotes a release reopened by `release hotfix`. Run from
                 ho-release/X.Y.Z, with no candidate patch left. Merges it
-                into ho-prod, writes X.Y.Z.postN.txt, tags vX.Y.Z.postN and
-                deletes the release branch.
+                into ho-prod, writes schema-X.Y.Z.postN.sql,
+                data-X.Y.Z.postN.sql (schema.sql points to them) and
+                X.Y.Z.postN.txt, tags vX.Y.Z.postN and deletes the release
+                branch.
 
     \b
     Examples:

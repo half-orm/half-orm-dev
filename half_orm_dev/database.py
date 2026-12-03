@@ -276,7 +276,8 @@ class Database:
             - Version format should be X.Y.Z (semantic versioning)
         """
         # Validate version format (X.Y.Z where X, Y, Z are integers)
-        version_pattern = r'^\d+\.\d+\.\d+$'
+        # X.Y.Z, or X.Y.Z.postN for a hotfix (#67)
+        version_pattern = r'^\d+\.\d+\.\d+(\.post\d+)?$'
         if not re.match(version_pattern, version):
             raise ValueError(
                 f"Invalid version format: '{version}'. "

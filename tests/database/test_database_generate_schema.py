@@ -98,6 +98,17 @@ class TestGenerateSchemaSql:
         # Should call execute_pg_command twice (schema + data)
         assert database.execute_pg_command.call_count == 2
 
+    def test_generate_schema_sql_hotfix_version(self, mock_database_for_schema_generation, tmp_path):
+        """A hotfix X.Y.Z.postN has its own schema, and schema.sql points to it (#67)."""
+        model_dir = tmp_path / "model"
+        model_dir.mkdir()
+        (model_dir / "schema-1.3.4.sql").touch()
+        (model_dir / "schema.sql").symlink_to("schema-1.3.4.sql")
+
+        Database._generate_schema_sql(mock_database_for_schema_generation, "1.3.4.post1", model_dir)
+
+        assert (model_dir / "schema.sql").resolve().name == "schema-1.3.4.post1.sql"
+
     def test_generate_schema_sql_model_dir_not_exists(self, mock_database_for_schema_generation, tmp_path):
         """Test error when model directory doesn't exist."""
         model_dir = tmp_path / "nonexistent_model"
@@ -127,7 +138,7 @@ class TestGenerateSchemaSql:
         database = mock_database_for_schema_generation
 
         # Test various invalid formats
-        invalid_versions = ["", "1", "1.2", "v1.2.3", "1.2.3.4", "abc", "1.x.3"]
+        invalid_versions = ["", "1", "1.2", "v1.2.3", "1.2.3.4", "abc", "1.x.3", "1.2.3.post", "1.2.3-post1"]
 
         for invalid_version in invalid_versions:
             with pytest.raises(ValueError, match="Invalid version format"):

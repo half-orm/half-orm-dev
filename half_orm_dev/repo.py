@@ -3035,7 +3035,7 @@ INSERT INTO public.roles (name) VALUES ('admin'), ('user');
             return None, None
 
         # Extract version from target filename
-        match = re.match(r'schema-(\d+\.\d+\.\d+)\.sql$', target.name)
+        match = re.match(r'schema-(\d+\.\d+\.\d+(?:\.post\d+)?)\.sql$', target.name)
         if not match:
             return None, None
 
