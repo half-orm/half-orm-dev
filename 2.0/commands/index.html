@@ -1,0 +1,2238 @@
+<!DOCTYPE html><html lang="en" class="no-js"><head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Git-centric patch management and PostgreSQL database versioning for halfORM projects">
+      
+      
+        <meta name="author" content="half-orm">
+      
+      
+        <link rel="canonical" href="https://half-orm.github.io/half-orm-dev/2.0/commands/">
+      
+      
+        <link rel="prev" href="../guides/migrate/">
+      
+      
+        <link rel="next" href="../troubleshooting/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Commands - half-orm-dev</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  <link href="../assets/stylesheets/glightbox.min.css" rel="stylesheet"><script src="../assets/javascripts/glightbox.min.js"></script><style id="glightbox-style">
+            html.glightbox-open { overflow: initial; height: 100%; }
+            .gslide-title { margin-top: 0px; user-select: text; }
+            .gslide-desc { color: #666; user-select: text; }
+            .gslide-image img { background: white; }
+            .gscrollbar-fixer { padding-right: 15px; }
+            .gdesc-inner { font-size: 0.75rem; }
+            body[data-md-color-scheme="slate"] .gdesc-inner { background: var(--md-default-bg-color); }
+            body[data-md-color-scheme="slate"] .gslide-title { color: var(--md-default-fg-color); }
+            body[data-md-color-scheme="slate"] .gslide-desc { color: var(--md-default-fg-color); }
+        </style></head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#commands" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden="">
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow md-header--lifted" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="half-orm-dev" class="md-header__button md-logo" aria-label="half-orm-dev" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"></path></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"></path></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            half-orm-dev
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Commands
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo" aria-label="Switch to dark mode" type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden="">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"></path></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo" aria-label="Switch to light mode" type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden="">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"></path></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required="">
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"></path></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"></path></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+          <a href="javascript:void(0)" class="md-search__icon md-icon" title="Share" aria-label="Share" data-clipboard="" data-clipboard-text="" data-md-component="search-share" tabindex="-1">
+            
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9a3 3 0 0 0-3 3 3 3 0 0 0 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.15c-.05.21-.08.43-.08.66 0 1.61 1.31 2.91 2.92 2.91s2.92-1.3 2.92-2.91A2.92 2.92 0 0 0 18 16.08"></path></svg>
+          </a>
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"></path></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix="">
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/half-orm/half-orm-dev" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"></path></svg>
+  </div>
+  <div class="md-source__repository">
+    half-orm/half-orm-dev
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+    
+      
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href=".." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../get-started/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Get started
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../concepts/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Concepts
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../guides/team/" class="md-tabs__link">
+          
+  
+  
+  Guides
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    <li class="md-tabs__item md-tabs__item--active">
+      <a href="./" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Commands
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../troubleshooting/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Troubleshooting
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../development/architecture/" class="md-tabs__link">
+          
+  
+  
+  Development
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+    
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation">
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="half-orm-dev" class="md-nav__button md-logo" aria-label="half-orm-dev" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"></path></svg>
+
+    </a>
+    half-orm-dev
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/half-orm/half-orm-dev" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"></path></svg>
+  </div>
+  <div class="md-source__repository">
+    half-orm/half-orm-dev
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix="">
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../get-started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Get started
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../concepts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Concepts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4">
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guides
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Guides
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/team/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Team collaboration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/git-origin/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Git origin and mirrors
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/detached-patches/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Detached patches
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/bootstrap/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bootstrap data
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/production/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Production
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/hotfix/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Hotfix
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/staging/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Staging server
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/migrate/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Upgrading half-orm-dev
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Commands
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Commands
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
+      
+        <li class="md-nav__item">
+  <a href="#half_orm-dev" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        half_orm dev
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="half_orm dev">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#half_orm-dev-check" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        check
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#half_orm-dev-clone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        clone
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#half_orm-dev-init" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        init
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#half_orm-dev-migrate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        migrate
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#half_orm-dev-patch" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        patch
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="patch">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#half_orm-dev-patch-apply" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        apply
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#half_orm-dev-patch-create" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        create
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#half_orm-dev-patch-detach" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        detach
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#half_orm-dev-patch-merge" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        merge
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#half_orm-dev-recover" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        recover
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#half_orm-dev-release" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        release
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="release">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#half_orm-dev-release-apply" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        apply
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#half_orm-dev-release-attach-patch" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        attach-patch
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#half_orm-dev-release-create" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        create
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#half_orm-dev-release-hotfix" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        hotfix
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#half_orm-dev-release-promote" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        promote
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#half_orm-dev-restore" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        restore
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#half_orm-dev-revert-migration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        revert-migration
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#half_orm-dev-rollback" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        rollback
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#half_orm-dev-set-git-origin" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        set-git-origin
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#half_orm-dev-upgrade" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        upgrade
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../troubleshooting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Troubleshooting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7">
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Development
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Development
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix="">
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/contributing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc">
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix="">
+      
+        <li class="md-nav__item">
+  <a href="#half_orm-dev" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        half_orm dev
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="half_orm dev">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#half_orm-dev-check" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        check
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#half_orm-dev-clone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        clone
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#half_orm-dev-init" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        init
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#half_orm-dev-migrate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        migrate
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#half_orm-dev-patch" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        patch
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="patch">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#half_orm-dev-patch-apply" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        apply
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#half_orm-dev-patch-create" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        create
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#half_orm-dev-patch-detach" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        detach
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#half_orm-dev-patch-merge" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        merge
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#half_orm-dev-recover" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        recover
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#half_orm-dev-release" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        release
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="release">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#half_orm-dev-release-apply" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        apply
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#half_orm-dev-release-attach-patch" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        attach-patch
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#half_orm-dev-release-create" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        create
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#half_orm-dev-release-hotfix" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        hotfix
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#half_orm-dev-release-promote" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        promote
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#half_orm-dev-restore" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        restore
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#half_orm-dev-revert-migration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        revert-migration
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#half_orm-dev-rollback" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        rollback
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#half_orm-dev-set-git-origin" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        set-git-origin
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#half_orm-dev-upgrade" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        upgrade
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="commands">Commands<a class="headerlink" href="#commands" title="Permanent link">¶</a></h1>
+<p>Every command of <code>half_orm dev</code>, generated from its <code>--help</code>.</p>
+<p>Which commands are offered depends on where you are: outside a project,
+only <code>init</code> and <code>clone</code>; on a production server, <code>upgrade</code> and <code>rollback</code>;
+in a <a href="../guides/git-origin/#mirrors">mirror</a>, <code>patch apply</code>, <code>check</code> and
+<code>restore</code>; when the repository needs a migration, <code>migrate</code>. <code>half_orm dev</code>
+alone lists the commands available in the current directory.</p>
+<h2 id="half_orm-dev">half_orm dev<a class="headerlink" href="#half_orm-dev" title="Permanent link">¶</a></h2>
+<p>halfORM development tools - Git-centric patch management and database synchronization</p>
+<p><strong>Usage:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>half_orm dev [OPTIONS] COMMAND [ARGS]...
+</code></pre></div>
+<p><strong>Options:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>  --help  Show this message and exit.
+</code></pre></div>
+<p><strong>Subcommands</strong></p>
+<ul>
+<li><em><a href="#half_orm-dev-check">check</a></em>: Verify and update the project configuration.</li>
+<li><em><a href="#half_orm-dev-clone">clone</a></em>: Clone a project and set up its local database.</li>
+<li><em><a href="#half_orm-dev-init">init</a></em>: Create a project: its database, its Git repository, its Python package.</li>
+<li><em><a href="#half_orm-dev-migrate">migrate</a></em>: Migrate the repository to the installed half-orm-dev.</li>
+<li><em><a href="#half_orm-dev-patch">patch</a></em>: Patch development and management commands.</li>
+<li><em><a href="#half_orm-dev-recover">recover</a></em>: Complete or clean up a sync interrupted by a crash or network failure.</li>
+<li><em><a href="#half_orm-dev-release">release</a></em>: Release management commands.</li>
+<li><em><a href="#half_orm-dev-restore">restore</a></em>: Restore the database to the state of RELEASE.</li>
+<li><em><a href="#half_orm-dev-revert-migration">revert-migration</a></em>: Revert the last migration applied by 'half_orm dev migrate'.</li>
+<li><em><a href="#half_orm-dev-rollback">rollback</a></em>: Roll production back to a previous version.</li>
+<li><em><a href="#half_orm-dev-set-git-origin">set-git-origin</a></em>: Update the git remote origin URL.</li>
+<li><em><a href="#half_orm-dev-upgrade">upgrade</a></em>: Upgrade the production database, release after release.</li>
+</ul>
+<h3 id="half_orm-dev-check">half_orm dev check<a class="headerlink" href="#half_orm-dev-check" title="Permanent link">¶</a></h3>
+<p>Verify and update the project configuration.</p>
+<p>Also run at the start of the other commands. Installs or updates the Git
+hooks, checks the repository configuration, and offers to delete the
+stale local branches (gone from origin). Says when a newer half-orm-dev
+is available.</p>
+<p><strong>Examples</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>$ half_orm dev check
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>$ half_orm dev check --dry-run
+</code></pre></div>
+<p><strong>Usage:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>half_orm dev check [OPTIONS]
+</code></pre></div>
+<p><strong>Options:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>  --dry-run      Show what would be done without making changes
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>  -v, --verbose  Show detailed information
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>  --help         Show this message and exit.
+</code></pre></div>
+<h3 id="half_orm-dev-clone">half_orm dev clone<a class="headerlink" href="#half_orm-dev-clone" title="Permanent link">¶</a></h3>
+<p>Clone a project and set up its local database.</p>
+<p>Clones GIT_ORIGIN, checks out ho-prod, creates the database (unless
+--no-create-db) with the half_orm_dev metadata, and restores it from the
+production schema (.hop/model/schema.sql and its data). When the project
+has a requirements.txt, a .venv is created with the project installed
+in it. The bootstrap/ scripts are then run, once.</p>
+<p>With --production, the ho-prod-X.Y.Z branches are fetched too, for
+<code>upgrade</code> and <code>rollback</code>. --staging makes a staging server: a
+production server (read-only, <code>upgrade</code> and <code>rollback</code> only) whose
+<code>upgrade</code> also takes the release candidates vX.Y.Z-rcN. The choice is
+recorded in .hop/staging, which is not committed.</p>
+<p><strong>Examples</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>$ half_orm dev clone https://github.com/user/project.git
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>$ half_orm dev clone https://github.com/user/project.git --database-name my_local_db
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>$ half_orm dev clone https://github.com/user/project.git --dest-dir my_project
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>$ half_orm dev clone https://github.com/user/project.git --production --no-create-db
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>$ half_orm dev clone https://github.com/user/project.git --staging
+</code></pre></div>
+<p><strong>Usage:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>half_orm dev clone [OPTIONS] GIT_ORIGIN
+</code></pre></div>
+<p><strong>Options:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>  --database-name TEXT  Custom local database name (default: use project name)
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>  --dest-dir TEXT       Destination directory name (default: infer from git
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>                        URL)
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>  --host TEXT           PostgreSQL host (default: $PGHOST, then localhost)
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a>  --port INTEGER        PostgreSQL port (default: $PGPORT, then 5432)
+<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a>  --user TEXT           Database user (default: $USER)
+<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a>  --password TEXT       Database password (prompts if missing)
+<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a>  --production          Production mode (default: False)
+<a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a>  --staging             Staging server: production mode that also accepts
+<a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a>                        release candidates
+<a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a>  --no-create-db        Skip database creation (database must exist)
+<a id="__codelineno-7-12" name="__codelineno-7-12" href="#__codelineno-7-12"></a>  --help                Show this message and exit.
+</code></pre></div>
+<h3 id="half_orm-dev-init">half_orm dev init<a class="headerlink" href="#half_orm-dev-init" title="Permanent link">¶</a></h3>
+<p>Create a project: its database, its Git repository, its Python package.</p>
+<p>PROJECT_NAME is the name of the database, of the project directory
+(created in the current directory) and of the Python package.</p>
+<p>The database is created if it does not exist, and the half_orm_dev
+metadata installed in it. A database that already has them belongs to
+an existing project: use <code>clone</code>. A database that exists without them
+gets them once you agree; otherwise, or with --force-sync-only, the
+project is in sync-only mode: code generation only, no patches or
+releases.</p>
+<p>The project directory gets a Git repository on ho-prod, pushed to
+--git-origin (asked for if missing; a bare repository on the same disk
+will do), .hop/ (configuration, releases, model), Patches/, bootstrap/,
+the package generated from the database, tests/ and pyproject.toml.</p>
+<p><strong>Examples</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>$ half_orm dev init my_blog --git-origin git@github.com:user/my_blog.git
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>$ half_orm dev init my_blog --host=localhost --user=dev
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>$ half_orm dev init legacy_project --force-sync-only
+</code></pre></div>
+<p><strong>Usage:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>half_orm dev init [OPTIONS] PROJECT_NAME
+</code></pre></div>
+<p><strong>Options:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>  --host TEXT          PostgreSQL host (default: $PGHOST, then localhost)
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>  --port INTEGER       PostgreSQL port (default: $PGPORT, then 5432)
+<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>  --user TEXT          Database user (default: $USER)
+<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a>  --password TEXT      Database password (prompts if missing)
+<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a>  --git-origin TEXT    Git remote origin URL (prompts if missing)
+<a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a>  --production         Mark as production environment (default: False)
+<a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a>  --force-sync-only    Skip metadata installation, force sync-only mode
+<a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a>  --docker TEXT        Docker container name for PostgreSQL
+<a id="__codelineno-10-9" name="__codelineno-10-9" href="#__codelineno-10-9"></a>  --with-meta [NAMES]  Expose half_orm_meta data on the generated Model. Bare
+<a id="__codelineno-10-10" name="__codelineno-10-10" href="#__codelineno-10-10"></a>                       flag exposes everything; pass a comma-separated
+<a id="__codelineno-10-11" name="__codelineno-10-11" href="#__codelineno-10-11"></a>                       allowlist of fully-qualified relation names to expose
+<a id="__codelineno-10-12" name="__codelineno-10-12" href="#__codelineno-10-12"></a>                       only those, e.g. --with-
+<a id="__codelineno-10-13" name="__codelineno-10-13" href="#__codelineno-10-13"></a>                       meta=half_orm_meta.identity.user
+<a id="__codelineno-10-14" name="__codelineno-10-14" href="#__codelineno-10-14"></a>  --help               Show this message and exit.
+</code></pre></div>
+<h3 id="half_orm-dev-migrate">half_orm dev migrate<a class="headerlink" href="#half_orm-dev-migrate" title="Permanent link">¶</a></h3>
+<p>Migrate the repository to the installed half-orm-dev.</p>
+<p>Run after upgrading half-orm-dev, from ho-prod, with a clean working
+tree. Runs the migrations between the repository's version (hop_version
+in .hop/config) and the installed one, commits them on ho-prod, and
+syncs .hop/ to the active branches. Breaking changes, if any, are shown
+first and must be confirmed with "yes". <code>half_orm dev</code> alone offers the
+same migration.</p>
+<p><strong>Examples</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>$ pip install --upgrade half-orm-dev
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>$ half_orm dev migrate
+</code></pre></div>
+<p><strong>Usage:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>half_orm dev migrate [OPTIONS]
+</code></pre></div>
+<p><strong>Options:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>  -v, --verbose  Show detailed migration information
+<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>  --help         Show this message and exit.
+</code></pre></div>
+<h3 id="half_orm-dev-patch">half_orm dev patch<a class="headerlink" href="#half_orm-dev-patch" title="Permanent link">¶</a></h3>
+<p>Patch development and management commands.</p>
+<p>A patch is a database change: the SQL and Python files of
+Patches/&lt;patch_id&gt;/, developed on the branch ho-patch/&lt;patch_id&gt;, as a
+candidate of a release until it is merged.</p>
+<p><strong>Common workflow</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>1. half_orm dev patch create &lt;patch_id&gt;
+<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a>2. half_orm dev patch apply, then commit
+<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a>3. half_orm dev patch merge
+</code></pre></div>
+<p><strong>Usage:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>half_orm dev patch [OPTIONS] COMMAND [ARGS]...
+</code></pre></div>
+<p><strong>Options:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>  --help  Show this message and exit.
+</code></pre></div>
+<p><strong>Subcommands</strong></p>
+<ul>
+<li><em><a href="#half_orm-dev-patch-apply">apply</a></em>: Rebuild the database with the current patch, and regenerate the code.</li>
+<li><em><a href="#half_orm-dev-patch-create">create</a></em>: Create a patch: its branch, its directory, its place in a release.</li>
+<li><em><a href="#half_orm-dev-patch-detach">detach</a></em>: Detach a candidate patch from its release.</li>
+<li><em><a href="#half_orm-dev-patch-merge">merge</a></em>: Merge the current patch into its release, once validated.</li>
+</ul>
+<h4 id="half_orm-dev-patch-apply">half_orm dev patch apply<a class="headerlink" href="#half_orm-dev-patch-apply" title="Permanent link">¶</a></h4>
+<p>Rebuild the database with the current patch, and regenerate the code.</p>
+<p>Run from ho-patch/PATCH_ID. Restores the database from the production
+schema (.hop/model/schema.sql and its data), applies the staged patches
+of the releases in preparation up to the patch's own (patch, then
+minor, then major), then the files of Patches/PATCH_ID/ in
+lexicographic order (.sql on the connection, .psql with psql, .py with
+the project's Python), and
+regenerates the halfORM classes of the package.</p>
+<p>Uncommitted business code in a module whose relation no longer exists
+stops the command before anything is changed: commit it or move it.</p>
+<p>With --from-dump, the database is restored from that pg_dump file and
+only the current patch is applied.</p>
+<p><strong>Examples</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>$ half_orm dev patch apply
+<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a>$ half_orm dev patch apply --from-dump /path/to/prod_dump.sql
+</code></pre></div>
+<p><strong>Usage:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>half_orm dev patch apply [OPTIONS]
+</code></pre></div>
+<p><strong>Options:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>  --from-dump FILE  Restore from pg_dump SQL file instead of schema.sql.
+<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a>                    Useful for testing with production data.
+<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a>  --help            Show this message and exit.
+</code></pre></div>
+<h4 id="half_orm-dev-patch-create">half_orm dev patch create<a class="headerlink" href="#half_orm-dev-patch-create" title="Permanent link">¶</a></h4>
+<p>Create a patch: its branch, its directory, its place in a release.</p>
+<p>PATCH_ID starts with a number, reserved on the origin repository so that
+no one else takes it (e.g. 456 or 456-user-auth; the number usually is
+the issue the patch closes). The patch is added as a candidate to a
+release, the branch ho-patch/PATCH_ID is created from the release branch
+with its directory Patches/PATCH_ID/, and you are switched to it.</p>
+<p><strong>Release of the patch</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a>• On ho-release/X.Y.Z: release X.Y.Z.
+<a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a>• Elsewhere, interactively: on a patch branch, its release is offered
+<a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a>  first; otherwise the releases in progress are listed to choose
+<a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a>  from, or, when there is none, the creation of one is offered.
+<a id="__codelineno-20-5" name="__codelineno-20-5" href="#__codelineno-20-5"></a>• --release X.Y.Z or --new-release LEVEL choose up front, from any
+<a id="__codelineno-20-6" name="__codelineno-20-6" href="#__codelineno-20-6"></a>  branch. Without a terminal and off a release branch, one of them
+<a id="__codelineno-20-7" name="__codelineno-20-7" href="#__codelineno-20-7"></a>  is required.
+</code></pre></div>
+<p><strong>Examples</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a>$ half_orm dev patch create 456
+<a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a>$ half_orm dev patch create 456-user-auth -d "Add user authentication"
+<a id="__codelineno-21-3" name="__codelineno-21-3" href="#__codelineno-21-3"></a>Insert before another patch (application order):
+<a id="__codelineno-21-4" name="__codelineno-21-4" href="#__codelineno-21-4"></a>$ half_orm dev patch create 457-hotfix --before 456-user-auth
+<a id="__codelineno-21-5" name="__codelineno-21-5" href="#__codelineno-21-5"></a>In release 1.4.0, from any branch:
+<a id="__codelineno-21-6" name="__codelineno-21-6" href="#__codelineno-21-6"></a>$ half_orm dev patch create 458-fix --release 1.4.0
+<a id="__codelineno-21-7" name="__codelineno-21-7" href="#__codelineno-21-7"></a>In a new minor release:
+<a id="__codelineno-21-8" name="__codelineno-21-8" href="#__codelineno-21-8"></a>$ half_orm dev patch create 459-feature --new-release minor
+</code></pre></div>
+<p><strong>Usage:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a>half_orm dev patch create [OPTIONS] PATCH_ID
+</code></pre></div>
+<p><strong>Options:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a>  -d, --description TEXT          Optional description for the patch
+<a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a>  --before TEXT                   Insert patch before this patch ID in the
+<a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a>                                  application order
+<a id="__codelineno-23-4" name="__codelineno-23-4" href="#__codelineno-23-4"></a>  --release TEXT                  Release in progress (X.Y.Z) the patch goes
+<a id="__codelineno-23-5" name="__codelineno-23-5" href="#__codelineno-23-5"></a>                                  into
+<a id="__codelineno-23-6" name="__codelineno-23-6" href="#__codelineno-23-6"></a>  --new-release [patch|minor|major]
+<a id="__codelineno-23-7" name="__codelineno-23-7" href="#__codelineno-23-7"></a>                                  Create a release of this level for the patch
+<a id="__codelineno-23-8" name="__codelineno-23-8" href="#__codelineno-23-8"></a>  --help                          Show this message and exit.
+</code></pre></div>
+<h4 id="half_orm-dev-patch-detach">half_orm dev patch detach<a class="headerlink" href="#half_orm-dev-patch-detach" title="Permanent link">¶</a></h4>
+<p>Detach a candidate patch from its release.</p>
+<p>Removes the patch from its release, moves its directory to
+Patches/detached/, and renames its branch ho-patch/PATCH_ID to
+ho-detached/PATCH_ID: the branch is kept, frozen (no .hop/ sync, no
+commits), until <code>release attach-patch</code> attaches it to a release.</p>
+<p>Without PATCH_ID, detaches the patch of the current branch.</p>
+<p><strong>Examples</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a>$ half_orm dev patch detach
+<a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a>$ half_orm dev patch detach 123-feature
+<a id="__codelineno-24-3" name="__codelineno-24-3" href="#__codelineno-24-3"></a>$ half_orm dev patch detach 123-feature --force
+</code></pre></div>
+<p><strong>Usage:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a>half_orm dev patch detach [OPTIONS] [PATCH_ID]
+</code></pre></div>
+<p><strong>Options:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a>  -f, --force  Skip confirmation prompt
+<a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a>  --help       Show this message and exit.
+</code></pre></div>
+<h4 id="half_orm-dev-patch-merge">half_orm dev patch merge<a class="headerlink" href="#half_orm-dev-patch-merge" title="Permanent link">¶</a></h4>
+<p>Merge the current patch into its release, once validated.</p>
+<p>Run from ho-patch/PATCH_ID, with the work committed. On a temporary
+branch ho-validate/PATCH_ID, the patch is merged into the release branch,
+<code>patch apply</code> is run (it must change no file: generated code must be up
+to date) and then the tests. Only if all of this passes is the patch
+merged into ho-release/X.Y.Z, marked staged, its directory moved to
+Patches/staged/, and its branch renamed ho-staged/PATCH_ID. Otherwise
+nothing is committed.</p>
+<p>Refused while a smaller release in preparation still holds patches:
+promote it first.</p>
+<p><strong>Examples</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a>$ half_orm dev patch merge
+<a id="__codelineno-27-2" name="__codelineno-27-2" href="#__codelineno-27-2"></a>$ half_orm dev patch merge --force    (no confirmation)
+</code></pre></div>
+<p><strong>Usage:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a>half_orm dev patch merge [OPTIONS]
+</code></pre></div>
+<p><strong>Options:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a>  -f, --force  Skip confirmation prompt
+<a id="__codelineno-29-2" name="__codelineno-29-2" href="#__codelineno-29-2"></a>  --help       Show this message and exit.
+</code></pre></div>
+<h3 id="half_orm-dev-recover">half_orm dev recover<a class="headerlink" href="#half_orm-dev-recover" title="Permanent link">¶</a></h3>
+<p>Complete or clean up a sync interrupted by a crash or network failure.</p>
+<p>Reads .git/hop-sync-lock to verify ownership of the interrupted operation,
+then either pushes branches whose sync commit completed (Phase 2 finish)
+or restores clean state for branches interrupted mid-commit (Phase 1 cleanup).
+Releases the distributed lock when done.</p>
+<p><strong>Usage:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a>half_orm dev recover [OPTIONS]
+</code></pre></div>
+<p><strong>Options:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a>  --help  Show this message and exit.
+</code></pre></div>
+<h3 id="half_orm-dev-release">half_orm dev release<a class="headerlink" href="#half_orm-dev-release" title="Permanent link">¶</a></h3>
+<p>Release management commands.</p>
+<p>Create a release, promote it to release candidate and to production, or
+reopen the production version for a hotfix.</p>
+<p><strong>Common workflow</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a>1. half_orm dev release create &lt;level&gt;
+<a id="__codelineno-32-2" name="__codelineno-32-2" href="#__codelineno-32-2"></a>2. half_orm dev patch create &lt;patch_id&gt;
+<a id="__codelineno-32-3" name="__codelineno-32-3" href="#__codelineno-32-3"></a>3. half_orm dev patch apply, then commit
+<a id="__codelineno-32-4" name="__codelineno-32-4" href="#__codelineno-32-4"></a>4. half_orm dev patch merge
+<a id="__codelineno-32-5" name="__codelineno-32-5" href="#__codelineno-32-5"></a>5. half_orm dev release promote rc     (optional)
+<a id="__codelineno-32-6" name="__codelineno-32-6" href="#__codelineno-32-6"></a>6. half_orm dev release promote prod
+</code></pre></div>
+<p><strong>Usage:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-33-1" name="__codelineno-33-1" href="#__codelineno-33-1"></a>half_orm dev release [OPTIONS] COMMAND [ARGS]...
+</code></pre></div>
+<p><strong>Options:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a>  --help  Show this message and exit.
+</code></pre></div>
+<p><strong>Subcommands</strong></p>
+<ul>
+<li><em><a href="#half_orm-dev-release-apply">apply</a></em>: Test the whole release, candidate patches included.</li>
+<li><em><a href="#half_orm-dev-release-attach-patch">attach-patch</a></em>: Attach a detached patch to the current release.</li>
+<li><em><a href="#half_orm-dev-release-create">create</a></em>: Create a release and its integration branch.</li>
+<li><em><a href="#half_orm-dev-release-hotfix">hotfix</a></em>: Reopen the production version for a hotfix.</li>
+<li><em><a href="#half_orm-dev-release-promote">promote</a></em>: Promote a release to RC, production, or hotfix.</li>
+</ul>
+<h4 id="half_orm-dev-release-apply">half_orm dev release apply<a class="headerlink" href="#half_orm-dev-release-apply" title="Permanent link">¶</a></h4>
+<p>Test the whole release, candidate patches included.</p>
+<p>Run from ho-release/X.Y.Z, X.Y.Z being the smallest release in
+preparation. On a temporary branch ho-validate/release-X.Y.Z, merges the
+branches of the candidate patches, rebuilds the database from the
+production schema, applies every patch of the release (staged and
+candidates), regenerates the code and runs pytest. The release branch
+is left unchanged; the temporary branch is deleted.</p>
+<p><strong>Examples</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-35-1" name="__codelineno-35-1" href="#__codelineno-35-1"></a>$ half_orm dev release apply
+<a id="__codelineno-35-2" name="__codelineno-35-2" href="#__codelineno-35-2"></a>$ half_orm dev release apply --skip-tests
+</code></pre></div>
+<p><strong>Usage:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-36-1" name="__codelineno-36-1" href="#__codelineno-36-1"></a>half_orm dev release apply [OPTIONS]
+</code></pre></div>
+<p><strong>Options:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-37-1" name="__codelineno-37-1" href="#__codelineno-37-1"></a>  --skip-tests  Skip running pytest after applying patches
+<a id="__codelineno-37-2" name="__codelineno-37-2" href="#__codelineno-37-2"></a>  --help        Show this message and exit.
+</code></pre></div>
+<h4 id="half_orm-dev-release-attach-patch">half_orm dev release attach-patch<a class="headerlink" href="#half_orm-dev-release-attach-patch" title="Permanent link">¶</a></h4>
+<p>Attach a detached patch to the current release.</p>
+<p>Run from ho-release/X.Y.Z. Adds PATCH_ID to the release as a candidate,
+moves Patches/detached/PATCH_ID back to Patches/, renames ho-detached/
+PATCH_ID to ho-patch/PATCH_ID and merges the release branch into it.</p>
+<p><strong>Examples</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-38-1" name="__codelineno-38-1" href="#__codelineno-38-1"></a>$ half_orm dev release attach-patch 123-feature
+<a id="__codelineno-38-2" name="__codelineno-38-2" href="#__codelineno-38-2"></a>$ half_orm dev release attach-patch 123-feature --force
+</code></pre></div>
+<p><strong>Usage:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-39-1" name="__codelineno-39-1" href="#__codelineno-39-1"></a>half_orm dev release attach-patch [OPTIONS] PATCH_ID
+</code></pre></div>
+<p><strong>Options:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-40-1" name="__codelineno-40-1" href="#__codelineno-40-1"></a>  -f, --force  Skip confirmation prompt
+<a id="__codelineno-40-2" name="__codelineno-40-2" href="#__codelineno-40-2"></a>  --help       Show this message and exit.
+</code></pre></div>
+<h4 id="half_orm-dev-release-create">half_orm dev release create<a class="headerlink" href="#half_orm-dev-release-create" title="Permanent link">¶</a></h4>
+<p>Create a release and its integration branch.</p>
+<p>LEVEL is the semantic version increment from the latest production tag
+vX.Y.Z (0.0.0 when there is none): patch (1.3.5 → 1.3.6), minor
+(1.3.5 → 1.4.0) or major (1.3.5 → 2.0.0). There is therefore at most
+one release in preparation per level; a level that already has its
+release is refused.</p>
+<p>Run from any branch. On ho-prod, it commits an empty
+.hop/releases/X.Y.Z-patches.toml, creates and pushes ho-release/X.Y.Z,
+and switches to it. Patches are then created for this release and merged
+into its branch. The detached patches, if any, are listed: attaching one
+is left to <code>release attach-patch</code>.</p>
+<p><strong>Examples</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-41-1" name="__codelineno-41-1" href="#__codelineno-41-1"></a>$ half_orm dev release create patch
+<a id="__codelineno-41-2" name="__codelineno-41-2" href="#__codelineno-41-2"></a>$ half_orm dev release create minor
+</code></pre></div>
+<p><strong>Usage:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-42-1" name="__codelineno-42-1" href="#__codelineno-42-1"></a>half_orm dev release create [OPTIONS] {patch|minor|major}
+</code></pre></div>
+<p><strong>Options:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-43-1" name="__codelineno-43-1" href="#__codelineno-43-1"></a>  --help  Show this message and exit.
+</code></pre></div>
+<h4 id="half_orm-dev-release-hotfix">half_orm dev release hotfix<a class="headerlink" href="#half_orm-dev-release-hotfix" title="Permanent link">¶</a></h4>
+<p>Reopen the production version for a hotfix.</p>
+<p>Recreates ho-release/X.Y.Z from the tag of the current production
+version (read from .hop/model/schema.sql): vX.Y.Z, or vX.Y.Z.postN
+after a hotfix. It replaces that branch if it exists, adds an empty
+X.Y.Z-patches.toml, and switches to it. Patches
+are then created and merged as usual, and the hotfix is published with
+<code>release promote hotfix</code>.</p>
+<p>VERSION is ignored: the current production version is always reopened.</p>
+<p><strong>Example</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-44-1" name="__codelineno-44-1" href="#__codelineno-44-1"></a>$ half_orm dev release hotfix
+</code></pre></div>
+<p><strong>Usage:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-45-1" name="__codelineno-45-1" href="#__codelineno-45-1"></a>half_orm dev release hotfix [OPTIONS] [VERSION]
+</code></pre></div>
+<p><strong>Options:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-46-1" name="__codelineno-46-1" href="#__codelineno-46-1"></a>  --help  Show this message and exit.
+</code></pre></div>
+<h4 id="half_orm-dev-release-promote">half_orm dev release promote<a class="headerlink" href="#half_orm-dev-release-promote" title="Permanent link">¶</a></h4>
+<p>Promote a release to RC, production, or hotfix.</p>
+<p>rc and prod promote the smallest release in preparation (the smallest
+X.Y.Z with a .hop/releases/X.Y.Z-patches.toml): releases reach
+production in order. hotfix promotes the production version reopened
+by <code>release hotfix</code>. All three rebuild the database from the
+production schema and apply the release's patches before committing
+anything.</p>
+<p><strong>TARGET</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-47-1" name="__codelineno-47-1" href="#__codelineno-47-1"></a>rc      Release candidate: writes X.Y.Z-rcN.txt (the staged patches)
+<a id="__codelineno-47-2" name="__codelineno-47-2" href="#__codelineno-47-2"></a>        on ho-release/X.Y.Z and tags it vX.Y.Z-rcN. Optional; may
+<a id="__codelineno-47-3" name="__codelineno-47-3" href="#__codelineno-47-3"></a>        be repeated.
+<a id="__codelineno-47-4" name="__codelineno-47-4" href="#__codelineno-47-4"></a>prod    Production: candidate patches are detached first, once you
+<a id="__codelineno-47-5" name="__codelineno-47-5" href="#__codelineno-47-5"></a>        agree (their branches become ho-detached/&lt;id&gt;). Then merges
+<a id="__codelineno-47-6" name="__codelineno-47-6" href="#__codelineno-47-6"></a>        ho-release/X.Y.Z into ho-prod, writes schema-X.Y.Z.sql,
+<a id="__codelineno-47-7" name="__codelineno-47-7" href="#__codelineno-47-7"></a>        data-X.Y.Z.sql and X.Y.Z.txt, tags vX.Y.Z, creates
+<a id="__codelineno-47-8" name="__codelineno-47-8" href="#__codelineno-47-8"></a>        ho-prod-X.Y.Z (the three latest are kept), and deletes
+<a id="__codelineno-47-9" name="__codelineno-47-9" href="#__codelineno-47-9"></a>        ho-release/X.Y.Z and the ho-staged/* branches of the
+<a id="__codelineno-47-10" name="__codelineno-47-10" href="#__codelineno-47-10"></a>        release.
+<a id="__codelineno-47-11" name="__codelineno-47-11" href="#__codelineno-47-11"></a>hotfix  Production of the version reopened by `release hotfix`,
+<a id="__codelineno-47-12" name="__codelineno-47-12" href="#__codelineno-47-12"></a>        as X.Y.Z.postN, the way prod does it: refused while a
+<a id="__codelineno-47-13" name="__codelineno-47-13" href="#__codelineno-47-13"></a>        candidate patch is left. Merges ho-release/X.Y.Z into
+<a id="__codelineno-47-14" name="__codelineno-47-14" href="#__codelineno-47-14"></a>        ho-prod, writes schema-X.Y.Z.postN.sql,
+<a id="__codelineno-47-15" name="__codelineno-47-15" href="#__codelineno-47-15"></a>        data-X.Y.Z.postN.sql and X.Y.Z.postN.txt, tags
+<a id="__codelineno-47-16" name="__codelineno-47-16" href="#__codelineno-47-16"></a>        vX.Y.Z.postN, creates ho-prod-X.Y.Z.postN, and deletes
+<a id="__codelineno-47-17" name="__codelineno-47-17" href="#__codelineno-47-17"></a>        ho-release/X.Y.Z and the ho-staged/* branches of the
+<a id="__codelineno-47-18" name="__codelineno-47-18" href="#__codelineno-47-18"></a>        hotfix.
+</code></pre></div>
+<p><strong>Examples</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-48-1" name="__codelineno-48-1" href="#__codelineno-48-1"></a>$ half_orm dev release promote rc
+<a id="__codelineno-48-2" name="__codelineno-48-2" href="#__codelineno-48-2"></a>$ half_orm dev release promote prod
+<a id="__codelineno-48-3" name="__codelineno-48-3" href="#__codelineno-48-3"></a>$ half_orm dev release promote hotfix
+</code></pre></div>
+<p><strong>Usage:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-49-1" name="__codelineno-49-1" href="#__codelineno-49-1"></a>half_orm dev release promote [OPTIONS] {rc|prod|hotfix}
+</code></pre></div>
+<p><strong>Options:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-50-1" name="__codelineno-50-1" href="#__codelineno-50-1"></a>  --help  Show this message and exit.
+</code></pre></div>
+<h3 id="half_orm-dev-restore">half_orm dev restore<a class="headerlink" href="#half_orm-dev-restore" title="Permanent link">¶</a></h3>
+<p>Restore the database to the state of RELEASE.</p>
+<p>Drops all user schemas and reloads them, picking the most precise source
+available for RELEASE:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-51-1" name="__codelineno-51-1" href="#__codelineno-51-1"></a>1. .hop/model/schema-RELEASE.sql + data-RELEASE.sql (published
+<a id="__codelineno-51-2" name="__codelineno-51-2" href="#__codelineno-51-2"></a>   snapshot of that exact released version)
+<a id="__codelineno-51-3" name="__codelineno-51-3" href="#__codelineno-51-3"></a>2. otherwise, for a release still in preparation: the production
+<a id="__codelineno-51-4" name="__codelineno-51-4" href="#__codelineno-51-4"></a>   baseline replayed with the validated patches of every release in
+<a id="__codelineno-51-5" name="__codelineno-51-5" href="#__codelineno-51-5"></a>   preparation up to RELEASE (patch -&gt; minor -&gt; major)
+</code></pre></div>
+<p>Fails with an error, rather than silently loading a different version,
+if RELEASE is neither published nor in preparation.</p>
+<p><strong>Examples</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-52-1" name="__codelineno-52-1" href="#__codelineno-52-1"></a>$ half_orm dev restore 0.17.1     (a release in preparation)
+<a id="__codelineno-52-2" name="__codelineno-52-2" href="#__codelineno-52-2"></a>$ half_orm dev restore 0.3.5      (a published version)
+</code></pre></div>
+<p><strong>Usage:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-53-1" name="__codelineno-53-1" href="#__codelineno-53-1"></a>half_orm dev restore [OPTIONS] RELEASE
+</code></pre></div>
+<p><strong>Options:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-54-1" name="__codelineno-54-1" href="#__codelineno-54-1"></a>  --help  Show this message and exit.
+</code></pre></div>
+<h3 id="half_orm-dev-revert-migration">half_orm dev revert-migration<a class="headerlink" href="#half_orm-dev-revert-migration" title="Permanent link">¶</a></h3>
+<p>Revert the last migration applied by 'half_orm dev migrate'.</p>
+<p>Uses the annotated tag ho-migration/&lt;version&gt; to locate the exact
+commits and runs 'git revert --no-edit' on each affected branch.</p>
+<p><strong>Constraints</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-55-1" name="__codelineno-55-1" href="#__codelineno-55-1"></a>• Must be on ho-prod branch
+<a id="__codelineno-55-2" name="__codelineno-55-2" href="#__codelineno-55-2"></a>• Not possible after a production promotion
+</code></pre></div>
+<p><strong>Multiple migrations</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-56-1" name="__codelineno-56-1" href="#__codelineno-56-1"></a>Call repeatedly to roll back a chain of migrations (LIFO order).
+<a id="__codelineno-56-2" name="__codelineno-56-2" href="#__codelineno-56-2"></a>Each call reverts the migration with the highest version number.
+</code></pre></div>
+<p><strong>Usage:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-57-1" name="__codelineno-57-1" href="#__codelineno-57-1"></a>half_orm dev revert-migration [OPTIONS]
+</code></pre></div>
+<p><strong>Options:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-58-1" name="__codelineno-58-1" href="#__codelineno-58-1"></a>  --help  Show this message and exit.
+</code></pre></div>
+<h3 id="half_orm-dev-rollback">half_orm dev rollback<a class="headerlink" href="#half_orm-dev-rollback" title="Permanent link">¶</a></h3>
+<p>Roll production back to a previous version.</p>
+<p>Restores the database from the snapshot <code>upgrade</code> made before leaving
+that version, and checks out its ho-prod-X.Y.Z branch. Without
+--to-version, the latest version older than the current one is chosen.
+Only versions with a snapshot are possible (it needs CREATEDB; without
+it, <code>upgrade</code> made a pg_dump instead, to restore by hand).</p>
+<p><strong>Examples</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-59-1" name="__codelineno-59-1" href="#__codelineno-59-1"></a>$ half_orm dev rollback
+<a id="__codelineno-59-2" name="__codelineno-59-2" href="#__codelineno-59-2"></a>$ half_orm dev rollback --to-version 0.2.23
+</code></pre></div>
+<p><strong>Usage:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-60-1" name="__codelineno-60-1" href="#__codelineno-60-1"></a>half_orm dev rollback [OPTIONS]
+</code></pre></div>
+<p><strong>Options:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-61-1" name="__codelineno-61-1" href="#__codelineno-61-1"></a>  -t, --to-version TEXT  Target version (default: previous version)
+<a id="__codelineno-61-2" name="__codelineno-61-2" href="#__codelineno-61-2"></a>  -y, --yes              Skip confirmation prompt
+<a id="__codelineno-61-3" name="__codelineno-61-3" href="#__codelineno-61-3"></a>  --help                 Show this message and exit.
+</code></pre></div>
+<h3 id="half_orm-dev-set-git-origin">half_orm dev set-git-origin<a class="headerlink" href="#half_orm-dev-set-git-origin" title="Permanent link">¶</a></h3>
+<p>Update the git remote origin URL.</p>
+<p>Updates .hop/config, pyproject.toml Homepage, the git remote,
+and synchronizes all active branches.</p>
+<p><strong>Examples</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-62-1" name="__codelineno-62-1" href="#__codelineno-62-1"></a>half_orm dev set-git-origin git@github.com:user/repo.git
+<a id="__codelineno-62-2" name="__codelineno-62-2" href="#__codelineno-62-2"></a>half_orm dev set-git-origin https://github.com/user/repo.git
+</code></pre></div>
+<p><strong>Usage:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-63-1" name="__codelineno-63-1" href="#__codelineno-63-1"></a>half_orm dev set-git-origin [OPTIONS] NEW_ORIGIN
+</code></pre></div>
+<p><strong>Options:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-64-1" name="__codelineno-64-1" href="#__codelineno-64-1"></a>  --help  Show this message and exit.
+</code></pre></div>
+<h3 id="half_orm-dev-upgrade">half_orm dev upgrade<a class="headerlink" href="#half_orm-dev-upgrade" title="Permanent link">¶</a></h3>
+<p>Upgrade the production database, release after release.</p>
+<p>Run on a production server, from ho-prod or ho-prod-X.Y.Z, with a clean
+working tree. Fetches the released versions, lets you choose the target
+(or takes --to-release), and applies each release's patches in order to
+the existing database: data is never dropped.</p>
+<p>Before the first change, the database is saved: an instant snapshot
+(CREATE DATABASE ... TEMPLATE) when the user has CREATEDB, which
+<code>rollback</code> uses, otherwise a pg_dump in the backups directory. When a
+release changes the project's dependencies, .venv is copied first and
+the new dependencies installed. For each release, the ho-prod-X.Y.Z
+branch is checked out.</p>
+<p>On a staging server (clone --staging), the release candidates are
+upgrade targets too: 1.3.5 &lt; 1.3.6-rc1 &lt; 1.3.6-rc2 &lt; 1.3.6. Each step
+applies only the patches the database lacks, and the tag vX.Y.Z-rcN
+of a candidate is checked out. --from-dump FILE (staging only) saves
+the database, replaces it with FILE, a plain pg_dump of production
+(made with --no-owner --no-privileges), then upgrades it.</p>
+<p><strong>Examples</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-65-1" name="__codelineno-65-1" href="#__codelineno-65-1"></a>$ half_orm dev upgrade                       (choose the target)
+<a id="__codelineno-65-2" name="__codelineno-65-2" href="#__codelineno-65-2"></a>$ half_orm dev upgrade --to-release=1.3.7
+<a id="__codelineno-65-3" name="__codelineno-65-3" href="#__codelineno-65-3"></a>$ half_orm dev upgrade --dry-run
+<a id="__codelineno-65-4" name="__codelineno-65-4" href="#__codelineno-65-4"></a>$ half_orm dev upgrade --yes
+<a id="__codelineno-65-5" name="__codelineno-65-5" href="#__codelineno-65-5"></a>$ half_orm dev upgrade --from-dump blog-prod.sql   (staging server)
+</code></pre></div>
+<p><strong>Usage:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-66-1" name="__codelineno-66-1" href="#__codelineno-66-1"></a>half_orm dev upgrade [OPTIONS]
+</code></pre></div>
+<p><strong>Options:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-67-1" name="__codelineno-67-1" href="#__codelineno-67-1"></a>  -t, --to-release TEXT  Stop at specific version (e.g., 1.3.7). Default:
+<a id="__codelineno-67-2" name="__codelineno-67-2" href="#__codelineno-67-2"></a>                         choose interactively
+<a id="__codelineno-67-3" name="__codelineno-67-3" href="#__codelineno-67-3"></a>  -d, --dry-run          Simulate upgrade without making changes
+<a id="__codelineno-67-4" name="__codelineno-67-4" href="#__codelineno-67-4"></a>  --force                Overwrite existing backup without confirmation
+<a id="__codelineno-67-5" name="__codelineno-67-5" href="#__codelineno-67-5"></a>  --skip-backup          Skip backup creation (DANGEROUS - for testing only)
+<a id="__codelineno-67-6" name="__codelineno-67-6" href="#__codelineno-67-6"></a>  -y, --yes              Skip confirmation prompt
+<a id="__codelineno-67-7" name="__codelineno-67-7" href="#__codelineno-67-7"></a>  --from-dump FILE       Staging server: replace the database with this
+<a id="__codelineno-67-8" name="__codelineno-67-8" href="#__codelineno-67-8"></a>                         pg_dump of production first
+<a id="__codelineno-67-9" name="__codelineno-67-9" href="#__codelineno-67-9"></a>  --help                 Show this message and exit.
+</code></pre></div>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden="">
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"></path></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer">
+        
+          
+          <a href="../guides/migrate/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Upgrading half-orm-dev">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"></path></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Upgrading half-orm-dev
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../troubleshooting/" class="md-footer__link md-footer__link--next" aria-label="Next: Troubleshooting">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Troubleshooting
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"></path></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://github.com/half-orm/half-orm-dev" target="_blank" rel="noopener" title="github.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"></path></svg>
+    </a>
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://pypi.org/project/half-orm-dev/" target="_blank" rel="noopener" title="pypi.org" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.8 200.5c-7.7-30.9-22.3-54.2-53.4-54.2h-40.1v47.4c0 36.8-31.2 67.8-66.8 67.8H172.7c-29.2 0-53.4 25-53.4 54.3v101.8c0 29 25.2 46 53.4 54.3 33.8 9.9 66.3 11.7 106.8 0 26.9-7.8 53.4-23.5 53.4-54.3v-40.7H226.2v-13.6h160.2c31.1 0 42.6-21.7 53.4-54.2 11.2-33.5 10.7-65.7 0-108.6M286.2 444.7a20.4 20.4 0 1 1 0-40.7 20.4 20.4 0 1 1 0 40.7M167.8 248.1h106.8c29.7 0 53.4-24.5 53.4-54.3V91.9c0-29-24.4-50.7-53.4-55.6-35.8-5.9-74.7-5.6-106.8.1-45.2 8-53.4 24.7-53.4 55.6v40.7h106.9v13.6h-147c-31.1 0-58.3 18.7-66.8 54.2-9.8 40.7-10.2 66.1 0 108.6 7.6 31.6 25.7 54.2 56.8 54.2H101v-48.8c0-35.3 30.5-66.4 66.8-66.4m-6.6-183.4a20.4 20.4 0 1 1 0 40.8 20.4 20.4 0 1 1 0-40.8"></path></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.tabs", "navigation.tabs.sticky", "navigation.top", "navigation.tracking", "search.highlight", "search.share", "search.suggest", "content.code.annotate", "content.code.copy", "content.tabs.link", "navigation.footer"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"default": "latest", "provider": "mike"}}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  
+<script id="init-glightbox">const lightbox = GLightbox({"touchNavigation": true, "loop": false, "zoomable": true, "draggable": true, "openEffect": "zoom", "closeEffect": "zoom", "slideEffect": "slide"});
+document$.subscribe(()=>{ lightbox.reload(); });
+</script></body></html>

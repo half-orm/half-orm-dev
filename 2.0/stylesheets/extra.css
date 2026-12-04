@@ -1,0 +1,8 @@
+/* Figure captions: smaller, left-aligned, upright text */
+.md-typeset figcaption {
+  font-size: 0.75rem;
+  font-style: normal;
+  text-align: left;
+  max-width: 40rem;
+  line-height: 1.5;
+}
