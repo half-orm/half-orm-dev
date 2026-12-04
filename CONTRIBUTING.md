@@ -84,7 +84,7 @@ it removes the note (`grep -rn "Not implemented yet" docs/`).
 
 ## Versions and migrations
 
-The version is in `half_orm_dev/version.txt` (`2.0.0-a6`). The half-orm
+The version is in `half_orm_dev/version.txt`. The half-orm
 dependency is declared in `pyproject.toml` (and copied to `requirements.txt`
 for CI): `half-orm>=<min>,<<major+1>`. half-orm follows Semantic Versioning
 from 2.0.0, and the `half_orm` CLI only loads an extension built for its own
@@ -101,8 +101,9 @@ ships within the current major version, with:
   (`.../a<N>/` for an alpha): a module `NN_description.py` defining
   `get_description()` and `migrate(repo)`, tested in
   `tests/migration_manager/`;
-- if users must know, a note `half_orm_dev/migrations/hop/BREAKING_CHANGES-X.Y.Z.md`,
-  which `half_orm dev migrate` shows before migrating.
+- if users must know, a note `half_orm_dev/migrations/hop/BREAKING_CHANGES-X.Y.Z.md`
+  (`BREAKING_CHANGES-X.Y.Z-aN.md` for an alpha), which `half_orm dev migrate`
+  shows before migrating, asking for an explicit "yes".
 
 ### Transitional code
 
@@ -156,9 +157,19 @@ Types: `feat`, `fix`, `docs`, `test`, `refactor`, `build`, `chore`.
 ## Releasing (maintainers)
 
 ```bash
-make release    # bump version.txt and the half-orm dependency, commit, tag
-make publish    # build (tests included), push the tag, upload to PyPI
+make release    # bump the version and the half-orm dependency, run every test, commit, tag
+git push <github remote> main refs/tags/<version>
+make publish    # check the release is on GitHub, build, upload to PyPI
 ```
+
+`make release` runs the whole suite, e2e included, with the new version
+installed, before committing: a test can depend on the version itself (the
+breaking-changes notes a migration to it shows). If a test fails, the files
+are restored and nothing is released.
+
+`make publish` pushes nothing: it checks on GitHub that the tag of the
+version names HEAD and that HEAD is on `main`, then builds the package
+without running the tests again (`make dist`) and uploads it.
 
 ## Getting help
 

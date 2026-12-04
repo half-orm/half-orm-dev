@@ -169,8 +169,11 @@ installed version, in order, on `ho-prod`, records the migration with a tag
 branches.
 
 The notes shown before a migration with breaking changes are
-`migrations/hop/BREAKING_CHANGES-X.Y.Z.md`. halfORM's own breaking changes
-are linked when its major version changes.
+`migrations/hop/BREAKING_CHANGES-X.Y.Z.md`, those of the versions in
+]current, installed]: compared with the full versions for the note of a
+pre-release (`2.0.0-a7` is shown from `2.0.0-a6`), with the base versions
+for the note of a release (`1.0.0` is shown when migrating to `1.0.0-a1`).
+halfORM's own breaking changes are linked when its major version changes.
 
 ## Tests
 
