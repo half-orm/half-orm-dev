@@ -40,9 +40,12 @@ check-half-orm-release:
 	@python scripts/check_half_orm_release.py
 
 .PHONY: build
-build: check-main-branch check-half-orm-release check-repo-clean test clean_build
-	@echo "✓ On main branch"
-	@echo "✓ Repository is clean"
+build: check-main-branch check-half-orm-release check-repo-clean test dist
+
+# The package alone, without the tests: `make publish` uploads the commit
+# `make release` tested.
+.PHONY: dist
+dist: check-main-branch check-half-orm-release check-repo-clean clean_build
 	@echo "Building package..."
 	python -m build
 
@@ -57,18 +60,40 @@ check-publish-ready:
 	fi; \
 	echo "✓ HEAD is tagged $$VERSION"
 
-# The tag is pushed before the upload, and must be: a release whose tag is not
-# on GitHub is a release nobody can find the source of. (The same defect was
-# fixed in half-orm's Makefile.)
-.PHONY: publish
-publish: check-publish-ready build
+# The release must be on GitHub before it is uploaded: a release whose commit
+# or tag is not there is a release nobody can find the source of. Checked on
+# GitHub itself, whatever the remotes of this clone are: the tag names HEAD,
+# and HEAD is on main.
+GITHUB_URL := https://github.com/half-orm/half-orm-dev.git
+
+.PHONY: check-release-pushed
+check-release-pushed:
 	@VERSION=$$(cat half_orm_dev/version.txt | tr -d '[:space:]'); \
-	echo "Pushing tag $$VERSION..."; \
-	git push origin "refs/tags/$$VERSION"
+	HEAD_SHA=$$(git rev-parse HEAD); \
+	TAG_SHA=$$(git ls-remote $(GITHUB_URL) "refs/tags/$$VERSION" "refs/tags/$$VERSION^{}" | tail -n 1 | cut -f 1); \
+	if [ -z "$$TAG_SHA" ]; then \
+		echo "Error: tag $$VERSION is not on GitHub. Push it: git push <github remote> refs/tags/$$VERSION"; \
+		exit 1; \
+	fi; \
+	if [ "$$TAG_SHA" != "$$HEAD_SHA" ]; then \
+		echo "Error: tag $$VERSION on GitHub is $$TAG_SHA, not HEAD ($$HEAD_SHA)."; \
+		exit 1; \
+	fi; \
+	if ! git fetch -q $(GITHUB_URL) main || ! git merge-base --is-ancestor HEAD FETCH_HEAD; then \
+		echo "Error: HEAD is not on main on GitHub. Push it: git push <github remote> main"; \
+		exit 1; \
+	fi; \
+	echo "✓ $$VERSION is on GitHub (tag and main)"
+
+.PHONY: publish
+publish: check-publish-ready check-release-pushed dist
 	@echo "Publishing to PyPI..."
 	twine upload -r half-orm-dev dist/*
 
-# Bump version, verify half-orm compatibility, commit and tag.
+# Bump version, verify half-orm compatibility, run every test (e2e included)
+# with the new version installed, then commit and tag. The tests run before
+# the commit: a test can depend on the version itself (the breaking-changes
+# notes shown by a migration to it), and a failure leaves nothing to undo.
 # half-orm follows Semantic Versioning: the dependency is half-orm>=MIN,<MAJOR+1
 # and half_orm_dev's major version must be MAJOR. Both, and that the new
 # version moves forward, are checked by scripts/check_half_orm_release.py
@@ -92,10 +117,17 @@ release: check-main-branch check-repo-clean
 		exit 1; \
 	fi; \
 	echo "$$NEW_VERSION" > half_orm_dev/version.txt; \
+	if ! $(MAKE) test; then \
+		git checkout half_orm_dev/version.txt requirements.txt pyproject.toml codemeta.json; \
+		python -m pip install -q -e .; \
+		echo "Tests failed with $$NEW_VERSION: nothing released."; \
+		exit 1; \
+	fi; \
 	git add half_orm_dev/version.txt requirements.txt pyproject.toml codemeta.json; \
 	git commit -m "[release] $$NEW_VERSION"; \
 	git tag "$$NEW_VERSION"; \
-	echo "✓ Committed and tagged $$NEW_VERSION"
+	echo "✓ Tested, committed and tagged $$NEW_VERSION"; \
+	echo "Push main and the tag to GitHub, then run 'make publish'."
 
 # Drop the PostgreSQL databases left behind by interrupted e2e runs
 .PHONY: clean-e2e
