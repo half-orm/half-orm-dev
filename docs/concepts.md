@@ -161,6 +161,44 @@ a release that adds a dependency brings it in before its scripts need it.
 In production, `upgrade` also keeps a copy of `.venv` to restore it if the
 upgrade fails (see [Production](guides/production.md#project-dependencies)).
 
+## Your code
+
+The package holds one module per relation, which `patch apply` rewrites
+keeping only what is between the `PLACE YOUR CODE` marks, or at the end of
+the file (see [Get started](get-started.md#write-the-change)). Business code
+goes there, by [predicate locality](https://half-orm.github.io/half-orm/latest/essays/predicate-locality/):
+a business predicate is a method of the class of the relation it
+constrains, not of a service or a repository.
+
+Such a method reaches the database through the model of its class,
+`self.ho_model` (half-orm 2.2.0), with no import: to call a SQL function,
+for instance, in `blog/blog/post.py`:
+
+```python
+    #>>> PLACE YOUR CODE BELOW THIS LINE. DO NOT REMOVE THIS LINE!
+    def trending(self, days):
+        "The posts of the last days, by views per day."
+        return self.ho_model.execute_function('blog.get_trending_posts', days)
+    #<<< PLACE YOUR CODE ABOVE THIS LINE. DO NOT REMOVE THIS LINE!
+```
+
+What is the predicate of no relation, such as a health check of the
+connection, goes in a module of its own in the package, which imports the
+model of the package, `MODEL`:
+
+```python
+# blog/health.py
+from blog import MODEL
+
+def ping():
+    "Whether the database answers, reconnecting if needed."
+    return MODEL.ping()
+```
+
+The generated modules do not import `MODEL`: up to half-orm-dev 2.0.0-a6
+they did, and code that used it from there must use `self.ho_model`, or
+import it.
+
 ## Working together
 
 All developers share the **origin** repository recorded in `.hop/config`

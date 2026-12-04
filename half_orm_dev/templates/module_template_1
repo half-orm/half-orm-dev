@@ -9,4 +9,4 @@ WARNING!
 import typing
 {type_imports}
 from half_orm.model import register
-from {package_name} import MODEL, ho_baseclasses
+from {package_name} import ho_baseclasses

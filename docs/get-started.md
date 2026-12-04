@@ -96,7 +96,7 @@ The table now has its class `Author`, in the module `blog/blog/author.py`
 (package `blog`, schema `blog`). Abridged:
 
 ```python
-from blog import MODEL, ho_baseclasses
+from blog import ho_baseclasses
 #>>> PLACE YOUR CODE BELOW THIS LINE. DO NOT REMOVE THIS LINE!
 
 #<<< PLACE YOUR CODE ABOVE THIS LINE. DO NOT REMOVE THIS LINE!
