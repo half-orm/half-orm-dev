@@ -778,7 +778,14 @@ class MigrationManager:
                 file_version = version.parse(raw)
             except Exception:
                 continue
-            if current_base < file_version <= target_base:
+            # A note for a pre-release (2.0.0-a7) is compared with the full
+            # versions: between two alphas the base versions are equal, and
+            # it would never be shown.
+            if file_version.is_prerelease:
+                in_range = current < file_version <= target
+            else:
+                in_range = current_base < file_version <= target_base
+            if in_range:
                 results.append({
                     'component': 'hop',
                     'version': raw,

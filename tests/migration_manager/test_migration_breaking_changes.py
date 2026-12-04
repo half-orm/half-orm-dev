@@ -202,3 +202,33 @@ class TestHalfOrmMajorChange:
     ])
     def test_no_major_change(self, current, target):
         assert MigrationManager.half_orm_major_change(current, target) is None
+
+
+class TestPreReleaseNotes:
+    """A note for a pre-release is shown between two pre-releases."""
+
+    def test_note_of_next_alpha_is_shown(self, mgr_with_bc_dir):
+        mgr, bc_root, _ = mgr_with_bc_dir
+        (bc_root / 'hop' / 'BREAKING_CHANGES-2.0.0-a7.md').write_text('a7')
+
+        result = mgr.get_breaking_changes('2.0.0-a6', '2.0.0-a7')
+
+        assert [r['version'] for r in result] == ['2.0.0-a7']
+
+    def test_note_of_current_alpha_is_not_shown_again(self, mgr_with_bc_dir):
+        mgr, bc_root, _ = mgr_with_bc_dir
+        (bc_root / 'hop' / 'BREAKING_CHANGES-2.0.0-a7.md').write_text('a7')
+
+        assert mgr.get_breaking_changes('2.0.0-a7', '2.0.0-a8') == []
+
+    def test_note_of_later_alpha_is_not_shown(self, mgr_with_bc_dir):
+        mgr, bc_root, _ = mgr_with_bc_dir
+        (bc_root / 'hop' / 'BREAKING_CHANGES-2.0.0-a8.md').write_text('a8')
+
+        assert mgr.get_breaking_changes('2.0.0-a6', '2.0.0-a7') == []
+
+    def test_note_of_final_is_not_shown_between_alphas(self, mgr_with_bc_dir):
+        mgr, bc_root, _ = mgr_with_bc_dir
+        (bc_root / 'hop' / 'BREAKING_CHANGES-2.0.0.md').write_text('2.0.0')
+
+        assert mgr.get_breaking_changes('2.0.0-a6', '2.0.0-a7') == []
