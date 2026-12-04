@@ -1401,7 +1401,7 @@ to a release later (see <a href="../guides/detached-patches/">Detached patches</
 <tr>
 <td><code>ho-staged/&lt;id&gt;</code></td>
 <td>The patch branch once merged, kept for reference.</td>
-<td>Until <code>promote prod</code></td>
+<td>Until <code>promote prod</code> (or <code>promote hotfix</code>)</td>
 </tr>
 <tr>
 <td><code>ho-detached/&lt;id&gt;</code></td>
@@ -1447,7 +1447,7 @@ records the commit that merged it into the release: its Python files are run
 with the code of that commit.</p>
 <p>The <code>.txt</code> files list one patch per line (<code>X.Y.Z-rcN.txt</code> adds the merge
 commit: <code>11-add-email:3f2a9c1e</code>). At <code>release promote prod</code>, the TOML file is
-replaced by <code>X.Y.Z.txt</code>.</p>
+replaced by <code>X.Y.Z.txt</code>; at <code>release promote hotfix</code>, by <code>X.Y.Z.postN.txt</code>.</p>
 <h2 id="the-database-is-rebuilt">The database is rebuilt<a class="headerlink" href="#the-database-is-rebuilt" title="Permanent link">¶</a></h2>
 <p><code>.hop/model/</code> holds, for each production version, <code>schema-X.Y.Z.sql</code> and
 <code>data-X.Y.Z.sql</code> (the data of the release: half-orm-dev's metadata and what
@@ -1510,8 +1510,9 @@ patches but pushes nothing. See <a href="../guides/git-origin/">Git origin and m
   on <code>ho-detached/*</code>, and on a <code>ho-*</code> branch deleted from the origin.</li>
 <li><code>prepare-commit-msg</code> appends the patch number to commit messages on
   <code>ho-patch/*</code>.</li>
-<li>On a production server, <code>pre-commit</code>, <code>pre-push</code> and <code>reference-transaction</code>
-  refuse commits, pushes and tags: production only follows the origin.</li>
+<li>On a production or staging server, <code>pre-commit</code>, <code>pre-push</code> and
+  <code>reference-transaction</code> refuse commits, pushes and tags: the server only
+  follows the origin.</li>
 </ul>
 <h2 id="the-whole-cycle">The whole cycle<a class="headerlink" href="#the-whole-cycle" title="Permanent link">¶</a></h2>
 <figure>

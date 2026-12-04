@@ -1229,7 +1229,7 @@ it checks out <code>ho-prod-X.Y.Z</code>, so the code matches the database.</p>
 <li>with the <code>CREATEDB</code> privilege, as an instant <strong>snapshot</strong>: a copy of the
   database named <code>&lt;database&gt;_hop_snap_&lt;version&gt;</code>, created with
   <code>CREATE DATABASE ... TEMPLATE</code> (open connections are closed first);</li>
-<li>otherwise, as a <strong>pg_dump</strong> file <code>backups/&lt;version&gt;.sql</code>.</li>
+<li>otherwise, as a <strong>pg_dump</strong> file <code>.hop/backups/&lt;version&gt;.sql</code>.</li>
 </ul>
 <p>If a snapshot of that version already exists, a previous upgrade probably
 failed: <code>upgrade</code> stops and says how to retry (<code>--force</code> replaces the
@@ -1252,10 +1252,11 @@ previous version, and <code>.venv</code> if it was copied.</p>
 <p><code>rollback</code> restores the database from a snapshot made by <code>upgrade</code> and checks
 out the matching <code>ho-prod-X.Y.Z</code> branch. Only versions with a snapshot can be
 targeted; a pg_dump backup is restored by hand (<code>psql -d &lt;database&gt; -f
-backups/&lt;version&gt;.sql</code>).</p>
+.hop/backups/&lt;version&gt;.sql</code>).</p>
 <p>Snapshots are kept until you drop them (<code>dropdb &lt;database&gt;_hop_snap_&lt;version&gt;</code>).
-<code>release promote prod</code> keeps the three latest <code>ho-prod-X.Y.Z</code> branches, which
-limits how far back <code>rollback</code> can go.</p>
+Each promotion to production (<code>release promote prod</code> or <code>hotfix</code>) keeps the
+three latest <code>ho-prod-*</code> branches, which limits how far back <code>rollback</code> can
+go.</p>
 
 
 

@@ -1337,9 +1337,10 @@ origin, and:</p>
   branch, then creates <code>ho-patch/&lt;id&gt;</code> and <code>Patches/&lt;id&gt;/</code>. A failure before
   the tag is pushed rolls everything back.</li>
 <li><strong><code>apply_patch_complete_workflow()</code></strong>: restores the database, applies the
-  release context (<code>ReleaseManager.get_all_release_context_patches()</code>, from
-  <code>Patches/staged/</code>), then the patch, and regenerates the package
-  (<code>modules.generate()</code>).</li>
+  release context of the patch's release
+  (<code>ReleaseManager.get_release_context_patches()</code>: the releases in
+  preparation up to it, from <code>Patches/staged/</code>), then the patch, and
+  regenerates the package (<code>modules.generate()</code>).</li>
 <li><strong><code>merge_patch()</code></strong>: checks the release order, validates on
   <code>ho-validate/&lt;id&gt;</code> (<code>_validate_patch_before_merge()</code>: merge, apply,
   no modified file, <code>_run_tests_if_available()</code>), merges into the release
@@ -1354,19 +1355,27 @@ origin, and:</p>
 <li><strong><code>create_release(level)</code></strong>: next version from the latest <code>vX.Y.Z</code> tag,
   empty TOML file committed on <code>ho-prod</code> and synced, branch
   <code>ho-release/X.Y.Z</code> created and pushed.</li>
-<li><strong><code>_promote('rc' | 'prod')</code></strong>: version to promote (the smallest TOML file),
-  candidates detached (prod), validation on <code>ho-promote/X.Y.Z-&lt;target&gt;</code>
-  (restore + <code>_apply_release_patches()</code>), then RC snapshot and tag
-  <code>vX.Y.Z-rcN</code>, or merge into <code>ho-prod</code>, <code>schema-X.Y.Z.sql</code>,
-  <code>data-X.Y.Z.sql</code>, <code>X.Y.Z.txt</code>, tag <code>vX.Y.Z</code>, branch <code>ho-prod-X.Y.Z</code>,
-  cleanup. On failure, <code>_promote_rollback()</code> puts the branches back.</li>
-<li><strong><code>reopen_for_hotfix()</code> / <code>promote_to_hotfix()</code></strong>: <code>ho-release/X.Y.Z</code> from
-  the tag <code>vX.Y.Z</code>, then <code>X.Y.Z.postN.txt</code> and tag <code>vX.Y.Z.postN</code>.</li>
+<li><strong><code>_promote('rc' | 'prod' | 'hotfix')</code></strong>: version to promote (the
+  smallest TOML file above production; for a hotfix, the production version
+  reopened), candidates detached (prod) or refused (hotfix), validation on
+  <code>ho-promote/X.Y.Z-&lt;target&gt;</code> (restore + <code>_apply_release_patches()</code>, version
+  recorded in <code>half_orm_meta</code>), then RC snapshot and tag <code>vX.Y.Z-rcN</code>, or,
+  for prod and hotfix, with V = <code>X.Y.Z</code> or <code>X.Y.Z.postN</code>: merge into
+  <code>ho-prod</code>, <code>schema-V.sql</code>, <code>data-V.sql</code>, <code>V.txt</code>, merge of <code>ho-prod</code> into
+  the releases in preparation (<code>_merge_prod_into_releases_in_preparation()</code>,
+  which regenerates their code), tag <code>vV</code>, branch <code>ho-prod-V</code>, cleanup. On
+  failure, <code>_promote_rollback()</code> puts the branches back.</li>
+<li><strong><code>reopen_for_hotfix()</code></strong>: <code>ho-release/X.Y.Z</code> from the tag of the
+  production version (<code>vX.Y.Z</code> or <code>vX.Y.Z.postN</code>).</li>
 <li><strong><code>apply_release()</code></strong>: <code>release apply</code>, every patch including candidates,
   on <code>ho-validate/release-X.Y.Z</code>.</li>
-<li><strong><code>restore_to_release()</code></strong>: <code>restore</code>, chaining the releases in preparation.</li>
+<li><strong><code>restore_to_release()</code></strong>: <code>restore</code>, chaining the releases in preparation
+  (<code>_release_chain()</code>: a hotfix in progress is in no other release's chain).</li>
 <li><strong><code>update_production()</code> / <code>upgrade_production()</code> / <code>rollback_production()</code></strong>:
-  the production side (see <a href="../../guides/production/">Production</a>).</li>
+  the production side (see <a href="../../guides/production/">Production</a>); release
+  candidates on a staging server (<code>Repo.staging</code>), and
+  <code>replace_staging_database()</code> for <code>upgrade --from-dump</code>
+  (see <a href="../../guides/staging/">Staging server</a>).</li>
 </ul>
 <p>Staged patches are applied at their merge commit: <code>_apply_patches_for_version()</code>
 checks it out before running the patch, so that its Python files see the
@@ -1380,6 +1389,12 @@ database-level objects (extensions, foreign servers, event triggers,
 (<code>pg_dump --schema-only</code>) and <code>data-X.Y.Z.sql</code> (<code>--data-only</code>) and moves the
 <code>schema.sql</code> link. Snapshots for production (<code>create_snapshot()</code>,
 <code>list_snapshots()</code>) are databases named <code>&lt;db&gt;_hop_snap_&lt;version&gt;</code>.</p>
+<p><code>half_orm_meta</code> (<code>patches/sql/half_orm_meta.sql</code>) records the releases of
+the database in <code>hop_release</code>: <code>pre_release</code> is <code>rc</code> for a candidate, <code>post</code>
+for a hotfix. <code>patches/sql/half_orm_meta-updates.sql</code>, idempotent, brings an
+older <code>half_orm_meta</code> up to date: it runs after every restore (the published
+dumps carry the <code>half_orm_meta</code> of their time), on a new database, and
+before <code>upgrade</code>.</p>
 <h2 id="migrations">Migrations<a class="headerlink" href="#migrations" title="Permanent link">¶</a></h2>
 <p>When half-orm-dev changes what it expects of a repository, a migration
 brings existing repositories along. Migrations live in

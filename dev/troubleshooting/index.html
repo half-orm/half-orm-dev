@@ -914,6 +914,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#promoting-a-release" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Promoting a release
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#shared-branches" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1129,6 +1140,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#promoting-a-release" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Promoting a release
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#shared-branches" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1244,6 +1266,21 @@ detach its patches.</p>
 A conflict outside the generated files. The release branch is unchanged:
 merge the release into the patch branch, resolve, commit, push, and merge
 again.</p>
+<h2 id="promoting-a-release">Promoting a release<a class="headerlink" href="#promoting-a-release" title="Permanent link">¶</a></h2>
+<p><strong>"ho-prod (production X.Y.Z) conflicts with ho-release/A.B.C"</strong>
+The promotion merges production into each release still in preparation, and
+the code of the promoted release conflicts with the code of A.B.C in the
+files listed. Nothing was pushed and the promotion was rolled back. Bring the
+promoted release into A.B.C by hand, as the message says
+(<code>git checkout ho-release/A.B.C &amp;&amp; git merge ho-release/X.Y.Z</code>, resolve,
+commit, push), then promote again.</p>
+<p><strong>"Cannot promote hotfix: N candidate patch(es) remain"</strong>
+A hotfix ships only what is staged: merge the candidates
+(<code>patch merge</code> on their branch), or detach them (<code>patch detach</code>).</p>
+<p><strong>"No hotfix in progress"</strong>
+<code>release promote hotfix</code> promotes the production version reopened by
+<code>release hotfix</code>; run that first. To publish a release in preparation, use
+<code>release promote prod</code>.</p>
 <h2 id="shared-branches">Shared branches<a class="headerlink" href="#shared-branches" title="Permanent link">¶</a></h2>
 <p><strong>"Branch 'ho-prod' is locked by another process."</strong>
 Another command holds the lock: wait and retry. A lock older than its timeout
@@ -1273,6 +1310,9 @@ half-orm-dev names the reference repository; see
 <p><strong>"Snapshot '…_hop_snap_X' already exists"</strong>
 A previous <code>upgrade</code> probably failed. The message lists the choices: retry
 with <code>--force</code>, restore the snapshot first, or drop it.</p>
+<p><strong>"--from-dump is for staging servers only"</strong>
+A production server never replaces its database; only a server cloned with
+<code>--staging</code> does (see <a href="../guides/staging/">Staging server</a>).</p>
 <p><strong>"Failed to apply release X.Y.Z … ROLLBACK INSTRUCTIONS"</strong>
 Follow the numbered steps: restore the snapshot or the dump, check out
 <code>ho-prod-&lt;previous version&gt;</code>, put <code>.venv</code> back if it was copied.</p>
