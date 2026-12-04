@@ -66,7 +66,10 @@ def test_migration_from_patch_branch_syncs_all_branches(project_with_fk_patch, o
 
     # Trigger migration from the patch branch
     run(['git', 'checkout', 'ho-patch/1-author-post'])
-    result = run(['half_orm', 'dev', 'migrate'], input_text='y\n')
+    # "yes", not "y": when the installed version has breaking-changes
+    # notes (migrations/hop/), the migration asks for an explicit "yes";
+    # without notes, "yes" answers the y/n confirmation as well.
+    result = run(['half_orm', 'dev', 'migrate'], input_text='yes\n')
 
     # 1. Current branch must be restored to the originating patch branch
     result = run(['git', 'rev-parse', '--abbrev-ref', 'HEAD'])
