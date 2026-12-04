@@ -632,6 +632,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#your-code" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Your code
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#working-together" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1239,6 +1250,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#your-code" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Your code
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#working-together" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1480,6 +1502,35 @@ exists, <code>patch apply</code> and <code>upgrade</code> reinstall the dependen
 a release that adds a dependency brings it in before its scripts need it.
 In production, <code>upgrade</code> also keeps a copy of <code>.venv</code> to restore it if the
 upgrade fails (see <a href="../guides/production/#project-dependencies">Production</a>).</p>
+<h2 id="your-code">Your code<a class="headerlink" href="#your-code" title="Permanent link">¶</a></h2>
+<p>The package holds one module per relation, which <code>patch apply</code> rewrites
+keeping only what is between the <code>PLACE YOUR CODE</code> marks, or at the end of
+the file (see <a href="../get-started/#write-the-change">Get started</a>). Business code
+goes there, by <a href="https://half-orm.github.io/half-orm/latest/essays/predicate-locality/">predicate locality</a>:
+a business predicate is a method of the class of the relation it
+constrains, not of a service or a repository.</p>
+<p>Such a method reaches the database through the model of its class,
+<code>self.ho_model</code> (half-orm 2.2.0), with no import: to call a SQL function,
+for instance, in <code>blog/blog/post.py</code>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>    <span class="c1">#&gt;&gt;&gt; PLACE YOUR CODE BELOW THIS LINE. DO NOT REMOVE THIS LINE!</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">trending</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">days</span><span class="p">):</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>        <span class="s2">"The posts of the last days, by views per day."</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">ho_model</span><span class="o">.</span><span class="n">execute_function</span><span class="p">(</span><span class="s1">'blog.get_trending_posts'</span><span class="p">,</span> <span class="n">days</span><span class="p">)</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>    <span class="c1">#&lt;&lt;&lt; PLACE YOUR CODE ABOVE THIS LINE. DO NOT REMOVE THIS LINE!</span>
+</code></pre></div>
+<p>What is the predicate of no relation, such as a health check of the
+connection, goes in a module of its own in the package, which imports the
+model of the package, <code>MODEL</code>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="c1"># blog/health.py</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">blog</span><span class="w"> </span><span class="kn">import</span> <span class="n">MODEL</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="k">def</span><span class="w"> </span><span class="nf">ping</span><span class="p">():</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>    <span class="s2">"Whether the database answers, reconnecting if needed."</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>    <span class="k">return</span> <span class="n">MODEL</span><span class="o">.</span><span class="n">ping</span><span class="p">()</span>
+</code></pre></div>
+<p>The generated modules do not import <code>MODEL</code>: up to half-orm-dev 2.0.0-a6
+they did, and code that used it from there must use <code>self.ho_model</code>, or
+import it.</p>
 <h2 id="working-together">Working together<a class="headerlink" href="#working-together" title="Permanent link">¶</a></h2>
 <p>All developers share the <strong>origin</strong> repository recorded in <code>.hop/config</code>
 (<code>git_origin</code>). half-orm-dev relies on it:</p>
