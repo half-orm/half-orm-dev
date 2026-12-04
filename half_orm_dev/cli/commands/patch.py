@@ -8,6 +8,7 @@ Groups all patch-related commands under 'half_orm dev patch':
 - patch detach: Detach a candidate patch from its release
 """
 
+import os
 import sys
 
 import click
@@ -117,12 +118,13 @@ def patch_create(
 
         # Display success message
         click.echo(f"✓ Created patch branch: {utils.Color.bold(result['branch_name'])}")
-        click.echo(f"✓ Created patch directory: {utils.Color.bold(str(result['patch_dir']))}")
-        click.echo(f"✓ Added to candidates: {utils.Color.bold(result['version'] + '-candidates.txt')}")
+        patch_dir = os.path.relpath(result['patch_dir'], repo.base_dir)
+        click.echo(f"✓ Created patch directory: {utils.Color.bold(patch_dir)}")
+        click.echo(f"✓ Added to candidates: {utils.Color.bold('.hop/releases/' + result['version'] + '-patches.toml')}")
         click.echo(f"✓ Switched to branch: {utils.Color.bold(result['on_branch'])}")
         click.echo()
         click.echo("📝 Next steps:")
-        click.echo(f"  1. Add SQL/Python files to {result['patch_dir']}/")
+        click.echo(f"  1. Add SQL/Python files to {patch_dir}/")
         click.echo(f"  2. Run: {utils.Color.bold('half_orm dev patch apply')}")
         click.echo("  3. Test your changes")
         click.echo(f"  4. Run: {utils.Color.bold('half_orm dev patch merge')} (when ready to integrate)")
@@ -223,7 +225,7 @@ def patch_apply(from_dump: Optional[str]) -> None:
         click.echo("📝 Next steps:")
         click.echo("  1. Review generated code")
         click.echo("  2. Implement business logic stubs")
-        click.echo(f"  3. Run: {utils.Color.bold('half_orm dev test')}")
+        click.echo(f"  3. Run the tests: {utils.Color.bold('pytest')}")
         click.echo(f"""  4. Commit: {utils.Color.bold('git add . && git commit -m "Implement business logic"')}""")
         click.echo()
 

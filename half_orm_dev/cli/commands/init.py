@@ -186,10 +186,9 @@ def init(project_name, host, port, user, password, git_origin, production, force
         click.echo("📂 Project structure:")
         click.echo(f"   {project_name}/")
         click.echo(f"   ├── .git/              (ho-prod branch)")
-        click.echo(f"   ├── .hop/config")
+        click.echo(f"   ├── .hop/              (config, releases/, model/)")
         click.echo(f"   ├── Patches/")
-        click.echo(f"   ├── releases/")
-        click.echo(f"   ├── model/")
+        click.echo(f"   ├── bootstrap/")
         click.echo(f"   ├── {package_name}/    (Python package)")
         click.echo(f"   └── tests/")
         click.echo()
@@ -197,7 +196,8 @@ def init(project_name, host, port, user, password, git_origin, production, force
         click.echo(f"   cd {project_name}/")
 
         if install_metadata:
-            click.echo("   half_orm dev create-patch <patch-name>  # Start developing")
+            click.echo("   half_orm dev release create minor      # Prepare the next release")
+            click.echo("   half_orm dev patch create <patch_id>   # Start developing")
         else:
             click.echo("   half_orm dev sync-package              # Sync Python code with schema")
             click.echo()

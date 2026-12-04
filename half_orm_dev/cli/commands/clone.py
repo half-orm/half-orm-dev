@@ -85,7 +85,10 @@ def clone(git_origin, database_name, dest_dir, host, port, user, password, produ
         click.echo()
         click.echo(f"Next steps:")
         click.echo(f"  • cd {project_name}")
-        click.echo(f"  • half_orm dev create-patch <patch_id>  # Start developing")
+        if production or staging:
+            click.echo(f"  • half_orm dev upgrade  # Deploy the latest release")
+        else:
+            click.echo(f"  • half_orm dev patch create <patch_id>  # Start developing")
         click.echo()
 
     except FileExistsError as e:

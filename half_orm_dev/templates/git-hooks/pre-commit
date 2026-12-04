@@ -89,8 +89,8 @@ after a release promotion). You cannot commit to a branch that doesn't exist
 remotely.
 
 Common causes:
-  • ho-release/<version>/<patch_id> branches are deleted after promotion to prod
-  • ho-patch/<patch_id> branches are renamed to ho-release/<version>/<patch_id> after integration
+  • ho-patch/<patch_id> branches are renamed to ho-staged/<patch_id> by patch merge
+  • ho-release/<version> and ho-staged/<patch_id> branches are deleted by release promote prod
   • Branch was manually deleted by another team member
 
 What to do:

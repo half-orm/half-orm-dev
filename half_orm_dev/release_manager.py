@@ -2488,7 +2488,7 @@ class ReleaseManager:
         return {
             'version': version,
             'branch': release_branch,
-            'patches_file': str(release_file.file_path)
+            'patches_file': os.path.relpath(release_file.file_path, self._repo.base_dir)
         }
 
 
@@ -3529,7 +3529,7 @@ class ReleaseManager:
             return {
                 'version': version,
                 'branch': release_branch,
-                'patches_file': str(toml_file)
+                'patches_file': os.path.relpath(toml_file, self._repo.base_dir)
             }
 
         except ReleaseManagerError:

@@ -1867,8 +1867,8 @@ class PatchManager:
         # 7. Prepare actions list
         actions = [
             f"Merge {current_branch} into {release_branch}",
-            f"Move patch from candidates to stage",
-            f"Delete the patch branch"
+            f"Mark the patch as staged in .hop/releases/{version}-patches.toml",
+            f"Rename {current_branch} to ho-staged/{patch_id}"
         ]
 
         return {
@@ -2172,7 +2172,7 @@ class PatchManager:
         return {
             'version': version,
             'patch_id': patch_id,
-            'patches_file': f"releases/{version}-patches.toml",
+            'patches_file': f".hop/releases/{version}-patches.toml",
             'merged_into': release_branch,
             'staged_branch': staged_branch,
         }
