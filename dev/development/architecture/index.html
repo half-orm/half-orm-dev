@@ -1405,8 +1405,11 @@ installed version, in order, on <code>ho-prod</code>, records the migration with
 <code>ho-migration/&lt;version&gt;</code> (used by <code>revert-migration</code>), and syncs the
 branches.</p>
 <p>The notes shown before a migration with breaking changes are
-<code>migrations/hop/BREAKING_CHANGES-X.Y.Z.md</code>. halfORM's own breaking changes
-are linked when its major version changes.</p>
+<code>migrations/hop/BREAKING_CHANGES-X.Y.Z.md</code>, those of the versions in
+]current, installed]: compared with the full versions for the note of a
+pre-release (<code>2.0.0-a7</code> is shown from <code>2.0.0-a6</code>), with the base versions
+for the note of a release (<code>1.0.0</code> is shown when migrating to <code>1.0.0-a1</code>).
+halfORM's own breaking changes are linked when its major version changes.</p>
 <h2 id="tests">Tests<a class="headerlink" href="#tests" title="Permanent link">¶</a></h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>tests/
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>├── &lt;module&gt;/        # unit tests, mirroring half_orm_dev/ (patch_manager/, repo/...)

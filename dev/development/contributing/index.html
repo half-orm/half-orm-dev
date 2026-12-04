@@ -1327,7 +1327,7 @@ it removes the note (<code>grep -rn "Not implemented yet" docs/</code>).</p>
 <li>Docstrings in Google style.</li>
 </ul>
 <h2 id="versions-and-migrations">Versions and migrations<a class="headerlink" href="#versions-and-migrations" title="Permanent link">¶</a></h2>
-<p>The version is in <code>half_orm_dev/version.txt</code> (<code>2.0.0-a6</code>). The half-orm
+<p>The version is in <code>half_orm_dev/version.txt</code>. The half-orm
 dependency is declared in <code>pyproject.toml</code> (and copied to <code>requirements.txt</code>
 for CI): <code>half-orm&gt;=&lt;min&gt;,&lt;&lt;major+1&gt;</code>. half-orm follows Semantic Versioning
 from 2.0.0, and the <code>half_orm</code> CLI only loads an extension built for its own
@@ -1343,8 +1343,9 @@ ships within the current major version, with:</p>
   (<code>.../a&lt;N&gt;/</code> for an alpha): a module <code>NN_description.py</code> defining
   <code>get_description()</code> and <code>migrate(repo)</code>, tested in
   <code>tests/migration_manager/</code>;</li>
-<li>if users must know, a note <code>half_orm_dev/migrations/hop/BREAKING_CHANGES-X.Y.Z.md</code>,
-  which <code>half_orm dev migrate</code> shows before migrating.</li>
+<li>if users must know, a note <code>half_orm_dev/migrations/hop/BREAKING_CHANGES-X.Y.Z.md</code>
+  (<code>BREAKING_CHANGES-X.Y.Z-aN.md</code> for an alpha), which <code>half_orm dev migrate</code>
+  shows before migrating, asking for an explicit "yes".</li>
 </ul>
 <h3 id="transitional-code">Transitional code<a class="headerlink" href="#transitional-code" title="Permanent link">¶</a></h3>
 <p>A change of direction leaves code that only serves repositories made before
@@ -1385,9 +1386,17 @@ tests, and the documentation updated.</p>
 </code></pre></div>
 <p>Types: <code>feat</code>, <code>fix</code>, <code>docs</code>, <code>test</code>, <code>refactor</code>, <code>build</code>, <code>chore</code>.</p>
 <h2 id="releasing-maintainers">Releasing (maintainers)<a class="headerlink" href="#releasing-maintainers" title="Permanent link">¶</a></h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>make<span class="w"> </span>release<span class="w">    </span><span class="c1"># bump version.txt and the half-orm dependency, commit, tag</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>make<span class="w"> </span>publish<span class="w">    </span><span class="c1"># build (tests included), push the tag, upload to PyPI</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>make<span class="w"> </span>release<span class="w">    </span><span class="c1"># bump the version and the half-orm dependency, run every test, commit, tag</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>git<span class="w"> </span>push<span class="w"> </span>&lt;github<span class="w"> </span>remote&gt;<span class="w"> </span>main<span class="w"> </span>refs/tags/&lt;version&gt;
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>make<span class="w"> </span>publish<span class="w">    </span><span class="c1"># check the release is on GitHub, build, upload to PyPI</span>
 </code></pre></div>
+<p><code>make release</code> runs the whole suite, e2e included, with the new version
+installed, before committing: a test can depend on the version itself (the
+breaking-changes notes a migration to it shows). If a test fails, the files
+are restored and nothing is released.</p>
+<p><code>make publish</code> pushes nothing: it checks on GitHub that the tag of the
+version names HEAD and that HEAD is on <code>main</code>, then builds the package
+without running the tests again (<code>make dist</code>) and uploads it.</p>
 <h2 id="getting-help">Getting help<a class="headerlink" href="#getting-help" title="Permanent link">¶</a></h2>
 <ul>
 <li><strong>Issues</strong>: <a href="https://github.com/half-orm/half-orm-dev/issues">https://github.com/half-orm/half-orm-dev/issues</a></li>
