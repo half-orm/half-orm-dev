@@ -129,7 +129,7 @@ class Hop:
             return ['sync-package', 'check']
 
         # DEVELOPMENT ENVIRONMENT - Patch development
-        return ['patch', 'release', 'check', 'set-git-origin',
+        return ['patch', 'release', 'quick-fix', 'check', 'set-git-origin',
                 'revert-migration', 'recover', 'restore']
 
     @property

@@ -20,7 +20,7 @@ import click
 
 from half_orm_dev.cli.commands import (
     init, clone, check, set_git_origin, migrate, revert_migration,
-    patch, release, upgrade, rollback, recover, restore)
+    patch, release, quick_fix, upgrade, rollback, recover, restore)
 
 
 def help_to_markdown(text: str) -> str:
@@ -59,6 +59,6 @@ for _command, _name in (
         (init, 'init'), (clone, 'clone'), (check, 'check'),
         (set_git_origin, 'set-git-origin'), (migrate, 'migrate'),
         (revert_migration, 'revert-migration'), (patch, 'patch'),
-        (release, 'release'), (upgrade, 'upgrade'), (rollback, 'rollback'),
+        (release, 'release'), (quick_fix, 'quick-fix'), (upgrade, 'upgrade'), (rollback, 'rollback'),
         (recover, 'recover'), (restore, 'restore')):
     dev.add_command(for_docs(_command), _name)

@@ -156,6 +156,11 @@ To add a patch to a release (on a patch branch):
 To promote a stage release to rc/production (on a release branch):
   $ half_orm dev release promote <rc|prod>
 
+For a change production does not run (README, documentation), from a
+branch of your own based on ho-prod:
+  $ git switch -c <fix-branch> ho-prod   # commit there, then:
+  $ half_orm dev quick-fix
+
 This workflow ensures:
   • All patches are validated and tested
   • Code is properly merged from patch branches

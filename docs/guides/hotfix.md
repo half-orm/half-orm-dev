@@ -25,6 +25,9 @@ An urgent fix is a patch release first. With 1.3.5 in production:
   A staged patch is never removed from its release, so promoting 1.3.6 would
   ship them with the fix.
 
+A change that production does not run (the README, documentation, an
+example) needs neither: see [Quick-fix](#quick-fix-a-change-production-does-not-run).
+
 ## Reopen the production version
 
 ```bash
@@ -88,3 +91,39 @@ half_orm dev upgrade
 `upgrade` treats the hotfix as any release: `1.3.5.post1` comes after
 `1.3.5` and before `1.3.6`. A server at 1.3.5 goes through `1.3.5.post1`
 before reaching `1.3.6`, and `rollback` can return to either.
+
+## Quick-fix: a change production does not run
+
+A typo in the README, a documentation page, an example: such a change needs
+no patch, no release and no version. Write it on a branch of your own,
+based on ho-prod, and hand it to `quick-fix`:
+
+```bash
+git switch -c fix-readme ho-prod
+# edit, then:
+git commit -am "README: fix the crontab example"
+half_orm dev quick-fix
+```
+
+Under the ho-prod lock, once every branch is up to date with the origin,
+`quick-fix` fast-forwards ho-prod to your branch, merges ho-prod into every
+release in preparation (`ho-release/*`), pushes them all at once, and
+deletes your branch. You are left on ho-prod. A patch in preparation gets
+the change when it is merged into its release.
+
+It refuses, with nothing changed:
+
+- a branch named `ho-*`, or a detached HEAD;
+- a branch that is not based on the latest ho-prod: `git rebase ho-prod`
+  first;
+- a change of the files of half_orm_dev: `Patches/`, `.hop/`, and the
+  generated files of the package (`ho_baseclasses.py`, `ho_typeddicts.py`,
+  the `__init__.py` files). A change of the database or of the generated
+  code is a patch;
+- a change that conflicts with a release in preparation, or a push the
+  origin refuses: every branch, local or on the origin, is left as it was.
+
+There is no version and no tag. Production servers run the frozen
+`ho-prod-X.Y.Z` branches, not ho-prod: the quick-fix reaches them with the
+next release. It is therefore not the way to correct code running in
+production; that is a hotfix.

@@ -3054,17 +3054,7 @@ class ReleaseManager:
         """
         hgit = self._repo.hgit
         git_repo = hgit._HGit__git_repo
-
-        def version_of(branch):
-            try:
-                return Version(branch[len('ho-release/'):])
-            except InvalidVersion:
-                return None
-
-        branches = sorted(
-            (b for b in hgit.get_local_branches(pattern='ho-release/*')
-             if b != promoted and version_of(b) is not None),
-            key=version_of)
+        branches = [b for b in self._release_branches_in_order() if b != promoted]
         merged = []
         for branch in branches:
             hgit.checkout(branch)
@@ -3092,6 +3082,155 @@ class ReleaseManager:
             merged.append(branch)
         hgit.checkout('ho-prod')
         return merged
+
+    # ------------------------------------------------------------------
+    # Quick-fix (#78)
+    # ------------------------------------------------------------------
+
+    def _is_hop_owned(self, path: str) -> bool:
+        """Whether half_orm_dev owns the file: Patches/, .hop/, and the
+        files of the package the generator writes whole (ho_baseclasses.py,
+        ho_typeddicts.py, the __init__.py files)."""
+        package = f"{self._repo.name}/"
+        return (
+            path.startswith(('Patches/', '.hop/'))
+            or path in (f"{package}ho_baseclasses.py", f"{package}ho_typeddicts.py")
+            or (path.startswith(package) and path.endswith('/__init__.py'))
+        )
+
+    def _check_quick_fix_branch(self, branch: str) -> list:
+        """
+        What quick_fix requires of the branch: a local branch of the
+        developer (not ho-*), based on ho-prod, with commits of its own
+        that touch no file of half_orm_dev.
+
+        Returns:
+            list of (sha, subject) of the branch's commits, oldest first.
+
+        Raises:
+            ReleaseManagerError: the branch does not qualify.
+        """
+        git_repo = self._repo.hgit._HGit__git_repo
+        if branch is None or branch.startswith('ho-'):
+            raise ReleaseManagerError(
+                f"quick-fix runs from a branch of your own, based on ho-prod, "
+                f"not from {branch or 'a detached HEAD'}:\n"
+                f"  git switch -c <fix-branch> ho-prod\n"
+                f"  # edit, git commit\n"
+                f"  half_orm dev quick-fix")
+        try:
+            git_repo.git.merge_base('--is-ancestor', 'ho-prod', branch)
+        except GitCommandError:
+            raise ReleaseManagerError(
+                f"{branch} is not based on the latest ho-prod. Rebase it first:\n"
+                f"  git rebase ho-prod {branch}")
+        log = git_repo.git.log('--reverse', '--format=%H %s', f'ho-prod..{branch}')
+        commits = [tuple(line.split(' ', 1)) if ' ' in line else (line, '')
+                   for line in log.splitlines() if line.strip()]
+        if not commits:
+            raise ReleaseManagerError(f"{branch} has no commit that ho-prod does not have.")
+        changed = git_repo.git.diff('--name-only', f'ho-prod...{branch}').splitlines()
+        owned = [p for p in changed if p.strip() and self._is_hop_owned(p)]
+        if owned:
+            raise ReleaseManagerError(
+                "A quick-fix cannot change the files of half_orm_dev "
+                "(Patches/, .hop/, generated code):\n"
+                + '\n'.join(f"  • {p}" for p in owned) + "\n"
+                "A change of the database or of the generated code is a patch "
+                "(half_orm dev patch create).")
+        return commits
+
+    def quick_fix(self) -> dict:
+        """
+        Put the commits of the current branch on ho-prod, without a version,
+        and merge ho-prod into every release in preparation (#78).
+
+        For what production does not run: documentation, the README, an
+        example. Production servers run the frozen ho-prod-X.Y.Z branches,
+        so the quick-fix reaches them with the next release; an urgent fix
+        of running code is a hotfix.
+
+        The branch is checked before the lock (cheap refusals), then again
+        under it, once every ho-* branch is up to date with the origin.
+
+        Returns:
+            dict: branch (the fix branch, deleted), commits ((sha, subject)
+            put on ho-prod), merged_releases (the ho-release/* branches).
+
+        Raises:
+            ReleaseManagerError: the branch does not qualify, or ho-prod
+                conflicts with a release in preparation. Nothing is pushed
+                and every branch is left as it was.
+        """
+        try:
+            branch = self._repo.hgit.branch
+        except TypeError:  # detached HEAD
+            branch = None
+        self._check_quick_fix_branch(branch)
+        return self._quick_fix_locked(branch)
+
+    @with_dynamic_branch_lock(lambda self, branch: "ho-prod")
+    def _quick_fix_locked(self, branch: str) -> dict:
+        hgit = self._repo.hgit
+        git_repo = hgit._HGit__git_repo
+        commits = self._check_quick_fix_branch(branch)
+        # Only the releases on the origin: a local one left behind by a
+        # promotion would be pushed back.
+        on_origin = set(hgit.get_remote_branches())
+        releases = [b for b in self._release_branches_in_order()
+                    if f'origin/{b}' in on_origin]
+        before = {b: hgit.get_local_commit_hash(b) for b in ['ho-prod', *releases]}
+        short = commits[-1][0][:8]
+
+        try:
+            hgit.checkout('ho-prod')
+            hgit.merge(branch, ff_only=True)
+            for release in releases:
+                hgit.checkout(release)
+                message = f"[HOP] Merge quick-fix {short} into {release}"
+                try:
+                    hgit.merge('ho-prod', no_ff=True, message=message)
+                except GitCommandError as e:
+                    left = self._resolve_prod_merge_conflicts()
+                    if left:
+                        raise ReleaseManagerError(
+                            f"The quick-fix conflicts with {release} ({', '.join(left)}).\n"
+                            f"Nothing was pushed. Make {branch} fit {release} "
+                            f"(or wait for its promotion), then run quick-fix again."
+                        ) from e
+                    hgit.commit('-m', message)
+            hgit.checkout('ho-prod')
+            # All or nothing on the origin.
+            hgit._push(['ho-prod', *releases], atomic=True)
+        except Exception as e:
+            try:
+                git_repo.git.merge('--abort')
+            except GitCommandError:
+                pass
+            hgit.checkout(branch)
+            for name, sha in before.items():
+                git_repo.git.update_ref(f'refs/heads/{name}', sha)
+            if isinstance(e, GitCommandError):
+                raise ReleaseManagerError(
+                    f"quick-fix failed, every branch is left as it was:\n"
+                    f"  {(e.stderr or str(e)).strip()}") from e
+            raise
+
+        hgit.delete_local_branch(branch)
+        return {'branch': branch, 'commits': commits, 'merged_releases': releases}
+
+    def _release_branches_in_order(self) -> list:
+        """The local ho-release/X.Y.Z branches, in version order."""
+        def version_of(branch):
+            try:
+                return Version(branch[len('ho-release/'):])
+            except InvalidVersion:
+                return None
+
+        return sorted(
+            (b for b in self._repo.hgit.get_local_branches(pattern='ho-release/*')
+             if version_of(b) is not None),
+            key=version_of)
 
     def _resolve_prod_merge_conflicts(self) -> list:
         """

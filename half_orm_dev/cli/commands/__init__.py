@@ -18,6 +18,7 @@ from .revert_migration import revert_migration
 from .rollback import rollback
 from .recover import recover
 from .restore import restore
+from .quick_fix import quick_fix
 from .todo import apply_release
 
 # ♻️ Adapted existing commands
@@ -34,6 +35,7 @@ ALL_COMMANDS = {
     'check': check,            # Project health check and updates
     'set-git-origin': set_git_origin,  # Update git remote origin URL
     'migrate': migrate,        # Repository migration after upgrade
+    'quick-fix': quick_fix,    # Versionless commit on ho-prod (#78)
     'revert-migration': revert_migration,  # Revert last migration
     # 🚧 (stubs)
     'apply_release': apply_release,
@@ -59,6 +61,7 @@ __all__ = [
     'rollback',
     'recover',
     'restore',
+    'quick_fix',
     # Adapted commands
     'sync_package',
     'ALL_COMMANDS'

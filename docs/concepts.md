@@ -68,7 +68,7 @@ to a release later (see [Detached patches](guides/detached-patches.md)).
 
 | Branch | Role | Lifetime |
 |---|---|---|
-| `ho-prod` | Production history: what is released, plus `.hop/`. No direct commits. | Permanent |
+| `ho-prod` | Production history: what is released, plus `.hop/` and the [quick-fixes](guides/hotfix.md#quick-fix-a-change-production-does-not-run). No direct commits. | Permanent |
 | `ho-release/X.Y.Z` | Integration branch of a release, or of a hotfix of production version X.Y.Z ([Hotfix](guides/hotfix.md)): staged patches are merged into it. | Until `promote prod` (or `promote hotfix`) |
 | `ho-patch/<id>` | Development of a candidate patch. | Until `patch merge` or `patch detach` |
 | `ho-staged/<id>` | The patch branch once merged, kept for reference. | Until `promote prod` (or `promote hotfix`) |
