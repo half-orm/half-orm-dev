@@ -971,6 +971,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#half_orm-dev-quick-fix" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        quick-fix
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#half_orm-dev-recover" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1407,6 +1418,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#half_orm-dev-quick-fix" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        quick-fix
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#half_orm-dev-recover" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1591,6 +1613,7 @@ alone lists the commands available in the current directory.</p>
 <li><em><a href="#half_orm-dev-init">init</a></em>: Create a project: its database, its Git repository, its Python package.</li>
 <li><em><a href="#half_orm-dev-migrate">migrate</a></em>: Migrate the repository to the installed half-orm-dev.</li>
 <li><em><a href="#half_orm-dev-patch">patch</a></em>: Patch development and management commands.</li>
+<li><em><a href="#half_orm-dev-quick-fix">quick-fix</a></em>: Put the commits of the current branch on ho-prod, without a version.</li>
 <li><em><a href="#half_orm-dev-recover">recover</a></em>: Complete or clean up a sync interrupted by a crash or network failure.</li>
 <li><em><a href="#half_orm-dev-release">release</a></em>: Release management commands.</li>
 <li><em><a href="#half_orm-dev-restore">restore</a></em>: Restore the database to the state of RELEASE.</li>
@@ -1838,6 +1861,30 @@ promote it first.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a>  -f, --force  Skip confirmation prompt
 <a id="__codelineno-29-2" name="__codelineno-29-2" href="#__codelineno-29-2"></a>  --help       Show this message and exit.
 </code></pre></div>
+<h3 id="half_orm-dev-quick-fix">half_orm dev quick-fix<a class="headerlink" href="#half_orm-dev-quick-fix" title="Permanent link">¶</a></h3>
+<p>Put the commits of the current branch on ho-prod, without a version.</p>
+<p>For what production does not run: the README, documentation, an
+example. Run it from a branch of your own, based on ho-prod, whose
+commits touch no file of half_orm_dev (Patches/, .hop/, generated
+code). Under the ho-prod lock, ho-prod is fast-forwarded to the
+branch and merged into every release in preparation (ho-release/*);
+all of them are pushed at once, and the branch is deleted. A conflict
+with a release, or a refused push, leaves every branch as it was.</p>
+<p>No version and no tag: production servers run the frozen
+ho-prod-X.Y.Z branches, so the change reaches them with the next
+release. An urgent fix of running code is a hotfix
+(<code>release hotfix</code>).</p>
+<p><strong>Example</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a>$ git switch -c fix-readme ho-prod
+<a id="__codelineno-30-2" name="__codelineno-30-2" href="#__codelineno-30-2"></a>$ git commit -am "README: fix the crontab example"
+<a id="__codelineno-30-3" name="__codelineno-30-3" href="#__codelineno-30-3"></a>$ half_orm dev quick-fix
+</code></pre></div>
+<p><strong>Usage:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a>half_orm dev quick-fix [OPTIONS]
+</code></pre></div>
+<p><strong>Options:</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a>  --help  Show this message and exit.
+</code></pre></div>
 <h3 id="half_orm-dev-recover">half_orm dev recover<a class="headerlink" href="#half_orm-dev-recover" title="Permanent link">¶</a></h3>
 <p>Complete or clean up a sync interrupted by a crash or network failure.</p>
 <p>Reads .git/hop-sync-lock to verify ownership of the interrupted operation,
@@ -1845,28 +1892,28 @@ then either pushes branches whose sync commit completed (Phase 2 finish)
 or restores clean state for branches interrupted mid-commit (Phase 1 cleanup).
 Releases the distributed lock when done.</p>
 <p><strong>Usage:</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a>half_orm dev recover [OPTIONS]
+<div class="highlight"><pre><span></span><code><a id="__codelineno-33-1" name="__codelineno-33-1" href="#__codelineno-33-1"></a>half_orm dev recover [OPTIONS]
 </code></pre></div>
 <p><strong>Options:</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a>  --help  Show this message and exit.
+<div class="highlight"><pre><span></span><code><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a>  --help  Show this message and exit.
 </code></pre></div>
 <h3 id="half_orm-dev-release">half_orm dev release<a class="headerlink" href="#half_orm-dev-release" title="Permanent link">¶</a></h3>
 <p>Release management commands.</p>
 <p>Create a release, promote it to release candidate and to production, or
 reopen the production version for a hotfix.</p>
 <p><strong>Common workflow</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a>1. half_orm dev release create &lt;level&gt;
-<a id="__codelineno-32-2" name="__codelineno-32-2" href="#__codelineno-32-2"></a>2. half_orm dev patch create &lt;patch_id&gt;
-<a id="__codelineno-32-3" name="__codelineno-32-3" href="#__codelineno-32-3"></a>3. half_orm dev patch apply, then commit
-<a id="__codelineno-32-4" name="__codelineno-32-4" href="#__codelineno-32-4"></a>4. half_orm dev patch merge
-<a id="__codelineno-32-5" name="__codelineno-32-5" href="#__codelineno-32-5"></a>5. half_orm dev release promote rc     (optional)
-<a id="__codelineno-32-6" name="__codelineno-32-6" href="#__codelineno-32-6"></a>6. half_orm dev release promote prod
+<div class="highlight"><pre><span></span><code><a id="__codelineno-35-1" name="__codelineno-35-1" href="#__codelineno-35-1"></a>1. half_orm dev release create &lt;level&gt;
+<a id="__codelineno-35-2" name="__codelineno-35-2" href="#__codelineno-35-2"></a>2. half_orm dev patch create &lt;patch_id&gt;
+<a id="__codelineno-35-3" name="__codelineno-35-3" href="#__codelineno-35-3"></a>3. half_orm dev patch apply, then commit
+<a id="__codelineno-35-4" name="__codelineno-35-4" href="#__codelineno-35-4"></a>4. half_orm dev patch merge
+<a id="__codelineno-35-5" name="__codelineno-35-5" href="#__codelineno-35-5"></a>5. half_orm dev release promote rc     (optional)
+<a id="__codelineno-35-6" name="__codelineno-35-6" href="#__codelineno-35-6"></a>6. half_orm dev release promote prod
 </code></pre></div>
 <p><strong>Usage:</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-33-1" name="__codelineno-33-1" href="#__codelineno-33-1"></a>half_orm dev release [OPTIONS] COMMAND [ARGS]...
+<div class="highlight"><pre><span></span><code><a id="__codelineno-36-1" name="__codelineno-36-1" href="#__codelineno-36-1"></a>half_orm dev release [OPTIONS] COMMAND [ARGS]...
 </code></pre></div>
 <p><strong>Options:</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a>  --help  Show this message and exit.
+<div class="highlight"><pre><span></span><code><a id="__codelineno-37-1" name="__codelineno-37-1" href="#__codelineno-37-1"></a>  --help  Show this message and exit.
 </code></pre></div>
 <p><strong>Subcommands</strong></p>
 <ul>
@@ -1885,15 +1932,15 @@ production schema, applies every patch of the release (staged and
 candidates), regenerates the code and runs pytest. The release branch
 is left unchanged; the temporary branch is deleted.</p>
 <p><strong>Examples</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-35-1" name="__codelineno-35-1" href="#__codelineno-35-1"></a>$ half_orm dev release apply
-<a id="__codelineno-35-2" name="__codelineno-35-2" href="#__codelineno-35-2"></a>$ half_orm dev release apply --skip-tests
+<div class="highlight"><pre><span></span><code><a id="__codelineno-38-1" name="__codelineno-38-1" href="#__codelineno-38-1"></a>$ half_orm dev release apply
+<a id="__codelineno-38-2" name="__codelineno-38-2" href="#__codelineno-38-2"></a>$ half_orm dev release apply --skip-tests
 </code></pre></div>
 <p><strong>Usage:</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-36-1" name="__codelineno-36-1" href="#__codelineno-36-1"></a>half_orm dev release apply [OPTIONS]
+<div class="highlight"><pre><span></span><code><a id="__codelineno-39-1" name="__codelineno-39-1" href="#__codelineno-39-1"></a>half_orm dev release apply [OPTIONS]
 </code></pre></div>
 <p><strong>Options:</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-37-1" name="__codelineno-37-1" href="#__codelineno-37-1"></a>  --skip-tests  Skip running pytest after applying patches
-<a id="__codelineno-37-2" name="__codelineno-37-2" href="#__codelineno-37-2"></a>  --help        Show this message and exit.
+<div class="highlight"><pre><span></span><code><a id="__codelineno-40-1" name="__codelineno-40-1" href="#__codelineno-40-1"></a>  --skip-tests  Skip running pytest after applying patches
+<a id="__codelineno-40-2" name="__codelineno-40-2" href="#__codelineno-40-2"></a>  --help        Show this message and exit.
 </code></pre></div>
 <h4 id="half_orm-dev-release-attach-patch">half_orm dev release attach-patch<a class="headerlink" href="#half_orm-dev-release-attach-patch" title="Permanent link">¶</a></h4>
 <p>Attach a detached patch to the current release.</p>
@@ -1901,15 +1948,15 @@ is left unchanged; the temporary branch is deleted.</p>
 moves Patches/detached/PATCH_ID back to Patches/, renames ho-detached/
 PATCH_ID to ho-patch/PATCH_ID and merges the release branch into it.</p>
 <p><strong>Examples</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-38-1" name="__codelineno-38-1" href="#__codelineno-38-1"></a>$ half_orm dev release attach-patch 123-feature
-<a id="__codelineno-38-2" name="__codelineno-38-2" href="#__codelineno-38-2"></a>$ half_orm dev release attach-patch 123-feature --force
+<div class="highlight"><pre><span></span><code><a id="__codelineno-41-1" name="__codelineno-41-1" href="#__codelineno-41-1"></a>$ half_orm dev release attach-patch 123-feature
+<a id="__codelineno-41-2" name="__codelineno-41-2" href="#__codelineno-41-2"></a>$ half_orm dev release attach-patch 123-feature --force
 </code></pre></div>
 <p><strong>Usage:</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-39-1" name="__codelineno-39-1" href="#__codelineno-39-1"></a>half_orm dev release attach-patch [OPTIONS] PATCH_ID
+<div class="highlight"><pre><span></span><code><a id="__codelineno-42-1" name="__codelineno-42-1" href="#__codelineno-42-1"></a>half_orm dev release attach-patch [OPTIONS] PATCH_ID
 </code></pre></div>
 <p><strong>Options:</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-40-1" name="__codelineno-40-1" href="#__codelineno-40-1"></a>  -f, --force  Skip confirmation prompt
-<a id="__codelineno-40-2" name="__codelineno-40-2" href="#__codelineno-40-2"></a>  --help       Show this message and exit.
+<div class="highlight"><pre><span></span><code><a id="__codelineno-43-1" name="__codelineno-43-1" href="#__codelineno-43-1"></a>  -f, --force  Skip confirmation prompt
+<a id="__codelineno-43-2" name="__codelineno-43-2" href="#__codelineno-43-2"></a>  --help       Show this message and exit.
 </code></pre></div>
 <h4 id="half_orm-dev-release-create">half_orm dev release create<a class="headerlink" href="#half_orm-dev-release-create" title="Permanent link">¶</a></h4>
 <p>Create a release and its integration branch.</p>
@@ -1924,14 +1971,14 @@ and switches to it. Patches are then created for this release and merged
 into its branch. The detached patches, if any, are listed: attaching one
 is left to <code>release attach-patch</code>.</p>
 <p><strong>Examples</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-41-1" name="__codelineno-41-1" href="#__codelineno-41-1"></a>$ half_orm dev release create patch
-<a id="__codelineno-41-2" name="__codelineno-41-2" href="#__codelineno-41-2"></a>$ half_orm dev release create minor
+<div class="highlight"><pre><span></span><code><a id="__codelineno-44-1" name="__codelineno-44-1" href="#__codelineno-44-1"></a>$ half_orm dev release create patch
+<a id="__codelineno-44-2" name="__codelineno-44-2" href="#__codelineno-44-2"></a>$ half_orm dev release create minor
 </code></pre></div>
 <p><strong>Usage:</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-42-1" name="__codelineno-42-1" href="#__codelineno-42-1"></a>half_orm dev release create [OPTIONS] {patch|minor|major}
+<div class="highlight"><pre><span></span><code><a id="__codelineno-45-1" name="__codelineno-45-1" href="#__codelineno-45-1"></a>half_orm dev release create [OPTIONS] {patch|minor|major}
 </code></pre></div>
 <p><strong>Options:</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-43-1" name="__codelineno-43-1" href="#__codelineno-43-1"></a>  --help  Show this message and exit.
+<div class="highlight"><pre><span></span><code><a id="__codelineno-46-1" name="__codelineno-46-1" href="#__codelineno-46-1"></a>  --help  Show this message and exit.
 </code></pre></div>
 <h4 id="half_orm-dev-release-hotfix">half_orm dev release hotfix<a class="headerlink" href="#half_orm-dev-release-hotfix" title="Permanent link">¶</a></h4>
 <p>Reopen the production version for a hotfix.</p>
@@ -1943,13 +1990,13 @@ are then created and merged as usual, and the hotfix is published with
 <code>release promote hotfix</code>.</p>
 <p>VERSION is ignored: the current production version is always reopened.</p>
 <p><strong>Example</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-44-1" name="__codelineno-44-1" href="#__codelineno-44-1"></a>$ half_orm dev release hotfix
+<div class="highlight"><pre><span></span><code><a id="__codelineno-47-1" name="__codelineno-47-1" href="#__codelineno-47-1"></a>$ half_orm dev release hotfix
 </code></pre></div>
 <p><strong>Usage:</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-45-1" name="__codelineno-45-1" href="#__codelineno-45-1"></a>half_orm dev release hotfix [OPTIONS] [VERSION]
+<div class="highlight"><pre><span></span><code><a id="__codelineno-48-1" name="__codelineno-48-1" href="#__codelineno-48-1"></a>half_orm dev release hotfix [OPTIONS] [VERSION]
 </code></pre></div>
 <p><strong>Options:</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-46-1" name="__codelineno-46-1" href="#__codelineno-46-1"></a>  --help  Show this message and exit.
+<div class="highlight"><pre><span></span><code><a id="__codelineno-49-1" name="__codelineno-49-1" href="#__codelineno-49-1"></a>  --help  Show this message and exit.
 </code></pre></div>
 <h4 id="half_orm-dev-release-promote">half_orm dev release promote<a class="headerlink" href="#half_orm-dev-release-promote" title="Permanent link">¶</a></h4>
 <p>Promote a release to RC, production, or hotfix.</p>
@@ -1960,75 +2007,75 @@ by <code>release hotfix</code>. All three rebuild the database from the
 production schema and apply the release's patches before committing
 anything.</p>
 <p><strong>TARGET</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-47-1" name="__codelineno-47-1" href="#__codelineno-47-1"></a>rc      Release candidate: writes X.Y.Z-rcN.txt (the staged patches)
-<a id="__codelineno-47-2" name="__codelineno-47-2" href="#__codelineno-47-2"></a>        on ho-release/X.Y.Z and tags it vX.Y.Z-rcN. Optional; may
-<a id="__codelineno-47-3" name="__codelineno-47-3" href="#__codelineno-47-3"></a>        be repeated.
-<a id="__codelineno-47-4" name="__codelineno-47-4" href="#__codelineno-47-4"></a>prod    Production: candidate patches are detached first, once you
-<a id="__codelineno-47-5" name="__codelineno-47-5" href="#__codelineno-47-5"></a>        agree (their branches become ho-detached/&lt;id&gt;). Then merges
-<a id="__codelineno-47-6" name="__codelineno-47-6" href="#__codelineno-47-6"></a>        ho-release/X.Y.Z into ho-prod, writes schema-X.Y.Z.sql,
-<a id="__codelineno-47-7" name="__codelineno-47-7" href="#__codelineno-47-7"></a>        data-X.Y.Z.sql and X.Y.Z.txt, tags vX.Y.Z, creates
-<a id="__codelineno-47-8" name="__codelineno-47-8" href="#__codelineno-47-8"></a>        ho-prod-X.Y.Z (the three latest are kept), and deletes
-<a id="__codelineno-47-9" name="__codelineno-47-9" href="#__codelineno-47-9"></a>        ho-release/X.Y.Z and the ho-staged/* branches of the
-<a id="__codelineno-47-10" name="__codelineno-47-10" href="#__codelineno-47-10"></a>        release.
-<a id="__codelineno-47-11" name="__codelineno-47-11" href="#__codelineno-47-11"></a>hotfix  Production of the version reopened by `release hotfix`,
-<a id="__codelineno-47-12" name="__codelineno-47-12" href="#__codelineno-47-12"></a>        as X.Y.Z.postN, the way prod does it: refused while a
-<a id="__codelineno-47-13" name="__codelineno-47-13" href="#__codelineno-47-13"></a>        candidate patch is left. Merges ho-release/X.Y.Z into
-<a id="__codelineno-47-14" name="__codelineno-47-14" href="#__codelineno-47-14"></a>        ho-prod, writes schema-X.Y.Z.postN.sql,
-<a id="__codelineno-47-15" name="__codelineno-47-15" href="#__codelineno-47-15"></a>        data-X.Y.Z.postN.sql and X.Y.Z.postN.txt, tags
-<a id="__codelineno-47-16" name="__codelineno-47-16" href="#__codelineno-47-16"></a>        vX.Y.Z.postN, creates ho-prod-X.Y.Z.postN, and deletes
-<a id="__codelineno-47-17" name="__codelineno-47-17" href="#__codelineno-47-17"></a>        ho-release/X.Y.Z and the ho-staged/* branches of the
-<a id="__codelineno-47-18" name="__codelineno-47-18" href="#__codelineno-47-18"></a>        hotfix.
+<div class="highlight"><pre><span></span><code><a id="__codelineno-50-1" name="__codelineno-50-1" href="#__codelineno-50-1"></a>rc      Release candidate: writes X.Y.Z-rcN.txt (the staged patches)
+<a id="__codelineno-50-2" name="__codelineno-50-2" href="#__codelineno-50-2"></a>        on ho-release/X.Y.Z and tags it vX.Y.Z-rcN. Optional; may
+<a id="__codelineno-50-3" name="__codelineno-50-3" href="#__codelineno-50-3"></a>        be repeated.
+<a id="__codelineno-50-4" name="__codelineno-50-4" href="#__codelineno-50-4"></a>prod    Production: candidate patches are detached first, once you
+<a id="__codelineno-50-5" name="__codelineno-50-5" href="#__codelineno-50-5"></a>        agree (their branches become ho-detached/&lt;id&gt;). Then merges
+<a id="__codelineno-50-6" name="__codelineno-50-6" href="#__codelineno-50-6"></a>        ho-release/X.Y.Z into ho-prod, writes schema-X.Y.Z.sql,
+<a id="__codelineno-50-7" name="__codelineno-50-7" href="#__codelineno-50-7"></a>        data-X.Y.Z.sql and X.Y.Z.txt, tags vX.Y.Z, creates
+<a id="__codelineno-50-8" name="__codelineno-50-8" href="#__codelineno-50-8"></a>        ho-prod-X.Y.Z (the three latest are kept), and deletes
+<a id="__codelineno-50-9" name="__codelineno-50-9" href="#__codelineno-50-9"></a>        ho-release/X.Y.Z and the ho-staged/* branches of the
+<a id="__codelineno-50-10" name="__codelineno-50-10" href="#__codelineno-50-10"></a>        release.
+<a id="__codelineno-50-11" name="__codelineno-50-11" href="#__codelineno-50-11"></a>hotfix  Production of the version reopened by `release hotfix`,
+<a id="__codelineno-50-12" name="__codelineno-50-12" href="#__codelineno-50-12"></a>        as X.Y.Z.postN, the way prod does it: refused while a
+<a id="__codelineno-50-13" name="__codelineno-50-13" href="#__codelineno-50-13"></a>        candidate patch is left. Merges ho-release/X.Y.Z into
+<a id="__codelineno-50-14" name="__codelineno-50-14" href="#__codelineno-50-14"></a>        ho-prod, writes schema-X.Y.Z.postN.sql,
+<a id="__codelineno-50-15" name="__codelineno-50-15" href="#__codelineno-50-15"></a>        data-X.Y.Z.postN.sql and X.Y.Z.postN.txt, tags
+<a id="__codelineno-50-16" name="__codelineno-50-16" href="#__codelineno-50-16"></a>        vX.Y.Z.postN, creates ho-prod-X.Y.Z.postN, and deletes
+<a id="__codelineno-50-17" name="__codelineno-50-17" href="#__codelineno-50-17"></a>        ho-release/X.Y.Z and the ho-staged/* branches of the
+<a id="__codelineno-50-18" name="__codelineno-50-18" href="#__codelineno-50-18"></a>        hotfix.
 </code></pre></div>
 <p><strong>Examples</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-48-1" name="__codelineno-48-1" href="#__codelineno-48-1"></a>$ half_orm dev release promote rc
-<a id="__codelineno-48-2" name="__codelineno-48-2" href="#__codelineno-48-2"></a>$ half_orm dev release promote prod
-<a id="__codelineno-48-3" name="__codelineno-48-3" href="#__codelineno-48-3"></a>$ half_orm dev release promote hotfix
+<div class="highlight"><pre><span></span><code><a id="__codelineno-51-1" name="__codelineno-51-1" href="#__codelineno-51-1"></a>$ half_orm dev release promote rc
+<a id="__codelineno-51-2" name="__codelineno-51-2" href="#__codelineno-51-2"></a>$ half_orm dev release promote prod
+<a id="__codelineno-51-3" name="__codelineno-51-3" href="#__codelineno-51-3"></a>$ half_orm dev release promote hotfix
 </code></pre></div>
 <p><strong>Usage:</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-49-1" name="__codelineno-49-1" href="#__codelineno-49-1"></a>half_orm dev release promote [OPTIONS] {rc|prod|hotfix}
+<div class="highlight"><pre><span></span><code><a id="__codelineno-52-1" name="__codelineno-52-1" href="#__codelineno-52-1"></a>half_orm dev release promote [OPTIONS] {rc|prod|hotfix}
 </code></pre></div>
 <p><strong>Options:</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-50-1" name="__codelineno-50-1" href="#__codelineno-50-1"></a>  --help  Show this message and exit.
+<div class="highlight"><pre><span></span><code><a id="__codelineno-53-1" name="__codelineno-53-1" href="#__codelineno-53-1"></a>  --help  Show this message and exit.
 </code></pre></div>
 <h3 id="half_orm-dev-restore">half_orm dev restore<a class="headerlink" href="#half_orm-dev-restore" title="Permanent link">¶</a></h3>
 <p>Restore the database to the state of RELEASE.</p>
 <p>Drops all user schemas and reloads them, picking the most precise source
 available for RELEASE:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-51-1" name="__codelineno-51-1" href="#__codelineno-51-1"></a>1. .hop/model/schema-RELEASE.sql + data-RELEASE.sql (published
-<a id="__codelineno-51-2" name="__codelineno-51-2" href="#__codelineno-51-2"></a>   snapshot of that exact released version)
-<a id="__codelineno-51-3" name="__codelineno-51-3" href="#__codelineno-51-3"></a>2. otherwise, for a release still in preparation: the production
-<a id="__codelineno-51-4" name="__codelineno-51-4" href="#__codelineno-51-4"></a>   baseline replayed with the validated patches of every release in
-<a id="__codelineno-51-5" name="__codelineno-51-5" href="#__codelineno-51-5"></a>   preparation up to RELEASE (patch -&gt; minor -&gt; major)
+<div class="highlight"><pre><span></span><code><a id="__codelineno-54-1" name="__codelineno-54-1" href="#__codelineno-54-1"></a>1. .hop/model/schema-RELEASE.sql + data-RELEASE.sql (published
+<a id="__codelineno-54-2" name="__codelineno-54-2" href="#__codelineno-54-2"></a>   snapshot of that exact released version)
+<a id="__codelineno-54-3" name="__codelineno-54-3" href="#__codelineno-54-3"></a>2. otherwise, for a release still in preparation: the production
+<a id="__codelineno-54-4" name="__codelineno-54-4" href="#__codelineno-54-4"></a>   baseline replayed with the validated patches of every release in
+<a id="__codelineno-54-5" name="__codelineno-54-5" href="#__codelineno-54-5"></a>   preparation up to RELEASE (patch -&gt; minor -&gt; major)
 </code></pre></div>
 <p>Fails with an error, rather than silently loading a different version,
 if RELEASE is neither published nor in preparation.</p>
 <p><strong>Examples</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-52-1" name="__codelineno-52-1" href="#__codelineno-52-1"></a>$ half_orm dev restore 0.17.1     (a release in preparation)
-<a id="__codelineno-52-2" name="__codelineno-52-2" href="#__codelineno-52-2"></a>$ half_orm dev restore 0.3.5      (a published version)
+<div class="highlight"><pre><span></span><code><a id="__codelineno-55-1" name="__codelineno-55-1" href="#__codelineno-55-1"></a>$ half_orm dev restore 0.17.1     (a release in preparation)
+<a id="__codelineno-55-2" name="__codelineno-55-2" href="#__codelineno-55-2"></a>$ half_orm dev restore 0.3.5      (a published version)
 </code></pre></div>
 <p><strong>Usage:</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-53-1" name="__codelineno-53-1" href="#__codelineno-53-1"></a>half_orm dev restore [OPTIONS] RELEASE
+<div class="highlight"><pre><span></span><code><a id="__codelineno-56-1" name="__codelineno-56-1" href="#__codelineno-56-1"></a>half_orm dev restore [OPTIONS] RELEASE
 </code></pre></div>
 <p><strong>Options:</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-54-1" name="__codelineno-54-1" href="#__codelineno-54-1"></a>  --help  Show this message and exit.
+<div class="highlight"><pre><span></span><code><a id="__codelineno-57-1" name="__codelineno-57-1" href="#__codelineno-57-1"></a>  --help  Show this message and exit.
 </code></pre></div>
 <h3 id="half_orm-dev-revert-migration">half_orm dev revert-migration<a class="headerlink" href="#half_orm-dev-revert-migration" title="Permanent link">¶</a></h3>
 <p>Revert the last migration applied by 'half_orm dev migrate'.</p>
 <p>Uses the annotated tag ho-migration/&lt;version&gt; to locate the exact
 commits and runs 'git revert --no-edit' on each affected branch.</p>
 <p><strong>Constraints</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-55-1" name="__codelineno-55-1" href="#__codelineno-55-1"></a>• Must be on ho-prod branch
-<a id="__codelineno-55-2" name="__codelineno-55-2" href="#__codelineno-55-2"></a>• Not possible after a production promotion
+<div class="highlight"><pre><span></span><code><a id="__codelineno-58-1" name="__codelineno-58-1" href="#__codelineno-58-1"></a>• Must be on ho-prod branch
+<a id="__codelineno-58-2" name="__codelineno-58-2" href="#__codelineno-58-2"></a>• Not possible after a production promotion
 </code></pre></div>
 <p><strong>Multiple migrations</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-56-1" name="__codelineno-56-1" href="#__codelineno-56-1"></a>Call repeatedly to roll back a chain of migrations (LIFO order).
-<a id="__codelineno-56-2" name="__codelineno-56-2" href="#__codelineno-56-2"></a>Each call reverts the migration with the highest version number.
+<div class="highlight"><pre><span></span><code><a id="__codelineno-59-1" name="__codelineno-59-1" href="#__codelineno-59-1"></a>Call repeatedly to roll back a chain of migrations (LIFO order).
+<a id="__codelineno-59-2" name="__codelineno-59-2" href="#__codelineno-59-2"></a>Each call reverts the migration with the highest version number.
 </code></pre></div>
 <p><strong>Usage:</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-57-1" name="__codelineno-57-1" href="#__codelineno-57-1"></a>half_orm dev revert-migration [OPTIONS]
+<div class="highlight"><pre><span></span><code><a id="__codelineno-60-1" name="__codelineno-60-1" href="#__codelineno-60-1"></a>half_orm dev revert-migration [OPTIONS]
 </code></pre></div>
 <p><strong>Options:</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-58-1" name="__codelineno-58-1" href="#__codelineno-58-1"></a>  --help  Show this message and exit.
+<div class="highlight"><pre><span></span><code><a id="__codelineno-61-1" name="__codelineno-61-1" href="#__codelineno-61-1"></a>  --help  Show this message and exit.
 </code></pre></div>
 <h3 id="half_orm-dev-rollback">half_orm dev rollback<a class="headerlink" href="#half_orm-dev-rollback" title="Permanent link">¶</a></h3>
 <p>Roll production back to a previous version.</p>
@@ -2038,30 +2085,30 @@ that version, and checks out its ho-prod-X.Y.Z branch. Without
 Only versions with a snapshot are possible (it needs CREATEDB; without
 it, <code>upgrade</code> made a pg_dump instead, to restore by hand).</p>
 <p><strong>Examples</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-59-1" name="__codelineno-59-1" href="#__codelineno-59-1"></a>$ half_orm dev rollback
-<a id="__codelineno-59-2" name="__codelineno-59-2" href="#__codelineno-59-2"></a>$ half_orm dev rollback --to-version 0.2.23
+<div class="highlight"><pre><span></span><code><a id="__codelineno-62-1" name="__codelineno-62-1" href="#__codelineno-62-1"></a>$ half_orm dev rollback
+<a id="__codelineno-62-2" name="__codelineno-62-2" href="#__codelineno-62-2"></a>$ half_orm dev rollback --to-version 0.2.23
 </code></pre></div>
 <p><strong>Usage:</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-60-1" name="__codelineno-60-1" href="#__codelineno-60-1"></a>half_orm dev rollback [OPTIONS]
+<div class="highlight"><pre><span></span><code><a id="__codelineno-63-1" name="__codelineno-63-1" href="#__codelineno-63-1"></a>half_orm dev rollback [OPTIONS]
 </code></pre></div>
 <p><strong>Options:</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-61-1" name="__codelineno-61-1" href="#__codelineno-61-1"></a>  -t, --to-version TEXT  Target version (default: previous version)
-<a id="__codelineno-61-2" name="__codelineno-61-2" href="#__codelineno-61-2"></a>  -y, --yes              Skip confirmation prompt
-<a id="__codelineno-61-3" name="__codelineno-61-3" href="#__codelineno-61-3"></a>  --help                 Show this message and exit.
+<div class="highlight"><pre><span></span><code><a id="__codelineno-64-1" name="__codelineno-64-1" href="#__codelineno-64-1"></a>  -t, --to-version TEXT  Target version (default: previous version)
+<a id="__codelineno-64-2" name="__codelineno-64-2" href="#__codelineno-64-2"></a>  -y, --yes              Skip confirmation prompt
+<a id="__codelineno-64-3" name="__codelineno-64-3" href="#__codelineno-64-3"></a>  --help                 Show this message and exit.
 </code></pre></div>
 <h3 id="half_orm-dev-set-git-origin">half_orm dev set-git-origin<a class="headerlink" href="#half_orm-dev-set-git-origin" title="Permanent link">¶</a></h3>
 <p>Update the git remote origin URL.</p>
 <p>Updates .hop/config, pyproject.toml Homepage, the git remote,
 and synchronizes all active branches.</p>
 <p><strong>Examples</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-62-1" name="__codelineno-62-1" href="#__codelineno-62-1"></a>half_orm dev set-git-origin git@github.com:user/repo.git
-<a id="__codelineno-62-2" name="__codelineno-62-2" href="#__codelineno-62-2"></a>half_orm dev set-git-origin https://github.com/user/repo.git
+<div class="highlight"><pre><span></span><code><a id="__codelineno-65-1" name="__codelineno-65-1" href="#__codelineno-65-1"></a>half_orm dev set-git-origin git@github.com:user/repo.git
+<a id="__codelineno-65-2" name="__codelineno-65-2" href="#__codelineno-65-2"></a>half_orm dev set-git-origin https://github.com/user/repo.git
 </code></pre></div>
 <p><strong>Usage:</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-63-1" name="__codelineno-63-1" href="#__codelineno-63-1"></a>half_orm dev set-git-origin [OPTIONS] NEW_ORIGIN
+<div class="highlight"><pre><span></span><code><a id="__codelineno-66-1" name="__codelineno-66-1" href="#__codelineno-66-1"></a>half_orm dev set-git-origin [OPTIONS] NEW_ORIGIN
 </code></pre></div>
 <p><strong>Options:</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-64-1" name="__codelineno-64-1" href="#__codelineno-64-1"></a>  --help  Show this message and exit.
+<div class="highlight"><pre><span></span><code><a id="__codelineno-67-1" name="__codelineno-67-1" href="#__codelineno-67-1"></a>  --help  Show this message and exit.
 </code></pre></div>
 <h3 id="half_orm-dev-upgrade">half_orm dev upgrade<a class="headerlink" href="#half_orm-dev-upgrade" title="Permanent link">¶</a></h3>
 <p>Upgrade the production database, release after release.</p>
@@ -2082,25 +2129,25 @@ of a candidate is checked out. --from-dump FILE (staging only) saves
 the database, replaces it with FILE, a plain pg_dump of production
 (made with --no-owner --no-privileges), then upgrades it.</p>
 <p><strong>Examples</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-65-1" name="__codelineno-65-1" href="#__codelineno-65-1"></a>$ half_orm dev upgrade                       (choose the target)
-<a id="__codelineno-65-2" name="__codelineno-65-2" href="#__codelineno-65-2"></a>$ half_orm dev upgrade --to-release=1.3.7
-<a id="__codelineno-65-3" name="__codelineno-65-3" href="#__codelineno-65-3"></a>$ half_orm dev upgrade --dry-run
-<a id="__codelineno-65-4" name="__codelineno-65-4" href="#__codelineno-65-4"></a>$ half_orm dev upgrade --yes
-<a id="__codelineno-65-5" name="__codelineno-65-5" href="#__codelineno-65-5"></a>$ half_orm dev upgrade --from-dump blog-prod.sql   (staging server)
+<div class="highlight"><pre><span></span><code><a id="__codelineno-68-1" name="__codelineno-68-1" href="#__codelineno-68-1"></a>$ half_orm dev upgrade                       (choose the target)
+<a id="__codelineno-68-2" name="__codelineno-68-2" href="#__codelineno-68-2"></a>$ half_orm dev upgrade --to-release=1.3.7
+<a id="__codelineno-68-3" name="__codelineno-68-3" href="#__codelineno-68-3"></a>$ half_orm dev upgrade --dry-run
+<a id="__codelineno-68-4" name="__codelineno-68-4" href="#__codelineno-68-4"></a>$ half_orm dev upgrade --yes
+<a id="__codelineno-68-5" name="__codelineno-68-5" href="#__codelineno-68-5"></a>$ half_orm dev upgrade --from-dump blog-prod.sql   (staging server)
 </code></pre></div>
 <p><strong>Usage:</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-66-1" name="__codelineno-66-1" href="#__codelineno-66-1"></a>half_orm dev upgrade [OPTIONS]
+<div class="highlight"><pre><span></span><code><a id="__codelineno-69-1" name="__codelineno-69-1" href="#__codelineno-69-1"></a>half_orm dev upgrade [OPTIONS]
 </code></pre></div>
 <p><strong>Options:</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-67-1" name="__codelineno-67-1" href="#__codelineno-67-1"></a>  -t, --to-release TEXT  Stop at specific version (e.g., 1.3.7). Default:
-<a id="__codelineno-67-2" name="__codelineno-67-2" href="#__codelineno-67-2"></a>                         choose interactively
-<a id="__codelineno-67-3" name="__codelineno-67-3" href="#__codelineno-67-3"></a>  -d, --dry-run          Simulate upgrade without making changes
-<a id="__codelineno-67-4" name="__codelineno-67-4" href="#__codelineno-67-4"></a>  --force                Overwrite existing backup without confirmation
-<a id="__codelineno-67-5" name="__codelineno-67-5" href="#__codelineno-67-5"></a>  --skip-backup          Skip backup creation (DANGEROUS - for testing only)
-<a id="__codelineno-67-6" name="__codelineno-67-6" href="#__codelineno-67-6"></a>  -y, --yes              Skip confirmation prompt
-<a id="__codelineno-67-7" name="__codelineno-67-7" href="#__codelineno-67-7"></a>  --from-dump FILE       Staging server: replace the database with this
-<a id="__codelineno-67-8" name="__codelineno-67-8" href="#__codelineno-67-8"></a>                         pg_dump of production first
-<a id="__codelineno-67-9" name="__codelineno-67-9" href="#__codelineno-67-9"></a>  --help                 Show this message and exit.
+<div class="highlight"><pre><span></span><code><a id="__codelineno-70-1" name="__codelineno-70-1" href="#__codelineno-70-1"></a>  -t, --to-release TEXT  Stop at specific version (e.g., 1.3.7). Default:
+<a id="__codelineno-70-2" name="__codelineno-70-2" href="#__codelineno-70-2"></a>                         choose interactively
+<a id="__codelineno-70-3" name="__codelineno-70-3" href="#__codelineno-70-3"></a>  -d, --dry-run          Simulate upgrade without making changes
+<a id="__codelineno-70-4" name="__codelineno-70-4" href="#__codelineno-70-4"></a>  --force                Overwrite existing backup without confirmation
+<a id="__codelineno-70-5" name="__codelineno-70-5" href="#__codelineno-70-5"></a>  --skip-backup          Skip backup creation (DANGEROUS - for testing only)
+<a id="__codelineno-70-6" name="__codelineno-70-6" href="#__codelineno-70-6"></a>  -y, --yes              Skip confirmation prompt
+<a id="__codelineno-70-7" name="__codelineno-70-7" href="#__codelineno-70-7"></a>  --from-dump FILE       Staging server: replace the database with this
+<a id="__codelineno-70-8" name="__codelineno-70-8" href="#__codelineno-70-8"></a>                         pg_dump of production first
+<a id="__codelineno-70-9" name="__codelineno-70-9" href="#__codelineno-70-9"></a>  --help                 Show this message and exit.
 </code></pre></div>
 
 

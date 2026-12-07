@@ -833,6 +833,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#quick-fix-a-change-production-does-not-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Quick-fix: a change production does not run
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1166,6 +1177,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#quick-fix-a-change-production-does-not-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Quick-fix: a change production does not run
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1210,6 +1232,8 @@ version: the first hotfix of 1.3.5 is <code>1.3.5.post1</code>, the next one
   A staged patch is never removed from its release, so promoting 1.3.6 would
   ship them with the fix.</li>
 </ul>
+<p>A change that production does not run (the README, documentation, an
+example) needs neither: see <a href="#quick-fix-a-change-production-does-not-run">Quick-fix</a>.</p>
 <h2 id="reopen-the-production-version">Reopen the production version<a class="headerlink" href="#reopen-the-production-version" title="Permanent link">¶</a></h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>half_orm<span class="w"> </span>dev<span class="w"> </span>release<span class="w"> </span>hotfix
 </code></pre></div>
@@ -1253,6 +1277,36 @@ it now runs on a database that has the fix: make it idempotent, or detach it.</p
 <p><code>upgrade</code> treats the hotfix as any release: <code>1.3.5.post1</code> comes after
 <code>1.3.5</code> and before <code>1.3.6</code>. A server at 1.3.5 goes through <code>1.3.5.post1</code>
 before reaching <code>1.3.6</code>, and <code>rollback</code> can return to either.</p>
+<h2 id="quick-fix-a-change-production-does-not-run">Quick-fix: a change production does not run<a class="headerlink" href="#quick-fix-a-change-production-does-not-run" title="Permanent link">¶</a></h2>
+<p>A typo in the README, a documentation page, an example: such a change needs
+no patch, no release and no version. Write it on a branch of your own,
+based on ho-prod, and hand it to <code>quick-fix</code>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>git<span class="w"> </span>switch<span class="w"> </span>-c<span class="w"> </span>fix-readme<span class="w"> </span>ho-prod
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="c1"># edit, then:</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>git<span class="w"> </span>commit<span class="w"> </span>-am<span class="w"> </span><span class="s2">"README: fix the crontab example"</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>half_orm<span class="w"> </span>dev<span class="w"> </span>quick-fix
+</code></pre></div>
+<p>Under the ho-prod lock, once every branch is up to date with the origin,
+<code>quick-fix</code> fast-forwards ho-prod to your branch, merges ho-prod into every
+release in preparation (<code>ho-release/*</code>), pushes them all at once, and
+deletes your branch. You are left on ho-prod. A patch in preparation gets
+the change when it is merged into its release.</p>
+<p>It refuses, with nothing changed:</p>
+<ul>
+<li>a branch named <code>ho-*</code>, or a detached HEAD;</li>
+<li>a branch that is not based on the latest ho-prod: <code>git rebase ho-prod</code>
+  first;</li>
+<li>a change of the files of half_orm_dev: <code>Patches/</code>, <code>.hop/</code>, and the
+  generated files of the package (<code>ho_baseclasses.py</code>, <code>ho_typeddicts.py</code>,
+  the <code>__init__.py</code> files). A change of the database or of the generated
+  code is a patch;</li>
+<li>a change that conflicts with a release in preparation, or a push the
+  origin refuses: every branch, local or on the origin, is left as it was.</li>
+</ul>
+<p>There is no version and no tag. Production servers run the frozen
+<code>ho-prod-X.Y.Z</code> branches, not ho-prod: the quick-fix reaches them with the
+next release. It is therefore not the way to correct code running in
+production; that is a hotfix.</p>
 
 
 
