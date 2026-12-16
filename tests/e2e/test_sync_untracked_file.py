@@ -40,7 +40,7 @@ def test_untracked_file_does_not_break_the_sync(project_with_release):
     output = result.stdout + result.stderr
     assert result.returncode == 0, output
     assert 'sync error' not in output
-    assert 'Sync partially failed' not in output
+    assert 'is incomplete' not in output
     assert not (project_dir / '.git' / 'hop-sync-lock').exists()
     # The untracked file is still there, untouched.
     assert (project_dir / 'local-settings.txt').read_text() == 'secret\n'

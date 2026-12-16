@@ -8,9 +8,12 @@ import os
 import signal
 import sys
 import inspect
+from datetime import datetime
 from functools import wraps
 
 from git.exc import GitCommandError
+
+from half_orm_dev import sync_lock
 
 
 def _has_recovery_refs(repo) -> bool:
@@ -20,6 +23,52 @@ def _has_recovery_refs(repo) -> bool:
         return bool(refs.strip())
     except GitCommandError:
         return False
+
+
+# The .hop/ sync a command left incomplete (#80): set by
+# with_dynamic_branch_lock, read by the CLI once the command is done, to end
+# with a message and a non-zero exit code.
+_incomplete_sync = None
+
+
+def pop_incomplete_sync():
+    """Return, and forget, the sync lock information of the last command whose
+    .hop/ sync was left incomplete (None if there is none)."""
+    global _incomplete_sync
+    info, _incomplete_sync = _incomplete_sync, None
+    return info
+
+
+def _command_line(func) -> str:
+    """The command as typed ('half_orm dev patch merge'), or the method name
+    when not run from the command line."""
+    argv = sys.argv
+    if argv and os.path.basename(argv[0]) == 'half_orm':
+        return ' '.join(['half_orm'] + argv[1:])
+    return func.__name__
+
+
+def _branches_left(repo, errors) -> list:
+    """The branches whose recovery ref is still there, each with the sync
+    error that names it."""
+    try:
+        refs = repo.hgit._HGit__git_repo.git.for_each_ref(
+            '--format=%(refname)', 'refs/hop/sync/before/')
+    except GitCommandError:
+        return []
+    if not isinstance(refs, str):
+        return []
+    left = []
+    for refname in refs.splitlines():
+        if not refname.strip():
+            continue
+        branch = refname.strip()[len('refs/hop/sync/before/'):]
+        reason = next(
+            (str(e)[len(branch) + 2:] for e in errors
+             if str(e).startswith(f'{branch}: ')),
+            None)
+        left.append({'branch': branch, 'reason': reason})
+    return left
 
 
 def with_dynamic_branch_lock(branch_getter, timeout_minutes: int = 30):
@@ -52,6 +101,7 @@ def with_dynamic_branch_lock(branch_getter, timeout_minutes: int = 30):
     def decorator(func):
         @wraps(func)
         def wrapper(self, *args, **kwargs):
+            global _incomplete_sync
             # Support both Manager classes (self._repo) and Repo itself (self)
             repo = getattr(self, '_repo', self)
             lock_tag = None
@@ -74,13 +124,14 @@ def with_dynamic_branch_lock(branch_getter, timeout_minutes: int = 30):
                 # Acquire lock
                 lock_tag = repo.hgit.acquire_branch_lock(locked_branch, timeout_minutes=timeout_minutes)
 
-                # Write lock file so 'hop recover' can identify ownership after a crash
-                _sync_lock_path = os.path.join(repo.base_dir, '.git', 'hop-sync-lock')
-                try:
-                    with open(_sync_lock_path, 'w') as _f:
-                        _f.write(lock_tag)
-                except OSError:
-                    pass
+                # Write lock file so 'hop recover' can identify ownership
+                # after a crash, and the next command say who left it (#80).
+                lock_info = {
+                    'tag': lock_tag,
+                    'command': _command_line(func),
+                    'started': datetime.now().strftime('%Y-%m-%d %H:%M'),
+                }
+                sync_lock.write(repo.base_dir, lock_info)
 
                 # Under the lock, so that nobody pushes in between: every
                 # ho-* branch up to date with the origin (#70).
@@ -90,25 +141,28 @@ def with_dynamic_branch_lock(branch_getter, timeout_minutes: int = 30):
                 result = func(self, *args, **kwargs)
 
                 # After success, sync .hop/ from current branch to all other active branches
+                sync_errors = []
                 try:
                     sync_result = repo.sync_hop_to_active_branches(
                         reason=f"{func.__name__}"
                     )
-                    if sync_result.get('errors'):
-                        for error in sync_result['errors']:
+                    sync_errors = sync_result.get('errors') or []
+                    if sync_errors:
+                        for error in sync_errors:
                             print(f"Warning: .hop/ sync error: {error}", file=sys.stderr)
                         # Recovery refs remaining means Phase 2 is incomplete
                         _keep_lock_for_recovery = _has_recovery_refs(repo)
                 except Exception as e:
                     print(f"Warning: Failed to sync .hop/ to active branches: {e}", file=sys.stderr)
+                    sync_errors = [str(e)]
                     _keep_lock_for_recovery = _has_recovery_refs(repo)
 
                 if _keep_lock_for_recovery:
-                    print(
-                        "Warning: Sync partially failed. "
-                        "Run 'half_orm dev recover' to complete the operation.",
-                        file=sys.stderr
-                    )
+                    # The lock file says what is left, for the next command
+                    # and for the CLI, which ends this one in error (#80).
+                    lock_info['left'] = _branches_left(repo, sync_errors)
+                    sync_lock.write(repo.base_dir, lock_info)
+                    _incomplete_sync = lock_info
 
                 return result
             finally:
@@ -128,9 +182,8 @@ def with_dynamic_branch_lock(branch_getter, timeout_minutes: int = 30):
                     if interrupted:
                         raise KeyboardInterrupt()
 
-                    _sync_lock_path = os.path.join(repo.base_dir, '.git', 'hop-sync-lock')
                     try:
-                        os.unlink(_sync_lock_path)
+                        os.unlink(sync_lock.path(repo.base_dir))
                     except FileNotFoundError:
                         pass
 

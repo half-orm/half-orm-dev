@@ -7,6 +7,8 @@ Tests the automatic synchronization of .hop/ directory from ho-prod to active br
 import pytest
 from pathlib import Path
 from unittest.mock import Mock, MagicMock, patch, call
+from git.exc import GitCommandError
+
 from half_orm_dev.repo import Repo
 
 
@@ -36,6 +38,8 @@ class TestRepoSyncHop:
         repo.hgit = Mock()
         repo.hgit.branch = 'ho-prod'
         repo.hgit._HGit__git_repo = Mock()
+        # No recovery ref left by an earlier sync of the command (#80).
+        repo.hgit._HGit__git_repo.git.rev_parse.side_effect = GitCommandError('rev-parse', 1)
         repo.hgit.is_branch_synced = Mock(return_value=(True, "synced"))
 
         # Bind the real method to the mock
@@ -190,6 +194,45 @@ class TestRepoSyncHop:
         # Nothing to push: no recovery ref left for 'recover' (#81)
         repo.hgit._HGit__git_repo.git.update_ref.assert_any_call(
             '-d', 'refs/hop/sync/before/ho-prod')
+
+    def test_commit_of_an_earlier_sync_is_pushed_again(self, mock_repo):
+        """A command syncs .hop/ twice (commit_and_sync, then the decorator).
+
+        The first sync committed on ho-prod and could not push it: its
+        recovery ref is there. The second has nothing new to commit on
+        ho-prod: it keeps that ref (the state before the unpushed commit)
+        and tries the push again, instead of dropping the ref and leaving
+        the commit unpushed and unknown to 'recover' (#80).
+        """
+        repo, tmp_path = mock_repo
+
+        repo.hgit.get_active_branches_status.return_value = {
+            'patch_branches': [],
+            'release_branches': [{'name': 'ho-release/0.2.1'}],
+        }
+        repo.hgit.branch = 'ho-release/0.2.1'
+        repo.hgit.checkout = Mock()
+        repo.hgit.add = Mock()
+        repo.hgit.commit = Mock()
+        repo.hgit.push_branch = Mock(side_effect=GitCommandError('push', 1))
+        repo.hgit._HGit__git_repo.git.checkout = Mock()
+        repo.hgit._HGit__git_repo.git.status = Mock(return_value='')
+        repo.hgit._HGit__git_repo.git.rev_parse.side_effect = None
+        repo.hgit._HGit__git_repo.git.rev_parse.return_value = 'aabbccdd' * 5
+
+        with patch('half_orm_dev.repo.Config') as MockConfig:
+            MockConfig.return_value = repo.config
+            result = repo.sync_hop_to_active_branches("create_patch")
+
+        repo.hgit.commit.assert_not_called()
+        repo.hgit.push_branch.assert_called_once_with('ho-prod')
+        assert result['skipped_branches'] == []
+        assert len(result['errors']) == 1
+        assert result['errors'][0].startswith('ho-prod: push failed')
+        update_ref = repo.hgit._HGit__git_repo.git.update_ref
+        for c in update_ref.call_args_list:
+            assert c.args[-1] != 'refs/hop/sync/before/ho-prod' or c.args[0] != '-d'
+            assert c.args[0] != 'refs/hop/sync/before/ho-prod'
 
     def test_sync_multiple_branches(self, mock_repo):
         """Test sync to multiple branches."""
@@ -484,6 +527,8 @@ class TestSyncHopStaleAndErrors:
         repo.hgit = Mock()
         repo.hgit.branch = 'ho-release/0.17.0'
         repo.hgit._HGit__git_repo = Mock()
+        # No recovery ref left by an earlier sync of the command (#80).
+        repo.hgit._HGit__git_repo.git.rev_parse.side_effect = GitCommandError('rev-parse', 1)
         repo.hgit.is_branch_synced = Mock(return_value=(True, "synced"))
         repo.sync_hop_to_active_branches = Repo.sync_hop_to_active_branches.__get__(repo, Repo)
         repo.push_synced_branch = Repo.push_synced_branch.__get__(repo, Repo)

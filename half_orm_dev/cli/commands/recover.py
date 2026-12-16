@@ -5,6 +5,7 @@ Recover command - Complete or clean up an interrupted sync operation.
 import sys
 import click
 from half_orm_dev.repo import Repo
+from half_orm_dev import sync_lock
 from half_orm import utils
 
 
@@ -18,6 +19,23 @@ def recover() -> None:
     Releases the distributed lock when done.
     """
     repo = Repo()
+
+    # What is going to be done, before doing it (#80).
+    try:
+        lock_info = sync_lock.read(repo.base_dir)
+    except OSError:
+        lock_info = None
+    if lock_info:
+        click.echo(sync_lock.describe(lock_info).splitlines()[0])
+        actions = {
+            'push': 'push the .hop/ sync commit',
+            'clean up': 'nothing was committed, restore the branch',
+            'missing': 'no local branch, skip',
+        }
+        for branch, action in repo.recovery_plan():
+            click.echo(f"  {branch}: {actions[action]}")
+        click.echo()
+
     result = repo.recover()
 
     if result['errors'] and not result['pushed_branches'] and not result['cleaned_branches']:

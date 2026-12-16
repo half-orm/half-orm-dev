@@ -56,3 +56,7 @@ def add_commands(main_group):
     # otherwise drop: create_cli_group() declares --version there, and a
     # group rebuilt from commands and callback alone would not have it.
     dev.params = list(dev_group.params)
+
+    # ...and what it runs once a command is done: it ends a command whose
+    # .hop/ sync is incomplete with an error (#80).
+    dev._result_callback = dev_group._result_callback

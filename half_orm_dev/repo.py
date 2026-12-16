@@ -34,6 +34,7 @@ from half_orm_dev.release_manager import ReleaseManager, ReleaseManagerError
 from half_orm_dev.migration_manager import MigrationManager, MigrationManagerError
 from half_orm_dev.release_file import ReleaseFile, ReleaseFileError
 from half_orm_dev.file_executor import execute_bootstrap_files
+from half_orm_dev import sync_lock
 from half_orm_dev.decorators import with_dynamic_branch_lock
 
 from .utils import TEMPLATE_DIRS, hop_version
@@ -768,9 +769,17 @@ class Repo:
         original_shas = {}   # branch → SHA recorded after checkout/fast-forward
         committed_branches = []  # branches that received a new local commit
         commit_msg = f"[HOP] Sync .hop/ from {source_branch} ({reason})"
+        # Branches whose recovery ref was already there: an earlier sync of
+        # the same command committed on them and could not push (leftovers
+        # of earlier commands are dropped when the command starts, #81).
+        # Their ref keeps the state before that commit, and the push is
+        # tried again (#80).
+        unpushed_branches = []
 
         def _drop_recovery_ref(branch):
             """A branch with nothing to push needs no recovery (#81)."""
+            if branch in unpushed_branches:
+                return
             try:
                 self.hgit._HGit__git_repo.git.update_ref(
                     '-d', f'refs/hop/sync/before/{branch}')
@@ -819,13 +828,21 @@ class Repo:
                 # Record SHA after fast-forward: this is the rollback target
                 original_shas[branch] = self.hgit._HGit__git_repo.head.commit.hexsha
 
-                # Persist before-SHA as a recovery ref (survives process crashes)
+                # Persist before-SHA as a recovery ref (survives process
+                # crashes), unless an earlier sync of this command left one:
+                # its commit is not pushed yet (#80).
                 try:
-                    self.hgit._HGit__git_repo.git.update_ref(
-                        f'refs/hop/sync/before/{branch}', original_shas[branch]
-                    )
-                except Exception:
-                    pass
+                    self.hgit._HGit__git_repo.git.rev_parse(
+                        '--verify', '--quiet', f'refs/hop/sync/before/{branch}')
+                    if branch not in unpushed_branches:
+                        unpushed_branches.append(branch)
+                except GitCommandError:
+                    try:
+                        self.hgit._HGit__git_repo.git.update_ref(
+                            f'refs/hop/sync/before/{branch}', original_shas[branch]
+                        )
+                    except Exception:
+                        pass
 
                 self.__config = Config(self.base_dir)
 
@@ -900,8 +917,13 @@ class Repo:
                 status = self.hgit._HGit__git_repo.git.status(
                     '--porcelain', '--untracked-files=no')
                 if not status.strip():
-                    result['skipped_branches'].append(branch)
                     del original_shas[branch]  # nothing to roll back for this branch
+                    if branch in unpushed_branches:
+                        # Nothing new, but the commit of the earlier sync
+                        # is still to push (#80).
+                        committed_branches.append(branch)
+                        continue
+                    result['skipped_branches'].append(branch)
                     _drop_recovery_ref(branch)
                     continue
 
@@ -990,7 +1012,7 @@ class Repo:
         """
         if not self.hgit:
             return []
-        if os.path.exists(os.path.join(self.base_dir, '.git', 'hop-sync-lock')):
+        if os.path.exists(sync_lock.path(self.base_dir)):
             return []
         git = self.hgit._HGit__git_repo.git
         try:
@@ -1009,6 +1031,33 @@ class Repo:
                 pass
         return dropped
 
+    def recovery_plan(self) -> list:
+        """What 'recover' is going to do, branch by branch, without doing it (#80).
+
+        Returns a list of (branch, action): 'push' when the sync commit is on
+        the branch but was not pushed, 'clean up' when the branch did not
+        move, 'missing' when there is no local branch of that name.
+        """
+        git = self.hgit._HGit__git_repo.git
+        try:
+            refs = git.for_each_ref(
+                '--format=%(refname) %(objectname)', 'refs/hop/sync/before/')
+        except GitCommandError:
+            return []
+        plan = []
+        for line in refs.splitlines():
+            if not line.strip():
+                continue
+            refname, before_sha = line.split()
+            branch = refname[len('refs/hop/sync/before/'):]
+            try:
+                head = git.rev_parse('--verify', '--quiet', f'refs/heads/{branch}')
+            except GitCommandError:
+                plan.append((branch, 'missing'))
+                continue
+            plan.append((branch, 'push' if head.strip() != before_sha else 'clean up'))
+        return plan
+
     def recover(self) -> dict:
         """Complete or clean up a sync interrupted by a crash or network failure.
 
@@ -1026,17 +1075,16 @@ class Repo:
             'errors': [],
         }
 
-        sync_lock_path = os.path.join(self.base_dir, '.git', 'hop-sync-lock')
-        if not os.path.exists(sync_lock_path):
-            result['errors'].append("No interrupted sync found (.git/hop-sync-lock missing).")
-            return result
-
+        sync_lock_path = sync_lock.path(self.base_dir)
         try:
-            with open(sync_lock_path) as f:
-                lock_tag = f.read().strip()
+            lock_info = sync_lock.read(self.base_dir)
         except OSError as e:
             result['errors'].append(f"Could not read lock file: {e}")
             return result
+        if lock_info is None:
+            result['errors'].append("No interrupted sync found (.git/hop-sync-lock missing).")
+            return result
+        lock_tag = lock_info['tag']
         result['lock_tag'] = lock_tag
 
         # Verify ownership: the lock tag must still exist on origin
@@ -1157,12 +1205,12 @@ class Repo:
             return
 
         # Block if a previous sync was interrupted — operator must run 'hop recover' first
-        _sync_lock = os.path.join(self.base_dir, '.git', 'hop-sync-lock')
-        if os.path.exists(_sync_lock):
-            raise RepoError(
-                "A previous sync operation was interrupted (crash or network failure).\n"
-                "Run 'half_orm dev recover' to complete or clean up the interrupted operation."
-            )
+        try:
+            lock_info = sync_lock.read(self.base_dir)
+        except OSError:
+            lock_info = {'tag': '?'}
+        if lock_info is not None:
+            raise RepoError(sync_lock.describe(lock_info))
 
         # Skipped during migration: _migration_running means the dirty check
         # was already done once at the start of run_migrations_if_needed(),
