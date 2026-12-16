@@ -643,6 +643,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#instructions-for-coding-assistants" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Instructions for coding assistants
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#working-together" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1261,6 +1272,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#instructions-for-coding-assistants" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Instructions for coding assistants
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#working-together" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1509,6 +1531,10 @@ the file (see <a href="../get-started/#write-the-change">Get started</a>). Busin
 goes there, by <a href="https://half-orm.github.io/half-orm/latest/essays/predicate-locality/">predicate locality</a>:
 a business predicate is a method of the class of the relation it
 constrains, not of a service or a repository.</p>
+<p>The zone at the top of the class holds its attributes. A new module starts
+there with an empty <code>Fkeys</code>: the aliases of the foreign keys go in it,
+copied from the docstring, and <code>patch apply</code> then uses them in the generated
+code. Pasted anywhere else, they would be overwritten.</p>
 <p>Such a method reaches the database through the model of its class,
 <code>self.ho_model</code> (half-orm 2.2.0), with no import: to call a SQL function,
 for instance, in <code>blog/blog/post.py</code>:</p>
@@ -1531,6 +1557,19 @@ model of the package, <code>MODEL</code>:</p>
 <p>The generated modules do not import <code>MODEL</code>: up to half-orm-dev 2.0.0-a6
 they did, and code that used it from there must use <code>self.ho_model</code>, or
 import it.</p>
+<h2 id="instructions-for-coding-assistants">Instructions for coding assistants<a class="headerlink" href="#instructions-for-coding-assistants" title="Permanent link">¶</a></h2>
+<p><code>init</code> writes <code>AGENTS.md</code> at the root of the project, the file coding
+assistants read before working in a repository, and <code>CLAUDE.md</code>, which
+imports it for Claude Code. It says how the project is developed: the
+schema changes as SQL patches, the code goes between the <code>PLACE YOUR CODE</code>
+marks, the generated tests are left alone, and it gives the
+<a href="https://half-orm.github.io/half-orm/latest/good-practices/">halfORM good practices</a>,
+one line each. Without it, an assistant writes the project like one of
+another ORM: a service layer over the generated classes, code outside the
+marks.</p>
+<p>Both files belong to the project: half-orm-dev writes them once, if they do
+not exist, and never again. Adapt them; a project created before them can
+copy them from a new one.</p>
 <h2 id="working-together">Working together<a class="headerlink" href="#working-together" title="Permanent link">¶</a></h2>
 <p>All developers share the <strong>origin</strong> repository recorded in <code>.hop/config</code>
 (<code>git_origin</code>). half-orm-dev relies on it:</p>

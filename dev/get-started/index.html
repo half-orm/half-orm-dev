@@ -1258,7 +1258,9 @@ package. <code>init</code> creates the database if needed and installs the half-
 metadata in it. It then creates the repository on branch <code>ho-prod</code> and pushes
 it to the origin. The repository holds the generated package <code>blog/</code>,
 <code>tests/</code>, <code>Patches/</code>, <code>bootstrap/</code> and <code>.hop/</code> (configuration, releases, and
-the schema of each production version).</p>
+the schema of each production version), and the instructions for coding
+assistants, <code>AGENTS.md</code> and <code>CLAUDE.md</code> (see
+<a href="../concepts/#instructions-for-coding-assistants">Concepts</a>).</p>
 <h2 id="create-a-release">Create a release<a class="headerlink" href="#create-a-release" title="Permanent link">¶</a></h2>
 <p>Every patch belongs to a release. Start one:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>half_orm<span class="w"> </span>dev<span class="w"> </span>release<span class="w"> </span>create<span class="w"> </span>minor
@@ -1314,14 +1316,18 @@ database is never edited by hand.</p>
 <a id="__codelineno-6-18" name="__codelineno-6-18" href="#__codelineno-6-18"></a><span class="sd">    """</span>
 <a id="__codelineno-6-19" name="__codelineno-6-19" href="#__codelineno-6-19"></a>
 <a id="__codelineno-6-20" name="__codelineno-6-20" href="#__codelineno-6-20"></a>    <span class="c1">#&gt;&gt;&gt; PLACE YOUR CODE BELOW THIS LINE. DO NOT REMOVE THIS LINE!</span>
-<a id="__codelineno-6-21" name="__codelineno-6-21" href="#__codelineno-6-21"></a>    <span class="c1">#&lt;&lt;&lt; PLACE YOUR CODE ABOVE THIS LINE. DO NOT REMOVE THIS LINE!</span>
-<a id="__codelineno-6-22" name="__codelineno-6-22" href="#__codelineno-6-22"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="nb">id</span><span class="p">:</span> <span class="s1">'typing.Optional[uuid.UUID]'</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="s1">'typing.Optional[str]'</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
-<a id="__codelineno-6-23" name="__codelineno-6-23" href="#__codelineno-6-23"></a>        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="nb">id</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
-<a id="__codelineno-6-24" name="__codelineno-6-24" href="#__codelineno-6-24"></a>        <span class="o">...</span>
+<a id="__codelineno-6-21" name="__codelineno-6-21" href="#__codelineno-6-21"></a>    <span class="n">Fkeys</span> <span class="o">=</span> <span class="p">{</span>
+<a id="__codelineno-6-22" name="__codelineno-6-22" href="#__codelineno-6-22"></a>    <span class="p">}</span>
+<a id="__codelineno-6-23" name="__codelineno-6-23" href="#__codelineno-6-23"></a>    <span class="c1">#&lt;&lt;&lt; PLACE YOUR CODE ABOVE THIS LINE. DO NOT REMOVE THIS LINE!</span>
+<a id="__codelineno-6-24" name="__codelineno-6-24" href="#__codelineno-6-24"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="nb">id</span><span class="p">:</span> <span class="s1">'typing.Optional[uuid.UUID]'</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="s1">'typing.Optional[str]'</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+<a id="__codelineno-6-25" name="__codelineno-6-25" href="#__codelineno-6-25"></a>        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="nb">id</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+<a id="__codelineno-6-26" name="__codelineno-6-26" href="#__codelineno-6-26"></a>        <span class="o">...</span>
 </code></pre></div>
 <p><code>patch apply</code> rewrites this file each time, keeping only what is between the
 <code>#&gt;&gt;&gt;</code> and <code>#&lt;&lt;&lt;</code> lines, or at the end of the file: that is where business
-code goes (imports, methods of <code>Author</code>). A business predicate goes on the
+code goes (imports, methods of <code>Author</code>). The aliases of the foreign keys
+go in the <code>Fkeys</code> of the class zone, which starts empty: the docstring of a
+table with foreign keys lists them, ready to copy. A business predicate goes on the
 class of the relation it constrains, not in a service or a repository: see
 <a href="https://half-orm.github.io/half-orm/latest/essays/predicate-locality/">Delete Your Repository Layer</a>
 on predicate locality. The columns are those of the docstring; how to query
