@@ -40,6 +40,7 @@ class TestRepoSyncHop:
 
         # Bind the real method to the mock
         repo.sync_hop_to_active_branches = Repo.sync_hop_to_active_branches.__get__(repo, Repo)
+        repo.push_synced_branch = Repo.push_synced_branch.__get__(repo, Repo)
 
         return repo, tmp_path
 
@@ -186,6 +187,9 @@ class TestRepoSyncHop:
         assert result['skipped_branches'] == ['ho-prod']
         assert result['errors'] == []
         repo.hgit.commit.assert_not_called()
+        # Nothing to push: no recovery ref left for 'recover' (#81)
+        repo.hgit._HGit__git_repo.git.update_ref.assert_any_call(
+            '-d', 'refs/hop/sync/before/ho-prod')
 
     def test_sync_multiple_branches(self, mock_repo):
         """Test sync to multiple branches."""
@@ -482,6 +486,7 @@ class TestSyncHopStaleAndErrors:
         repo.hgit._HGit__git_repo = Mock()
         repo.hgit.is_branch_synced = Mock(return_value=(True, "synced"))
         repo.sync_hop_to_active_branches = Repo.sync_hop_to_active_branches.__get__(repo, Repo)
+        repo.push_synced_branch = Repo.push_synced_branch.__get__(repo, Repo)
         return repo, tmp_path
 
     def test_stale_branch_skipped(self, mock_repo):
@@ -590,3 +595,6 @@ class TestSyncHopStaleAndErrors:
         assert any('ho-prod' in e for e in result['errors'])
         # ho-prod put back as it was, files brought by the sync included
         repo.hgit._HGit__git_repo.git.reset.assert_any_call('--hard', 'HEAD')
+        # Nothing to push on ho-prod: its recovery ref is dropped (#81)
+        repo.hgit._HGit__git_repo.git.update_ref.assert_any_call(
+            '-d', 'refs/hop/sync/before/ho-prod')

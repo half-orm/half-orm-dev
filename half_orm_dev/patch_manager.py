@@ -2139,7 +2139,7 @@ class PatchManager:
 
             # 7c. COMMIT POINT: Push all modified branches atomically
             for branch in modified_branches:
-                self._repo.hgit.push_branch(branch)
+                self._repo.push_synced_branch(branch)
 
         except Exception as e:
             # ROLLBACK: Reset all branches to original state

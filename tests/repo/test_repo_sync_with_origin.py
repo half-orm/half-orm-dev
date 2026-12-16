@@ -95,6 +95,7 @@ class TestLockOrder:
         repo.base_dir = str(tmp_path)
         (tmp_path / '.git').mkdir()
         repo.check_ready_to_change_origin.side_effect = lambda: calls.append('check')
+        repo.drop_leftover_recovery_refs.side_effect = lambda: calls.append('drop refs')
         repo.hgit.acquire_branch_lock.side_effect = (
             lambda *a, **k: calls.append('lock') or 'lock-ho-prod-1')
         repo.sync_with_origin.side_effect = lambda: calls.append('sync')
@@ -110,7 +111,9 @@ class TestLockOrder:
 
         Manager().change()
 
-        assert calls == ['check', 'lock', 'sync', 'method', 'release']
+        # Leftover recovery refs dropped once no sync is known to be pending,
+        # before this command writes its own (#81).
+        assert calls == ['check', 'drop refs', 'lock', 'sync', 'method', 'release']
 
     def test_lock_released_when_the_sync_refuses(self, tmp_path):
         repo = Mock()

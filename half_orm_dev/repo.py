@@ -692,7 +692,7 @@ class Repo:
             )
             # ... more operations ...
             for branch in branches:
-                repo.hgit.push_branch(branch)
+                repo.push_synced_branch(branch)
         """
         result = {
             'synced_branches': [],
@@ -768,6 +768,14 @@ class Repo:
         original_shas = {}   # branch → SHA recorded after checkout/fast-forward
         committed_branches = []  # branches that received a new local commit
         commit_msg = f"[HOP] Sync .hop/ from {source_branch} ({reason})"
+
+        def _drop_recovery_ref(branch):
+            """A branch with nothing to push needs no recovery (#81)."""
+            try:
+                self.hgit._HGit__git_repo.git.update_ref(
+                    '-d', f'refs/hop/sync/before/{branch}')
+            except GitCommandError:
+                pass
 
         def _rollback_phase1():
             """Undo all local commits made during Phase 1."""
@@ -894,6 +902,7 @@ class Repo:
                 if not status.strip():
                     result['skipped_branches'].append(branch)
                     del original_shas[branch]  # nothing to roll back for this branch
+                    _drop_recovery_ref(branch)
                     continue
 
                 self.hgit.commit('-m', commit_msg)
@@ -918,6 +927,7 @@ class Repo:
                     except Exception:
                         pass
                     original_shas.pop('ho-prod', None)
+                    _drop_recovery_ref('ho-prod')
                     result['errors'].append(f"ho-prod: sync skipped (commit blocked): {e}")
                 else:
                     # Any other branch failure aborts and rolls back all local commits.
@@ -947,19 +957,57 @@ class Repo:
             # Normal mode: push immediately
             for branch in committed_branches:
                 try:
-                    self.hgit.push_branch(branch)
+                    self.push_synced_branch(branch)
                     result['synced_branches'].append(branch)
-                    # Branch safely on origin — recovery ref no longer needed
-                    try:
-                        self.hgit._HGit__git_repo.git.update_ref(
-                            '-d', f'refs/hop/sync/before/{branch}'
-                        )
-                    except Exception:
-                        pass
                 except Exception as e:
                     result['errors'].append(f"{branch}: push failed: {e}")
 
         return result
+
+    def push_synced_branch(self, branch: str) -> None:
+        """Push a branch the .hop/ sync committed to, then drop its recovery
+        ref: the branch is safely on the origin, 'recover' has nothing left
+        to do for it.
+
+        A deferred push (defer_push=True) must go through here too: a
+        recovery ref left behind outlives the command; a later partial
+        failure then keeps the lock for it, and 'recover' pushes the branch
+        again long after it was renamed or deleted (#81).
+        """
+        self.hgit.push_branch(branch)
+        try:
+            self.hgit._HGit__git_repo.git.update_ref(
+                '-d', f'refs/hop/sync/before/{branch}')
+        except GitCommandError:
+            pass
+
+    def drop_leftover_recovery_refs(self) -> list:
+        """Delete the recovery refs left by earlier commands (#81).
+
+        Only when no sync is pending ('.git/hop-sync-lock' absent): the refs
+        then belong to no interrupted operation, 'recover' has nothing to do
+        with them. Returns the branches whose ref was deleted.
+        """
+        if not self.hgit:
+            return []
+        if os.path.exists(os.path.join(self.base_dir, '.git', 'hop-sync-lock')):
+            return []
+        git = self.hgit._HGit__git_repo.git
+        try:
+            refs = git.for_each_ref('--format=%(refname)', 'refs/hop/sync/before/')
+        except GitCommandError:
+            return []
+        dropped = []
+        for refname in refs.splitlines():
+            refname = refname.strip()
+            if not refname:
+                continue
+            try:
+                git.update_ref('-d', refname)
+                dropped.append(refname[len('refs/hop/sync/before/'):])
+            except GitCommandError:
+                pass
+        return dropped
 
     def recover(self) -> dict:
         """Complete or clean up a sync interrupted by a crash or network failure.
@@ -1267,7 +1315,7 @@ class Repo:
             )
             # ... more operations ...
             for branch in branches:
-                repo.hgit.push_branch(branch)
+                repo.push_synced_branch(branch)
         """
         result = {
             'commit_hash': None,

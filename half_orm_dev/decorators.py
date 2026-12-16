@@ -64,6 +64,9 @@ def with_dynamic_branch_lock(branch_getter, timeout_minutes: int = 30):
                 # Without reaching the origin: no interrupted sync, no
                 # uncommitted change.
                 repo.check_ready_to_change_origin()
+                # No sync pending: recovery refs still there were left by
+                # earlier commands and would keep the lock of this one (#81).
+                repo.drop_leftover_recovery_refs()
 
                 # Determine branch name dynamically
                 locked_branch = branch_getter(self, *args, **kwargs)
