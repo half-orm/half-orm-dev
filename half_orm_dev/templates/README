@@ -50,7 +50,9 @@ On a production server, `half_orm dev clone <git_origin> --production`, then
 ├── Patches/                    # One directory per patch
 ├── bootstrap/                  # Scripts run once per instance at clone
 ├── {package_name}/             # Generated package: your code goes between the PLACE YOUR CODE marks
-└── tests/                      # pytest
+├── tests/                      # pytest
+├── AGENTS.md                   # Instructions for coding assistants (yours to adapt)
+└── CLAUDE.md                   # Imports AGENTS.md for Claude Code
 ```
 
 ---

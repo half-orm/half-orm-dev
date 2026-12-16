@@ -1889,7 +1889,8 @@ class Repo:
             7. Initialize Database instance (self.database)
             8. Generate Python package structure
             9. Initialize Git repository with ho-prod branch
-            10. Generate template files (README, .gitignore, pyproject.toml, Pipfile)
+            10. Generate template files (README, .gitignore, pyproject.toml,
+                AGENTS.md and CLAUDE.md for coding assistants)
             11. Save model/schema-0.0.0.sql
 
         Git-centric Architecture:
@@ -2816,7 +2817,8 @@ INSERT INTO public.roles (name) VALUES ('admin'), ('user');
         - README.md: Project documentation
         - .gitignore: Git exclusions
         - pyproject.toml: Python packaging (PEP 517/518)
-        - Pipfile: Dependencies (current template)
+        - AGENTS.md, CLAUDE.md: instructions for coding assistants
+          (see _write_agent_instructions)
 
         Templates read from TEMPLATE_DIRS and formatted with project variables.
 
@@ -2850,6 +2852,32 @@ INSERT INTO public.roles (name) VALUES ('admin'), ('user');
         utils.write(os.path.join(self.__base_dir, 'pyproject.toml'), pyproject)
         utils.write(os.path.join(self.__base_dir, 'README.md'), readme)
         utils.write(os.path.join(self.__base_dir, '.gitignore'), git_ignore)
+        self._write_agent_instructions()
+
+    # Written once, at init, and the project's afterwards: never regenerated.
+    AGENT_INSTRUCTIONS = ('AGENTS.md', 'CLAUDE.md')
+
+    def _write_agent_instructions(self):
+        """
+        Write the instructions for coding assistants of a new project.
+
+        AGENTS.md (the common convention) says how the project is developed:
+        schema changes as SQL patches, code between the PLACE YOUR CODE
+        marks, generated tests left alone, and the halfORM good practices.
+        CLAUDE.md, read by Claude Code, imports it. A file that already
+        exists is left untouched: both belong to the project.
+        """
+        package_name = self.__config.package_name
+        for name in self.AGENT_INSTRUCTIONS:
+            path = os.path.join(self.__base_dir, name)
+            if os.path.exists(path):
+                continue
+            template = utils.read(os.path.join(TEMPLATE_DIRS, name))
+            utils.write(path, template.format(
+                package_name=package_name,
+                dbname=package_name,
+                hop_version=hop_version(),
+            ))
 
     def _dump_initial_schema(self):
         # Schema dump is only meaningful in development mode (model_dir exists).

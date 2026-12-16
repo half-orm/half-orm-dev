@@ -199,6 +199,22 @@ The generated modules do not import `MODEL`: up to half-orm-dev 2.0.0-a6
 they did, and code that used it from there must use `self.ho_model`, or
 import it.
 
+## Instructions for coding assistants
+
+`init` writes `AGENTS.md` at the root of the project, the file coding
+assistants read before working in a repository, and `CLAUDE.md`, which
+imports it for Claude Code. It says how the project is developed: the
+schema changes as SQL patches, the code goes between the `PLACE YOUR CODE`
+marks, the generated tests are left alone, and it gives the
+[halfORM good practices](https://half-orm.github.io/half-orm/latest/good-practices/),
+one line each. Without it, an assistant writes the project like one of
+another ORM: a service layer over the generated classes, code outside the
+marks.
+
+Both files belong to the project: half-orm-dev writes them once, if they do
+not exist, and never again. Adapt them; a project created before them can
+copy them from a new one.
+
 ## Working together
 
 All developers share the **origin** repository recorded in `.hop/config`
