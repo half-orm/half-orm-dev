@@ -172,12 +172,13 @@ class TestCommandWithIncompleteSync:
 
 class TestRecoveryPlan:
 
-    def test_push_clean_up_or_missing(self, tmp_path, git_repo):
+    def test_push_clean_up_missing_or_dead(self, tmp_path, git_repo):
         r = Mock(spec=Repo)
         r.base_dir = str(tmp_path)
         r.hgit = Mock()
         r.hgit._HGit__git_repo = git_repo
         r.recovery_plan = Repo.recovery_plan.__get__(r, Repo)
+        r.dead_patch_branches = Mock(return_value={'ho-patch/2-merged': 'in release 0.2.0'})
 
         before = git_repo.head.commit.hexsha
         git_repo.git.branch('ho-release/0.2.0')
@@ -185,8 +186,11 @@ class TestRecoveryPlan:
         git_repo.git.update_ref('refs/hop/sync/before/ho-prod', before)
         git_repo.git.commit('--allow-empty', '-m', '[HOP] Sync .hop/')
         git_repo.git.update_ref('refs/hop/sync/before/ho-patch/9-gone', before)
+        git_repo.git.branch('ho-patch/2-merged', before)
+        git_repo.git.update_ref('refs/hop/sync/before/ho-patch/2-merged', before)
 
         assert sorted(r.recovery_plan()) == [
+            ('ho-patch/2-merged', 'dead'),
             ('ho-patch/9-gone', 'missing'),
             ('ho-prod', 'push'),
             ('ho-release/0.2.0', 'clean up'),

@@ -65,6 +65,7 @@ class TestRecover:
 
         repo.recover = Repo.recover.__get__(repo, Repo)
         repo._recover_cleanup_refs = Repo._recover_cleanup_refs.__get__(repo, Repo)
+        repo.dead_patch_branches = Mock(return_value={})
         return repo, tmp_path
 
     def _write_lock(self, tmp_path, tag=LOCK_TAG):
@@ -97,6 +98,43 @@ class TestRecover:
 
         assert any('Lock tag not found' in e for e in result['errors'])
         assert not (tmp_path / '.git' / 'hop-sync-lock').exists()
+
+    # --- Branches that must not come back (#82) ---
+
+    def test_branch_absent_locally_is_not_recreated(self, mock_repo):
+        """A checkout would rebuild it from a stale origin/<branch> (DWIM),
+        and the push bring it back on the origin."""
+        repo, tmp_path = mock_repo
+        self._write_lock(tmp_path)
+        branch = 'ho-patch/2-feature'
+        git = repo.hgit._HGit__git_repo.git
+        git.ls_remote.return_value = f'abc\trefs/tags/{LOCK_TAG}'
+        git.for_each_ref.return_value = f'refs/hop/sync/before/{branch} {BEFORE_SHA}'
+        git.rev_parse.side_effect = GitCommandError('rev-parse', 1)
+
+        result = repo.recover()
+
+        repo.hgit.checkout.assert_called_once_with('ho-release/1.0.0')  # back only
+        repo.hgit.push_branch.assert_not_called()
+        assert result['ignored_branches'] == [(branch, 'no local branch')]
+        git.update_ref.assert_any_call('-d', f'refs/hop/sync/before/{branch}')
+        assert not (tmp_path / '.git' / 'hop-sync-lock').exists()
+
+    def test_branch_of_a_merged_patch_is_not_pushed(self, mock_repo):
+        repo, tmp_path = mock_repo
+        self._write_lock(tmp_path)
+        branch = 'ho-patch/2-feature'
+        git = repo.hgit._HGit__git_repo.git
+        git.ls_remote.return_value = f'abc\trefs/tags/{LOCK_TAG}'
+        git.for_each_ref.return_value = f'refs/hop/sync/before/{branch} {BEFORE_SHA}'
+        repo.hgit._HGit__git_repo.head.commit.hexsha = CURRENT_SHA
+        repo.dead_patch_branches.return_value = {branch: 'in release 0.2.0'}
+
+        result = repo.recover()
+
+        repo.hgit.push_branch.assert_not_called()
+        assert result['ignored_branches'] == [(branch, 'in release 0.2.0')]
+        git.update_ref.assert_any_call('-d', f'refs/hop/sync/before/{branch}')
 
     # --- Phase 2 completion: branch has sync commit, push it ---
 

@@ -45,6 +45,7 @@ class TestRepoSyncHop:
         # Bind the real method to the mock
         repo.sync_hop_to_active_branches = Repo.sync_hop_to_active_branches.__get__(repo, Repo)
         repo.push_synced_branch = Repo.push_synced_branch.__get__(repo, Repo)
+        repo.dead_patch_branches = Mock(return_value={})
 
         return repo, tmp_path
 
@@ -233,6 +234,32 @@ class TestRepoSyncHop:
         for c in update_ref.call_args_list:
             assert c.args[-1] != 'refs/hop/sync/before/ho-prod' or c.args[0] != '-d'
             assert c.args[0] != 'refs/hop/sync/before/ho-prod'
+
+    def test_branch_of_a_merged_patch_is_not_synced(self, mock_repo):
+        """A ho-patch/X left for a merged patch is neither committed to nor
+        pushed: pushing it brings it back on every clone (#82)."""
+        repo, tmp_path = mock_repo
+
+        repo.hgit.get_active_branches_status.return_value = {
+            'patch_branches': [{'name': 'ho-patch/2-feature'}],
+            'release_branches': [],
+        }
+        repo.hgit.branch = 'ho-release/0.2.1'
+        repo.hgit.checkout = Mock()
+        repo.hgit.add = Mock()
+        repo.hgit.commit = Mock()
+        repo.hgit.push_branch = Mock()
+        repo.hgit._HGit__git_repo.git.checkout = Mock()
+        repo.hgit._HGit__git_repo.git.status = Mock(return_value='M  .hop/x\n')
+        repo.dead_patch_branches.return_value = {'ho-patch/2-feature': 'in release 0.2.0'}
+
+        with patch('half_orm_dev.repo.Config') as MockConfig:
+            MockConfig.return_value = repo.config
+            result = repo.sync_hop_to_active_branches("merge_patch")
+
+        assert 'ho-patch/2-feature (in release 0.2.0)' in result['skipped_branches']
+        assert call('ho-patch/2-feature') not in repo.hgit.checkout.call_args_list
+        assert call('ho-patch/2-feature') not in repo.hgit.push_branch.call_args_list
 
     def test_sync_multiple_branches(self, mock_repo):
         """Test sync to multiple branches."""
@@ -532,6 +559,7 @@ class TestSyncHopStaleAndErrors:
         repo.hgit.is_branch_synced = Mock(return_value=(True, "synced"))
         repo.sync_hop_to_active_branches = Repo.sync_hop_to_active_branches.__get__(repo, Repo)
         repo.push_synced_branch = Repo.push_synced_branch.__get__(repo, Repo)
+        repo.dead_patch_branches = Mock(return_value={})
         return repo, tmp_path
 
     def test_stale_branch_skipped(self, mock_repo):

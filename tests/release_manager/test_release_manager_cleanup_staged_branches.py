@@ -203,3 +203,41 @@ class TestCleanupOrphanedStagedBranches:
 
         mock_hgit.delete_local_branch.assert_any_call('ho-staged/10-alpha')
         mock_hgit.delete_local_branch.assert_any_call('ho-staged/20-beta')
+
+class TestCleanupLeftoverPatchBranches:
+    """A ho-patch/X left for a promoted patch is deleted with the release (#82)."""
+
+    def test_leftover_patch_branches_deleted_where_they_exist(
+        self, release_mgr_cleanup
+    ):
+        mgr, _, mock_hgit, releases_dir = release_mgr_cleanup
+        (releases_dir / "0.2.0.txt").write_text("2-feature\n3-other\n4-gone\n")
+        mock_hgit.branch = 'ho-prod'
+        local = {'ho-staged/2-feature', 'ho-patch/2-feature'}
+        on_origin = {'ho-patch/2-feature', 'ho-patch/3-other'}
+        mock_hgit.branch_exists.side_effect = lambda b: b in local
+        mock_hgit._HGit__git_repo.git.ls_remote.side_effect = (
+            lambda *args: 'abc\trefs/heads/x' if args[-1][len('refs/heads/'):] in on_origin
+            else '')
+
+        deleted = mgr._cleanup_release_branch('ho-release/0.2.0')
+
+        assert 'ho-patch/2-feature' in deleted
+        assert 'ho-patch/3-other' in deleted
+        assert 'ho-patch/4-gone' not in deleted
+        mock_hgit.delete_branch.assert_any_call('ho-patch/2-feature', force=True)
+        assert call('ho-patch/3-other', force=True) not in mock_hgit.delete_branch.call_args_list
+        mock_hgit.delete_remote_branch.assert_any_call('ho-patch/2-feature')
+        mock_hgit.delete_remote_branch.assert_any_call('ho-patch/3-other')
+        assert call('ho-patch/4-gone') not in mock_hgit.delete_remote_branch.call_args_list
+
+    def test_current_branch_is_not_deleted(self, release_mgr_cleanup):
+        mgr, _, mock_hgit, _ = release_mgr_cleanup
+        mock_hgit.branch = 'ho-patch/2-feature'
+
+        deleted, errors = mgr.delete_patch_branches(['ho-patch/2-feature'])
+
+        assert deleted == []
+        assert errors[0][0] == 'ho-patch/2-feature'
+        assert 'current branch' in errors[0][1]
+        mock_hgit.delete_branch.assert_not_called()

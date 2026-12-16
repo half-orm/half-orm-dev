@@ -194,6 +194,8 @@ def _display_check_results(repo, result: dict, dry_run: bool, verbose: bool):
         if len(stale_release) > 5:
             click.echo(f"  ... and {len(stale_release) - 5} more")
 
+    _offer_to_delete_dead_patch_branches(repo, result, dry_run)
+
     # Stale branches detection and cleanup
     stale_branches = result.get('stale_branches', {})
     candidates = stale_branches.get('candidates', [])
@@ -295,6 +297,34 @@ def _display_check_results(repo, result: dict, dry_run: bool, verbose: bool):
                         click.echo(f"  {branch}: {error}")
         except Exception as e:
             click.echo(utils.Color.red(f"\n❌ Error deleting branches: {e}"), err=True)
+
+
+def _offer_to_delete_dead_patch_branches(repo, result: dict, dry_run: bool):
+    """The ho-patch/X of patches already merged: list them, and delete them
+    once confirmed (#82). Left in place, they are synced and pushed again,
+    and come back on every clone."""
+    dead = result.get('dead_patch_branches') or []
+    if not dead:
+        return
+    click.echo()
+    click.echo(
+        f"⚠️  {utils.Color.bold(f'Found {len(dead)} branch(es) of patches already merged')}"
+        f" (ho-patch/X becomes ho-staged/X when merged):")
+    for branch, reason, where in dead:
+        click.echo(f"  {'○' if dry_run else '•'} {branch} - {reason} ({', '.join(where)})")
+    if dry_run:
+        click.echo(f"\n  Run without --dry-run to be prompted for deletion")
+        return
+    if not click.confirm(
+            f"Delete these {len(dead)} branch(es), locally and on the origin?",
+            default=False):
+        return
+    deleted, errors = repo.release_manager.delete_patch_branches(
+        [branch for branch, _, _ in dead])
+    if deleted:
+        click.echo(f"✓ {utils.Color.green(f'Deleted {len(deleted)} branch(es)')}")
+    for branch, error in errors:
+        click.echo(utils.Color.red(f"  ⚠ {branch}: {error}"), err=True)
 
 
 def _display_release_branches_grouped(branches: list, verbose: bool):

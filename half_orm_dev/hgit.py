@@ -1939,7 +1939,7 @@ class HGit:
         # The old value makes the update conditional: nothing moved meanwhile.
         self.__git_repo.git.update_ref(f'refs/heads/{branch}', remote_sha, local_sha)
 
-    def sync_active_branches(self, pattern: str = "ho-*") -> dict:
+    def sync_active_branches(self, pattern: str = "ho-*", dead_branches=None) -> dict:
         """
         Synchronize local branches with remote (origin is the source of truth).
 
@@ -1957,6 +1957,11 @@ class HGit:
 
         Args:
             pattern: Glob pattern for branches to sync (default: "ho-*")
+            dead_branches: optional callable, called after the fetch, that
+                returns {branch: reason} for the branches that must not
+                exist any more (ho-patch/X of a merged patch, #82): they
+                are neither created nor updated, and are reported in
+                'skipped' as (branch, 'dead: <reason>').
 
         Returns:
             dict with keys:
@@ -2013,8 +2018,13 @@ class HGit:
             if fnmatch.fnmatch(branch_name, pattern):
                 remote_branch_names.append(branch_name)
 
+        dead = dead_branches() if dead_branches else {}
+
         # Process each remote branch
         for branch in remote_branch_names:
+            if branch in dead:
+                skipped.append((branch, f'dead: {dead[branch]}'))
+                continue
             if branch in local_branches:
                 # Branch exists locally - check sync status
                 try:

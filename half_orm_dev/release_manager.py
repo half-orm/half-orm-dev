@@ -3418,7 +3418,46 @@ class ReleaseManager:
                 except Exception as e:
                     print(f"Warning: Failed to delete {staged_branch}: {e}", file=sys.stderr)
 
+            # A ho-patch/X left for a promoted patch (brought back by an
+            # older half_orm_dev) would be synced and pushed again (#82).
+            deleted, errors = self.delete_patch_branches(
+                [f"ho-patch/{patch_id}" for patch_id in patch_ids])
+            deleted_branches.extend(deleted)
+            for branch, error in errors:
+                print(f"Warning: Failed to delete {branch}: {error}", file=sys.stderr)
+
         return deleted_branches
+
+    def delete_patch_branches(self, branches: List[str]) -> Tuple[List[str], List[Tuple[str, str]]]:
+        """Delete ho-patch/* branches, locally and on the origin, where they
+        exist (#82). For the ho-patch/X of merged patches only: nothing
+        else is checked.
+
+        The current branch is not deleted (reported in errors).
+
+        Returns (deleted branches, [(branch, error)]).
+        """
+        hgit = self._repo.hgit
+        git = hgit._HGit__git_repo.git
+        current = hgit.branch
+        deleted, errors = [], []
+        for branch in branches:
+            if branch == current:
+                errors.append((branch, "current branch: check out another branch first"))
+                continue
+            try:
+                found = False
+                if hgit.branch_exists(branch):
+                    hgit.delete_branch(branch, force=True)
+                    found = True
+                if git.ls_remote('--heads', 'origin', f'refs/heads/{branch}').strip():
+                    hgit.delete_remote_branch(branch)
+                    found = True
+                if found:
+                    deleted.append(branch)
+            except GitCommandError as e:
+                errors.append((branch, str(e)))
+        return deleted, errors
 
     def cleanup_orphaned_staged_branches(self) -> list:
         """Delete every ho-staged/* branch whose patch ID is in any .txt release file.

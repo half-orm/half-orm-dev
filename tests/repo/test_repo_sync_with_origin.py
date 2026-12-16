@@ -45,7 +45,31 @@ class TestSyncWithOrigin:
             'skipped': [('ho-prod', 'already_synced'),
                         ('ho-patch/1-a', 'ahead')]})
         _sync(repo, patches)
-        repo.hgit.sync_active_branches.assert_called_once_with()
+        repo.hgit.sync_active_branches.assert_called_once()
+        # What the origin and this clone say is merged is not brought back (#82).
+        assert (repo.hgit.sync_active_branches.call_args.kwargs['dead_branches']
+                == repo._dead_patch_branches_after_fetch)
+        dead = lambda: Repo._dead_patch_branches_after_fetch(repo)
+        repo.dead_patch_branches.side_effect = lambda ref=None: (
+            {'ho-patch/1-a': 'in release 0.1.0'} if ref else
+            {'ho-patch/1-a': 'merged into release 0.2.0', 'ho-patch/2-b': 'in release 0.1.0'})
+        assert dead() == {'ho-patch/1-a': 'in release 0.1.0',
+                          'ho-patch/2-b': 'in release 0.1.0'}
+        repo.dead_patch_branches.assert_any_call('origin/ho-prod')
+
+    def test_dead_branches_on_the_origin_are_reported(self, capsys):
+        repo, patches = _repo({
+            'skipped': [('ho-patch/2-b', 'dead: in release 0.1.0')]})
+        repo._report_dead_patch_branches = (
+            lambda result: Repo._report_dead_patch_branches(repo, result))
+        _sync(repo, patches)
+        err = capsys.readouterr().err
+        assert 'ho-patch/2-b (in release 0.1.0)' in err
+        assert 'half_orm dev check' in err
+        # Once per process.
+        Repo._report_dead_patch_branches(
+            repo, {'skipped': [('ho-patch/2-b', 'dead: in release 0.1.0')]})
+        assert capsys.readouterr().err == ''
 
     @pytest.mark.parametrize('branch,status,expected', [
         ('ho-prod', 'ahead', 'ho-prod is ahead of origin/ho-prod'),

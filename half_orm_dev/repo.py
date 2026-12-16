@@ -35,6 +35,7 @@ from half_orm_dev.migration_manager import MigrationManager, MigrationManagerErr
 from half_orm_dev.release_file import ReleaseFile, ReleaseFileError
 from half_orm_dev.file_executor import execute_bootstrap_files
 from half_orm_dev import sync_lock
+from half_orm_dev.release_file import tomli
 from half_orm_dev.decorators import with_dynamic_branch_lock
 
 from .utils import TEMPLATE_DIRS, hop_version
@@ -737,11 +738,19 @@ class Repo:
                 except ValueError:
                     pass  # Invalid version, skip filtering
 
+            # A ho-patch/X whose patch is merged is a leftover: committing
+            # to it and pushing it would bring it back on every clone (#82).
+            # The source branch's .hop/ is the one being synced.
+            dead = self.dead_patch_branches()
+
             # If source is a release branch, filter out release branches with higher versions
             filtered_branches = []
             for branch in all_branches:
                 if branch == source_branch:
                     continue  # Skip source branch
+                if branch in dead:
+                    result['skipped_branches'].append(f"{branch} ({dead[branch]})")
+                    continue
 
                 # Check if target is a release branch with higher version than source
                 if source_version and branch.startswith('ho-release/'):
@@ -1003,6 +1012,89 @@ class Repo:
         except GitCommandError:
             pass
 
+    def dead_patch_branches(self, ref: Optional[str] = None) -> dict:
+        """The ho-patch/* branches that must not exist any more (#82).
+
+        `patch merge` renames ho-patch/X to ho-staged/X: once X is staged
+        in a release (status staged in X.Y.Z-patches.toml) or listed in a
+        release file (X.Y.Z.txt, rc, hotfix), a ho-patch/X branch is a
+        leftover, and pushing it again only brings it back to every clone.
+
+        Read from the working tree, or from `ref` (e.g. 'origin/ho-prod',
+        to know what the origin says right after a fetch).
+
+        Returns {branch: reason}, e.g. {'ho-patch/2-feature': 'in release
+        0.2.0'}.
+        """
+        files = {}  # file name in .hop/releases/ -> content
+        if ref is None:
+            releases_dir = Path(self.base_dir) / '.hop' / 'releases'
+            if releases_dir.is_dir():
+                for path in releases_dir.iterdir():
+                    if path.suffix in ('.txt', '.toml') and path.is_file():
+                        files[path.name] = path.read_text(encoding='utf-8')
+        else:
+            git = self.hgit._HGit__git_repo.git
+            try:
+                names = git.ls_tree('--name-only', ref, '.hop/releases/').splitlines()
+            except GitCommandError:
+                return {}
+            for name in names:
+                if name.endswith(('.txt', '.toml')):
+                    try:
+                        files[os.path.basename(name)] = git.show(f'{ref}:{name}')
+                    except GitCommandError:
+                        pass
+
+        dead = {}
+        for name, content in sorted(files.items()):
+            if name.endswith('-patches.toml'):
+                version = name[:-len('-patches.toml')]
+                try:
+                    patches = tomli.loads(content).get('patches', {})
+                except tomli.TOMLDecodeError:
+                    continue
+                for patch_id, entry in patches.items():
+                    if isinstance(entry, dict) and entry.get('status') == 'staged':
+                        dead.setdefault(
+                            f'ho-patch/{patch_id}', f'merged into release {version}')
+            elif name.endswith('.txt'):
+                version = name[:-len('.txt')]
+                for line in content.splitlines():
+                    patch_id = line.strip()
+                    if patch_id and not patch_id.startswith('#'):
+                        dead[f'ho-patch/{patch_id}'] = f'in release {version}'
+        return dead
+
+    def _dead_patch_branches_after_fetch(self) -> dict:
+        """Dead patch branches, for HGit.sync_active_branches: what the
+        origin says (ho-prod's .hop/ just fetched), and what this clone
+        already knows (#82)."""
+        dead = self.dead_patch_branches('origin/ho-prod')
+        for branch, reason in self.dead_patch_branches().items():
+            dead.setdefault(branch, reason)
+        return dead
+
+    def _report_dead_patch_branches(self, sync_result: dict) -> None:
+        """Say, once per process, which branches of merged patches the
+        origin still has and were ignored (#82)."""
+        skipped = sync_result.get('skipped') if isinstance(sync_result, dict) else None
+        if not isinstance(skipped, list):
+            return
+        reported = self.__dict__.setdefault('_dead_branches_reported', set())
+        dead_on_origin = [
+            (branch, status[len('dead: '):])
+            for branch, status in skipped
+            if status.startswith('dead: ') and branch not in reported]
+        if not dead_on_origin:
+            return
+        reported.update(branch for branch, _ in dead_on_origin)
+        print(
+            "⚠️  Branches of patches already merged are still on the origin; ignored:\n"
+            + '\n'.join(f"  • {b} ({reason})" for b, reason in dead_on_origin)
+            + "\n  To delete them: half_orm dev check",
+            file=sys.stderr)
+
     def drop_leftover_recovery_refs(self) -> list:
         """Delete the recovery refs left by earlier commands (#81).
 
@@ -1036,8 +1128,10 @@ class Repo:
 
         Returns a list of (branch, action): 'push' when the sync commit is on
         the branch but was not pushed, 'clean up' when the branch did not
-        move, 'missing' when there is no local branch of that name.
+        move, 'missing' when there is no local branch of that name, 'dead'
+        for the ho-patch/X of a merged patch (#82).
         """
+        dead = self.dead_patch_branches()
         git = self.hgit._HGit__git_repo.git
         try:
             refs = git.for_each_ref(
@@ -1050,6 +1144,9 @@ class Repo:
                 continue
             refname, before_sha = line.split()
             branch = refname[len('refs/hop/sync/before/'):]
+            if branch in dead:
+                plan.append((branch, 'dead'))
+                continue
             try:
                 head = git.rev_parse('--verify', '--quiet', f'refs/heads/{branch}')
             except GitCommandError:
@@ -1072,6 +1169,7 @@ class Repo:
             'lock_tag': None,
             'pushed_branches': [],
             'cleaned_branches': [],
+            'ignored_branches': [],  # (branch, reason): neither checked out nor pushed
             'errors': [],
         }
 
@@ -1123,8 +1221,29 @@ class Repo:
             result['errors'].append(f"Could not read recovery refs: {e}")
 
         current_branch = self.hgit._HGit__git_repo.active_branch.name
+        dead = self.dead_patch_branches()
         try:
             for branch, before_sha in before_refs.items():
+                # Never recreate a branch: a checkout of a branch absent
+                # locally would rebuild it from a stale origin/<branch>
+                # (DWIM), and the push below bring it back on the origin;
+                # nor push the ho-patch/X of a merged patch (#82).
+                reason = dead.get(branch)
+                if reason is None:
+                    try:
+                        self.hgit._HGit__git_repo.git.rev_parse(
+                            '--verify', '--quiet', f'refs/heads/{branch}')
+                    except GitCommandError:
+                        reason = 'no local branch'
+                if reason is not None:
+                    result['ignored_branches'].append((branch, reason))
+                    try:
+                        self.hgit._HGit__git_repo.git.update_ref(
+                            '-d', f'refs/hop/sync/before/{branch}')
+                    except GitCommandError as e:
+                        result['errors'].append(
+                            f"{branch}: could not delete recovery ref: {e}")
+                    continue
                 try:
                     self.hgit.checkout(branch)
                 except GitCommandError as e:
@@ -1252,7 +1371,9 @@ class Repo:
         if not self.hgit:
             return
 
-        result = self.hgit.sync_active_branches()
+        result = self.hgit.sync_active_branches(
+            dead_branches=self._dead_patch_branches_after_fetch)
+        self._report_dead_patch_branches(result)
 
         problems = []
         for branch, error in result.get('errors', []):
@@ -2052,7 +2173,10 @@ class Repo:
         sync_result = {'synced': [], 'skipped': [], 'errors': []}
         if self.hgit and not dry_run:
             try:
-                sync_result = self.hgit.sync_active_branches(pattern="ho-*")
+                sync_result = self.hgit.sync_active_branches(
+                    pattern="ho-*",
+                    dead_branches=self._dead_patch_branches_after_fetch)
+                self._report_dead_patch_branches(sync_result)
             except GitCommandError:
                 pass  # Best effort - continue even if sync fails
         elif self.hgit:
@@ -2233,6 +2357,22 @@ class Repo:
             stale_branches_result['unmerged'] = detect_result.get('unmerged', [])
 
         result['stale_branches'] = stale_branches_result
+
+        # 3a. ho-patch/X of merged patches, locally or on the origin: listed
+        # here, deleted by the CLI once confirmed (#82).
+        result['dead_patch_branches'] = []
+        if self.hgit:
+            try:
+                dead = self.dead_patch_branches()
+                remote = {b[len('origin/'):] for b in self.hgit.get_remote_branches()}
+                for branch, reason in sorted(dead.items()):
+                    where = [w for w, there in (
+                        ('local', self.hgit.branch_exists(branch)),
+                        ('origin', branch in remote)) if there]
+                    if where:
+                        result['dead_patch_branches'].append((branch, reason, where))
+            except Exception:
+                pass  # Best effort
 
         # 3b. Delete orphaned ho-staged/* branches (patch in a .txt = already in production)
         orphaned_staged_deleted = []

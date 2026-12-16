@@ -31,6 +31,7 @@ def recover() -> None:
             'push': 'push the .hop/ sync commit',
             'clean up': 'nothing was committed, restore the branch',
             'missing': 'no local branch, skip',
+            'dead': 'patch already merged, skip',
         }
         for branch, action in repo.recovery_plan():
             click.echo(f"  {branch}: {actions[action]}")
@@ -38,7 +39,8 @@ def recover() -> None:
 
     result = repo.recover()
 
-    if result['errors'] and not result['pushed_branches'] and not result['cleaned_branches']:
+    if (result['errors'] and not result['pushed_branches']
+            and not result['cleaned_branches'] and not result.get('ignored_branches')):
         for error in result['errors']:
             click.echo(utils.Color.red(f"Error: {error}"), err=True)
         sys.exit(1)
@@ -54,7 +56,11 @@ def recover() -> None:
         for branch in result['cleaned_branches']:
             click.echo(f"  Cleaned:  {branch}")
 
-    if not result['pushed_branches'] and not result['cleaned_branches']:
+    for branch, reason in result.get('ignored_branches', []):
+        click.echo(f"  Skipped:  {branch} ({reason})")
+
+    if (not result['pushed_branches'] and not result['cleaned_branches']
+            and not result.get('ignored_branches')):
         click.echo("Nothing to recover — lock released.")
 
     if result['errors']:
