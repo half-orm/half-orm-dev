@@ -886,7 +886,11 @@ class Repo:
                         except GitCommandError:
                             pass
 
-                status = self.hgit._HGit__git_repo.git.status('--porcelain')
+                # What is staged only: an untracked file of the working tree
+                # (a .env the branch does not ignore yet) is not a change to
+                # commit, and `git commit` would fail on it (#79).
+                status = self.hgit._HGit__git_repo.git.status(
+                    '--porcelain', '--untracked-files=no')
                 if not status.strip():
                     result['skipped_branches'].append(branch)
                     del original_shas[branch]  # nothing to roll back for this branch

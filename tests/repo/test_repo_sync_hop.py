@@ -153,6 +153,40 @@ class TestRepoSyncHop:
         assert 'ho-patch/123-test' in result['skipped_branches']
         assert len(result['synced_branches']) == 0
 
+    def test_untracked_file_is_not_a_change(self, mock_repo):
+        """An untracked file in the working tree is not a change to commit (#79).
+
+        ho-prod does not ignore a .env yet (the .gitignore that does is only in
+        the release): the branch has nothing to commit and is skipped, with no
+        commit and no error.
+        """
+        repo, tmp_path = mock_repo
+
+        repo.hgit.get_active_branches_status.return_value = {
+            'patch_branches': [],
+            'release_branches': [{'name': 'ho-release/0.2.1'}],
+        }
+        repo.hgit.branch = 'ho-release/0.2.1'
+        repo.hgit.checkout = Mock()
+        repo.hgit.add = Mock()
+        repo.hgit.commit = Mock()
+        repo.hgit.push_branch = Mock()
+        repo.hgit._HGit__git_repo.git.checkout = Mock()
+
+        def status(*args):
+            # git status: untracked files are listed unless excluded.
+            return '' if '--untracked-files=no' in args else '?? .env\n'
+
+        repo.hgit._HGit__git_repo.git.status = Mock(side_effect=status)
+
+        with patch('half_orm_dev.repo.Config') as MockConfig:
+            MockConfig.return_value = repo.config
+            result = repo.sync_hop_to_active_branches("merge_patch")
+
+        assert result['skipped_branches'] == ['ho-prod']
+        assert result['errors'] == []
+        repo.hgit.commit.assert_not_called()
+
     def test_sync_multiple_branches(self, mock_repo):
         """Test sync to multiple branches."""
         repo, tmp_path = mock_repo
