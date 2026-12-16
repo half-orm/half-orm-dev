@@ -118,6 +118,8 @@ class Author(ho_baseclasses.BC_BlogAuthor):
     """
 
     #>>> PLACE YOUR CODE BELOW THIS LINE. DO NOT REMOVE THIS LINE!
+    Fkeys = {
+    }
     #<<< PLACE YOUR CODE ABOVE THIS LINE. DO NOT REMOVE THIS LINE!
     def __init__(self, id: 'typing.Optional[uuid.UUID]'=None, name: 'typing.Optional[str]'=None, **kwargs):
         super().__init__(id=id, name=name, **kwargs)
@@ -126,7 +128,9 @@ class Author(ho_baseclasses.BC_BlogAuthor):
 
 `patch apply` rewrites this file each time, keeping only what is between the
 `#>>>` and `#<<<` lines, or at the end of the file: that is where business
-code goes (imports, methods of `Author`). A business predicate goes on the
+code goes (imports, methods of `Author`). The aliases of the foreign keys
+go in the `Fkeys` of the class zone, which starts empty: the docstring of a
+table with foreign keys lists them, ready to copy. A business predicate goes on the
 class of the relation it constrains, not in a service or a repository: see
 [Delete Your Repository Layer](https://half-orm.github.io/half-orm/latest/essays/predicate-locality/)
 on predicate locality. The columns are those of the docstring; how to query

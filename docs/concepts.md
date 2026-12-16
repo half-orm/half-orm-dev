@@ -170,6 +170,11 @@ goes there, by [predicate locality](https://half-orm.github.io/half-orm/latest/e
 a business predicate is a method of the class of the relation it
 constrains, not of a service or a repository.
 
+The zone at the top of the class holds its attributes. A new module starts
+there with an empty `Fkeys`: the aliases of the foreign keys go in it,
+copied from the docstring, and `patch apply` then uses them in the generated
+code. Pasted anywhere else, they would be overwritten.
+
 Such a method reaches the database through the model of its class,
 `self.ho_model` (half-orm 2.2.0), with no import: to call a SQL function,
 for instance, in `blog/blog/post.py`:

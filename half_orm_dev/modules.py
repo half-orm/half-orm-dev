@@ -59,6 +59,10 @@ CONFTEST = read_template('conftest_template')
 TEST = read_template('relation_test')
 SQL_ADAPTER_TEMPLATE = read_template('sql_adapter')
 SKIP = re.compile('[A-Z]')
+# The class-level developer zone of a new module: an empty Fkeys laid out
+# like the one of the docstring, so its lines are copied in as they are.
+# (Its braces are escaped with the rest of the zone before formatting.)
+NEW_CLASS_ATTRIBUTES = "    Fkeys = {\n    }\n"
 
 MODULE_FORMAT = (
     "{rt1}" +
@@ -442,7 +446,10 @@ def _module_is_pristine(module_path) -> bool:
         zones = _user_code_zones(utils.read(module_path))
     except (OSError, ValueError, IndexError):
         return False
-    return not any(zone.strip() for zone in zones)
+    global_code, class_attr, body = zones
+    # The empty Fkeys a new module starts with is generated, not written.
+    class_attr = class_attr.replace(NEW_CLASS_ATTRIBUTES, '', 1)
+    return not any(zone.strip() for zone in (global_code, class_attr, body))
 
 
 def _module_is_committed(repo, relative_path) -> bool:
@@ -570,6 +577,27 @@ def __get_fkeys(repo, class_name, module_path):
     return {}
 
 
+# The sentence of half_orm's repr, as it lands in the docstring (4 spaces),
+# and what the docstring says instead: where the aliases go.
+_FKEYS_USAGE_HALF_ORM = (
+    "    Copy/paste the Fkeys dictionary and replace the key with the alias "
+    "you want to use instead.")
+_FKEYS_USAGE = (
+    "    Copy the aliases you need into the Fkeys of the class, between the "
+    "PLACE YOUR CODE marks below.")
+
+
+def _point_fkeys_to_the_zone(documentation: str) -> str:
+    """Say in the docstring where the Fkeys aliases go.
+
+    half_orm's repr, which the docstring is made of, says to copy/paste the
+    Fkeys dictionary, without saying where: pasted outside the marks, the
+    aliases are overwritten by the next generation. Left as it is if half_orm
+    words it otherwise.
+    """
+    return documentation.replace(_FKEYS_USAGE_HALF_ORM, _FKEYS_USAGE)
+
+
 def __apply_fkey_aliases_to_doc(documentation: str, rel, existing_fkeys: dict) -> str:
     """Replace the Fkeys block in the docstring using the developer's aliases.
 
@@ -635,7 +663,9 @@ def __assemble_module_template(module_path):
     user_s_code = ""
     global_user_s_code = "\n"
     module_template = MODULE_FORMAT
-    user_s_class_attr = ''
+    # A new class starts with an empty Fkeys in its zone: it shows where the
+    # aliases go, which pasted outside the marks would be overwritten.
+    user_s_class_attr = NEW_CLASS_ATTRIBUTES
     if os.path.exists(module_path):
         global_user_s_code, user_s_class_attr, user_s_code = _user_code_zones(
             utils.read(module_path))
@@ -737,6 +767,7 @@ def __update_this_module(
     with open(module_path, 'w', encoding='utf-8') as file_:
         documentation = "\n".join([line and f"    {line}" or "" for line in str(rel).split("\n")[1:]])
         documentation = __apply_fkey_aliases_to_doc(documentation, rel, existing_fkeys)
+        documentation = _point_fkeys_to_the_zone(documentation)
         file_.write(
             module_template.format(
                 hop_release = hop_version(),
