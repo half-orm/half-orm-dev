@@ -355,16 +355,47 @@ class HGit:
             "Use new patch-centric workflow"
         )
 
+    def _state_is_shared(self) -> bool:
+        "Whether .hop/ is the worktree of ho-state (2.1, #92)."
+        try:
+            return os.path.isfile(os.path.join(self.__git_repo.working_dir, '.hop', '.git'))
+        except TypeError:  # no working directory (a bare or mocked repository)
+            return False
+
+    def _outside_state(self, args):
+        """args without the paths inside .hop/ when .hop/ is ho-state: the
+        code branches ignore it, its changes are published on ho-state."""
+        if not self._state_is_shared():
+            return list(args)
+        state_dir = os.path.join(self.__git_repo.working_dir, '.hop')
+        kept = []
+        for arg in args:
+            path = str(arg)
+            full = os.path.abspath(path if os.path.isabs(path)
+                                   else os.path.join(self.__git_repo.working_dir, path))
+            if full == state_dir or full.startswith(state_dir + os.sep):
+                continue
+            kept.append(arg)
+        return kept
+
     def add(self, *args, **kwargs):
-        "Proxy to git.add method"
-        return self.__git_repo.git.add(*args, **kwargs)
+        "Proxy to git.add method (the paths inside .hop/ are left to ho-state)"
+        kept = self._outside_state(args)
+        if args and not kept:
+            return ''
+        return self.__git_repo.git.add(*kept, **kwargs)
 
     def rm(self, *args, **kwargs):
         "Proxy to git.rm method"
         return self.__git_repo.git.rm(*args, **kwargs)
 
     def commit(self, *args, **kwargs):
-        "Proxy to git.commit method"
+        """Proxy to git.commit method. When .hop/ is ho-state and nothing
+        is staged, the change was in .hop/ only: it is published on
+        ho-state, and there is nothing to commit here (returns '')."""
+        if (self._state_is_shared() and '--allow-empty' not in args
+                and not self.__git_repo.git.diff('--cached', '--name-only').strip()):
+            return ''
         return self.__git_repo.git.commit(*args, **kwargs)
 
     def rebase(self, *args, **kwargs):

@@ -2552,6 +2552,14 @@ class PatchManager:
             Staged patch IDs in file order, empty if the release file
             doesn't exist on that branch (hotfix workflow)
         """
+        if self._repo.state_is_shared:
+            # 2.1 (#92): the release files are in ho-state, at .hop/, brought
+            # to the origin's at the start of the command: the record.
+            path = Path(self._repo.releases_dir) / f"{version}-patches.toml"
+            if not path.is_file():
+                return []
+            return ReleaseFile.parse_patches(path.read_text(encoding='utf-8'), status="staged")
+
         git = self._repo.hgit._HGit__git_repo.git
         toml_path = f".hop/releases/{version}-patches.toml"
 
