@@ -14,6 +14,7 @@ from half_orm_dev.release_manager import ReleaseManager
 def test_each_patch_of_the_candidates_is_applied_once():
     mgr = ReleaseManager.__new__(ReleaseManager)
     mgr._repo = Mock()
+    mgr._repo.state_is_shared = False
     mgr._releases_dir = Path('/nonexistent')
     candidates = {
         '0.1.1-rc1.txt': {'2-a': 'aaaa1111'},

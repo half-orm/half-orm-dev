@@ -695,6 +695,22 @@ class ReleaseManager:
         self._apply_patches_for_version(version, hotfix=hotfix)
         self._repo.hgit.checkout(current_branch)
 
+    def _checkout_code(self, commit: str) -> None:
+        """Check out commit (detached), for the Python code of a patch.
+
+        A merge commit of before the migration to 2.1 tracks .hop/, which is
+        the worktree of ho-state now (#92): checking it out would write the
+        old .hop/ over the state, and leaving it would delete those files.
+        Such a commit is checked out without .hop/ (a local commit on top of
+        it, never pushed)."""
+        if self._repo.state_is_shared:
+            from half_orm_dev.hop_state import code_commit_without_hop
+            tx = self._repo.transaction()
+            commit = code_commit_without_hop(
+                tx, tx._out('rev-parse', f'{commit}^{{commit}}'),
+                f"[HOP] {commit} without .hop/ (ho-state since 2.1)")
+        self._repo.hgit.checkout(commit)
+
     def _apply_patches_for_version(self, version: str, hotfix=False) -> None:
         """
         Apply the RC and staged patches of a single version to the database.
@@ -728,7 +744,7 @@ class ReleaseManager:
                     if patch_id in applied_patches:
                         continue
                     if merge_commit:
-                        self._repo.hgit.checkout(merge_commit)
+                        self._checkout_code(merge_commit)
                     self._repo.patch_manager.apply_patch_files(patch_id, self._repo.model)
                     applied_patches.add(patch_id)
 
@@ -750,7 +766,7 @@ class ReleaseManager:
                 merge_commit = release_file.get_merge_commit(patch_id)
                 if merge_commit:
                     # Checkout the merge commit to have correct Python code
-                    self._repo.hgit.checkout(merge_commit)
+                    self._checkout_code(merge_commit)
                 self._repo.patch_manager.apply_patch_files(patch_id, self._repo.model)
         else:
             # Production: read from hotfix snapshot if it exists

@@ -22,6 +22,7 @@ def release_manager(tmp_path):
     (tmp_path / ".hop" / "model").mkdir(parents=True)
 
     repo = Mock()
+    repo.state_is_shared = False  # .hop/ tracked (before 2.1)
     repo.base_dir = str(tmp_path)
     repo.releases_dir = str(releases_dir)
     repo.model_dir = str(tmp_path / ".hop" / "model")

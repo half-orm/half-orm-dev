@@ -219,11 +219,13 @@ class GitTransaction:
             return None
         return self.commit_tree(tree, parent, message)
 
-    def commit_tree(self, tree: str, parent: Optional[str], message: str) -> str:
-        "A commit of tree on top of parent (None: a root commit)."
+    def commit_tree(self, tree: str, parent: Optional[str], message: str,
+                    *other_parents: str) -> str:
+        "A commit of tree on top of parent (None: a root commit), and of other_parents (a merge)."
         args = ['commit-tree', tree, '-m', message]
-        if parent:
-            args += ['-p', parent]
+        for one in (parent, *other_parents):
+            if one:
+                args += ['-p', one]
         if self._sign:
             # commit-tree does not read commit.gpgSign: what `git commit`
             # would sign is signed.

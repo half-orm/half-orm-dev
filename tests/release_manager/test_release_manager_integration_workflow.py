@@ -66,6 +66,7 @@ def release_manager(tmp_path):
 
     # Mock Repo
     mock_repo = Mock()
+    mock_repo.state_is_shared = False
     mock_repo.base_dir = str(tmp_path)
     mock_repo.releases_dir = str(releases_dir)
     mock_repo.model_dir = str(model_dir)

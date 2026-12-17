@@ -161,3 +161,37 @@ def test_a_clone_with_local_work_keeps_it_and_its_state(project):
     assert (b / '.hop' / 'config').exists()
     assert (b / '.hop' / 'local_config').exists()
     assert git(b / '.hop', 'status', '--porcelain') == ''
+
+
+def test_commits_not_pushed_are_kept(project):
+    """A patch branch ahead of its origin, current or not, keeps its own
+    commits; its next push is a fast forward. A local branch with no origin
+    loses .hop/ too."""
+    a = project.a
+    git(a, 'checkout', '-q', 'ho-patch/1-first')
+    (a / 'work.py').write_text('print(2)\n')
+    git(a, 'add', 'work.py')
+    git(a, 'commit', '-q', '-m', 'work not pushed')
+    current_work = git(a, 'rev-parse', 'HEAD').strip()
+    git(a, 'checkout', '-q', '-b', 'ho-patch/2-local')
+    (a / 'local.py').write_text('print(3)\n')
+    git(a, 'add', 'local.py')
+    git(a, 'commit', '-q', '-m', 'local only')
+    git(a, 'checkout', '-q', 'ho-release/0.1.0')
+    git(a, 'commit', '-q', '--allow-empty', '-m', 'release work not pushed')
+    release_work = git(a, 'rev-parse', 'HEAD').strip()
+    git(a, 'checkout', '-q', 'ho-patch/1-first')
+
+    _migrate(a)
+
+    assert git(a, 'rev-parse', '--abbrev-ref', 'HEAD').strip() == 'ho-patch/1-first'
+    assert (a / 'work.py').read_text() == 'print(2)\n'
+    for branch, work in (('ho-patch/1-first', current_work), ('ho-release/0.1.0', release_work)):
+        git(a, 'merge-base', '--is-ancestor', work, branch)
+        git(a, 'merge-base', '--is-ancestor', f'origin/{branch}', branch)
+        assert git(a, 'ls-tree', branch, '.hop') == '', branch
+        assert '/.hop/' in git(a, 'show', f'{branch}:.gitignore')
+    assert git(a, 'ls-tree', 'ho-patch/2-local', '.hop') == ''
+    assert git(a, 'show', 'ho-patch/2-local:local.py') == 'print(3)\n'
+    assert git(a, 'status', '--porcelain') == ''
+    git(a, 'push', '-q', 'origin', 'ho-patch/1-first', 'ho-release/0.1.0')

@@ -47,6 +47,8 @@ def release_manager_for_rc_tagging(tmp_path):
 
     # Mock Repo
     mock_repo = Mock()
+    # Merge commits checked out as they are (none of before 2.1).
+    mock_repo.transaction.return_value.entries.return_value = {}
     mock_repo.base_dir = str(tmp_path)
     mock_repo.releases_dir = str(releases_dir)
     mock_repo.model_dir = str(tmp_path / ".hop" / "model")
@@ -113,6 +115,8 @@ def release_manager_for_prod_tagging(tmp_path):
 
     # Mock Repo
     mock_repo = Mock()
+    # Merge commits checked out as they are (none of before 2.1).
+    mock_repo.transaction.return_value.entries.return_value = {}
     mock_repo.base_dir = str(tmp_path)
     mock_repo.releases_dir = str(releases_dir)
     mock_repo.model_dir = str(tmp_path / ".hop" / "model")
