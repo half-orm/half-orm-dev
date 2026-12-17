@@ -1,9 +1,7 @@
 # Team collaboration
 
-Everyone works on clones of the same origin repository. half-orm-dev reserves
-patch numbers there, locks the shared branches while it changes them, and
-keeps the state of the project in one branch, `ho-state`, checked out at
-`.hop/` in each clone (see [Concepts](../concepts.md#working-together)).
+Everyone works on clones of the same origin repository (see
+[Concepts](../concepts.md#working-together)).
 
 ## A release, several developers
 
@@ -26,12 +24,10 @@ brings your branches up to date with it (see
 [Concepts](../concepts.md#working-together)).
 
 Another developer does the same with `789-reports`. When `456-dashboard` is
-merged first, its files land in `Patches/staged/456-dashboard/` on the
-release branch. The next `patch apply` on `789-reports` reads them there and
-replays `456-dashboard` before it: each patch is developed on top of the
-release as it stands. half-orm-dev writes nothing on `ho-patch/789-reports`:
-a patch branch is its developer's only, and pushing it is never in the way
-of another developer's command.
+merged first, the next `patch apply` on `789-reports` replays it before
+`789-reports`: each patch is developed on top of the release as it stands.
+Nothing is written on `ho-patch/789-reports` meanwhile: it is its
+developer's only.
 
 ## When the patch branch is behind the release
 

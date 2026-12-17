@@ -13,15 +13,31 @@ half_orm dev migrate
 
 Run `migrate` from `ho-prod`, with a clean working tree. It runs the
 repository migrations between the recorded version and the installed one,
-updates `hop_version` and publishes it on `ho-state` (`.hop/`). Until the repository is migrated, `migrate` is the only command
-available.
+and updates `hop_version`. Until the repository is migrated, `migrate` is the
+only command available.
 
 `half_orm dev` alone, in a repository that needs a migration, offers the same
 migration: it switches to `ho-prod`, migrates, and returns to the branch you
 were on.
 
-Only one person migrates the shared repository; the others pull it and
-upgrade half-orm-dev.
+Only one person migrates the shared repository; the others upgrade
+half-orm-dev, and their next command brings their clone up to date with it.
+
+## From 2.0 to 2.1
+
+The 2.1 moves `.hop/` out of the code branches (see
+[How it works](../how-it-works.md#the-state-of-the-project-hop)). For you:
+
+- one person runs `half_orm dev migrate`, on a clean clone; their commits
+  not pushed yet are kept;
+- in every other clone, after `pip install --upgrade half-orm-dev`, the
+  first command sets `.hop/` up. A patch branch with work not pushed yet
+  keeps it, with `.hop/` taken out of its index: commit that, then
+  `git pull`;
+- production and staging servers: `pip install --upgrade half-orm-dev`,
+  then `half_orm dev upgrade` as usual;
+- do not check out a tag of before 2.1 in the clone of the project: git
+  refuses it now. Use another clone or `git worktree add`.
 
 ## Breaking changes
 

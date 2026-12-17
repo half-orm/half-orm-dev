@@ -11,9 +11,8 @@ half_orm dev patch detach                 # the patch of the current branch
 half_orm dev patch detach 9-later
 ```
 
-The patch is removed from `X.Y.Z-patches.toml`, its directory moves to
-`Patches/detached/9-later/` on `ho-prod` and the release branches (never on
-the patch branches of the other developers), and its branch
+The patch leaves the release, its directory moves to
+`Patches/detached/9-later/`, and its branch
 `ho-patch/9-later` is renamed `ho-detached/9-later`.
 
 The `ho-detached/*` branch is frozen: it no longer receives

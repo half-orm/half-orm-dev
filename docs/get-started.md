@@ -40,9 +40,9 @@ and `PGPORT` (default `localhost:5432`); `--host`, `--port`, `--user` and
 package. `init` creates the database if needed and installs the half-orm-dev
 metadata in it. It then creates the repository on branch `ho-prod` and pushes
 it to the origin. The repository holds the generated package `blog/`,
-`tests/`, `Patches/`, `bootstrap/` and `.hop/` (configuration, releases, and
-the schema of each production version: the branch `ho-state`, checked out
-there), and the instructions for coding
+`tests/`, `Patches/`, `bootstrap/` and `.hop/` (the state of the project:
+configuration, releases, and the schema of each production version, which
+half-orm-dev manages), and the instructions for coding
 assistants, `AGENTS.md` and `CLAUDE.md` (see
 [Concepts](concepts.md#instructions-for-coding-assistants)).
 
@@ -54,9 +54,9 @@ Every patch belongs to a release. Start one:
 half_orm dev release create minor
 ```
 
-With no production version yet, `minor` gives `0.1.0`. half-orm-dev commits
-`.hop/releases/0.1.0-patches.toml`, creates the integration branch
-`ho-release/0.1.0`, and switches to it.
+With no production version yet, `minor` gives `0.1.0`. half-orm-dev records
+the release in `.hop/releases/0.1.0-patches.toml`, creates the integration
+branch `ho-release/0.1.0`, and switches to it.
 
 ## Create a patch
 

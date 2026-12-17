@@ -136,8 +136,8 @@ the message (`git push origin :refs/tags/lock-…` and `git tag -d lock-…`).
 
 **"A previous sync operation was interrupted (crash or network failure)."**
 or **"Sync partially failed."**
-A sync of files across the branches (for instance `Patches/staged/` at
-`patch merge`) stopped half-way. Run:
+A command that pushes branch by branch (for instance `patch detach`)
+stopped half-way. Run:
 
 ```bash
 half_orm dev recover
@@ -145,6 +145,11 @@ half_orm dev recover
 
 It pushes the branches whose commit was made, cleans the others, and releases
 the lock.
+
+**"fatal: 'ho-state' is already used by worktree at '…/.hop'"**
+`ho-state` is the state of the project, checked out at `.hop/`: it is not a
+branch to switch to, and only half-orm-dev commits on it. To read its
+history: `git -C .hop log`. See [How it works](how-it-works.md#the-state-of-the-project-hop).
 
 ## Versions and migrations
 

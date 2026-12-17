@@ -44,14 +44,8 @@ stateDiagram-v2
 ```
 
 `patch merge` stages a patch only if the tests pass. At `release promote prod`,
-the candidates left in the release are detached.
-
-| State | Recorded in | Directory | Branch |
-|---|---|---|---|
-| candidate | `X.Y.Z-patches.toml` | `Patches/<id>/` (on the patch branch) | `ho-patch/<id>` |
-| staged | `X.Y.Z-patches.toml` | `Patches/staged/<id>/` | `ho-staged/<id>` |
-| detached | nowhere | `Patches/detached/<id>/` | `ho-detached/<id>` |
-| released | `X.Y.Z.txt` | `Patches/staged/<id>/` | none |
+the candidates left in the release are detached. Where each state is
+recorded: see [How it works](how-it-works.md#where-the-patches-are).
 
 ## Fixing or abandoning a patch
 
@@ -66,60 +60,18 @@ to a release later (see [Detached patches](guides/detached-patches.md)).
 
 ## Branches
 
-| Branch | Role | Lifetime |
-|---|---|---|
-| `ho-prod` | Production history: what is released, and the [quick-fixes](guides/hotfix.md#quick-fix-a-change-production-does-not-run). No direct commits. | Permanent |
-| `ho-release/X.Y.Z` | Integration branch of a release, or of a hotfix of production version X.Y.Z ([Hotfix](guides/hotfix.md)): staged patches are merged into it. | Until `promote prod` (or `promote hotfix`) |
-| `ho-patch/<id>` | Development of a candidate patch. | Until `patch merge` or `patch detach` |
-| `ho-staged/<id>` | The patch branch once merged, kept for reference. | Until `promote prod` (or `promote hotfix`) |
-| `ho-detached/<id>` | A detached patch, frozen: commits refused by the hook. | Until `release attach-patch` |
-| `ho-prod-X.Y.Z` | The state of production version X.Y.Z (or `X.Y.Z.postN`, a hotfix), for `upgrade` and `rollback`. | The three latest are kept |
+You work with three branches:
 
-Temporary branches also appear while a command runs: `ho-validate/<id>`
-(`patch merge`), `ho-validate/release-X.Y.Z` (`release apply`),
-`ho-promote/X.Y.Z-<target>` (`release promote`). They are deleted at the end.
+| Branch | Role |
+|---|---|
+| `ho-prod` | Production: what is released. You never commit there. |
+| `ho-release/X.Y.Z` | A release in preparation: the patches merged into it. |
+| `ho-patch/<id>` | Your patch: `patch create` makes it, `patch merge` integrates it. |
 
-```
-ho-prod
-├── ho-release/1.3.6
-│   ├── ho-patch/12-fix-index
-│   └── ho-staged/11-add-email        (merged)
-└── ho-release/1.4.0
-    └── ho-patch/15-orders
-
-ho-detached/14-later                  (detached, waiting)
-ho-prod-1.3.4  ho-prod-1.3.5          (production versions)
-
-ho-state                              (the state of the project, checked out at .hop/)
-```
-
-## Release files
-
-`.hop/releases/` records the content of every release:
-
-```
-.hop/releases/
-├── 1.3.5.txt              # production 1.3.5: its patches, in order (immutable)
-├── 1.3.5.post1.txt        # hotfix 1 of 1.3.5 (immutable)
-├── 1.3.6-rc1.txt          # release candidate 1 of 1.3.6 (immutable)
-├── 1.3.6-patches.toml     # 1.3.6 in preparation: its patches and their state
-└── 1.4.0-patches.toml     # 1.4.0 in preparation
-```
-
-```toml
-# .hop/releases/1.3.6-patches.toml
-[patches]
-"11-add-email" = { status = "staged", merge_commit = "3f2a9c1e" }
-"12-fix-index" = { status = "candidate" }
-```
-
-The order of the patches is their order of application. A staged patch
-records the commit that merged it into the release: its Python files are run
-with the code of that commit.
-
-The `.txt` files list one patch per line (`X.Y.Z-rcN.txt` adds the merge
-commit: `11-add-email:3f2a9c1e`). At `release promote prod`, the TOML file is
-replaced by `X.Y.Z.txt`; at `release promote hotfix`, by `X.Y.Z.postN.txt`.
+Other `ho-*` branches and tags show up in `git branch -a` and `git tag`, and
+`.hop/` holds the state of the project (the content of each release, the
+production schemas): half-orm-dev manages them all, and you never edit them.
+The [glossary](how-it-works.md#glossary) says what each one is.
 
 ## The database is rebuilt
 
@@ -285,51 +237,17 @@ copy them from a new one.
 
 ## Working together
 
-All developers share the **origin** repository recorded in `.hop/config`
-(`git_origin`). half-orm-dev relies on it:
+All developers share the **origin** repository. No `git pull` is needed
+before a command: each one that changes the origin brings your branches up
+to date with it first. Patch numbers are reserved there, so two developers
+cannot take the same, and a command that changes a shared branch holds a
+lock meanwhile. If someone else changed the origin while your command ran,
+it publishes nothing and says so: run it again. half-orm-dev never writes on
+your patch branch after creating it. See [How it works](how-it-works.md#working-with-the-origin).
 
-- **Patch numbers** are reserved there by pushing a tag `ho-patch/<number>`:
-  two developers cannot take the same number.
-- **Locks**: a command that changes a shared branch (`ho-prod`, a release
-  branch) first pushes a tag `lock-<branch>-<timestamp>`, and removes it at
-  the end. A lock older than its timeout (30 minutes by default) is
-  considered stale and removed.
-- **Up to date before changing anything**: such a command refuses to run
-  with uncommitted changes. Once it holds the lock, it fetches the origin and
-  brings every local `ho-*` branch up to date with it (creating those you do
-  not have yet). It stops only on what needs you: a shared branch with
-  commits that are not on the origin, a branch that has diverged, or an
-  origin it cannot reach.
-- **`.hop/` is the branch `ho-state`**: the state of the project (its
-  configuration, release files and schemas) is one branch, with no common
-  history with the code, checked out at `.hop/` in each clone (a git
-  worktree). The code branches ignore `.hop/`. A command that changes the
-  state (a patch added to a release, a promotion, a migration) makes one
-  commit on `ho-state`: `git -C .hop log` is the journal of the project.
-  Only half_orm dev writes it: `git switch ho-state` is refused by git, a
-  commit on it by the hook. A plain `git clone` has no `.hop/`: the first
-  half_orm dev command checks it out.
-- **All or nothing** (`release create`, the other commands to follow): the
-  command builds its commits without touching your working tree, then
-  publishes them in one atomic push, each branch checked against the state
-  the command started from. If someone pushed on one of them in between,
-  nothing is published, and the command says so: run it again. This needs
-  Git 2.38 or later.
-
-A clone whose `origin` is another repository is a *mirror*: it can apply
-patches but pushes nothing. See [Git origin and mirrors](guides/git-origin.md).
-
-## Git hooks
-
-`init`, `clone` and `check` install hooks in `.git/hooks/`:
-
-- `pre-commit` refuses commits on `ho-prod` (only half-orm-dev commits there),
-  on `ho-detached/*`, and on a `ho-*` branch deleted from the origin.
-- `prepare-commit-msg` appends the patch number to commit messages on
-  `ho-patch/*`.
-- On a production or staging server, `pre-commit`, `pre-push` and
-  `reference-transaction` refuse commits, pushes and tags: the server only
-  follows the origin.
+The Git hooks half-orm-dev installs refuse a commit on `ho-prod`, and append
+the patch number to the commit messages of a patch branch (see
+[How it works](how-it-works.md#git-hooks)).
 
 ## The whole cycle
 
