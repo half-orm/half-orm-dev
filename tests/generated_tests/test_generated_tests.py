@@ -94,5 +94,47 @@ def test_generated_files_are_recognized():
 def test_the_error_names_the_files_and_the_two_fixes():
     message = str(gt.ModifiedGeneratedTestsError(['tests/blog/post/test_blog_post.py']))
     assert 'tests/blog/post/test_blog_post.py' in message
-    assert 'move the tests you added to another file' in message
+    assert 'move what you added to another file' in message
+    assert 'tests/custom_conftest.py' in message
     assert 'delete the generated file' in message
+
+
+# ── tests/conftest.py ─────────────────────────────────────────────────────
+
+def test_the_conftest_is_fingerprinted_and_imports_custom_conftest():
+    text = gt.render_conftest('blog')
+    assert text.startswith('# fmt: off\n# isort: skip_file\n# ruff: noqa\n')
+    assert gt.fingerprint_is_valid(text)
+    assert 'from custom_conftest import *' in text
+    assert 'def tx():' in text and 'async def atx():' in text
+
+
+def test_the_conftest_as_written_is_kept(tmp_path):
+    path = tmp_path / 'conftest.py'
+    path.write_text(gt.render_conftest('blog'))
+    assert gt.conftest_state(path, 'blog') == 'keep'
+
+
+@pytest.mark.parametrize('index', range(len(gt.previous_conftest_templates())))
+def test_a_conftest_never_changed_since_init_is_rewritten(tmp_path, index):
+    "Whatever version wrote it, and reformatted or not."
+    source = gt.previous_conftest_templates()[index]
+    path = tmp_path / 'conftest.py'
+    path.write_text(source.format(package_name='blog', hop_release='0.17.2')
+                    .replace('"session"', "'session'"))
+    assert gt.conftest_state(path, 'blog') == 'write'
+
+
+def test_a_conftest_with_fixtures_added_is_modified(tmp_path):
+    source = gt.previous_conftest_templates()[-1]
+    path = tmp_path / 'conftest.py'
+    path.write_text(source.format(package_name='blog', hop_release='2.0.0-a8')
+                    + '\n\n@pytest.fixture\ndef mine():\n    return 1\n')
+    assert gt.conftest_state(path, 'blog') == 'modified'
+
+
+def test_the_conftest_of_another_package_is_modified(tmp_path):
+    path = tmp_path / 'conftest.py'
+    path.write_text(gt.previous_conftest_templates()[-1].format(
+        package_name='other', hop_release='2.0.0-a8'))
+    assert gt.conftest_state(path, 'blog') == 'modified'

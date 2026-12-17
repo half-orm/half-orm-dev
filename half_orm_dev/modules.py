@@ -57,7 +57,6 @@ MODULE_TEMPLATE_1 = read_template('module_template_1')
 MODULE_TEMPLATE_2 = read_template('module_template_2')
 MODULE_TEMPLATE_3 = read_template('module_template_3')
 WARNING_TEMPLATE = read_template('warning')
-CONFTEST = read_template('conftest_template')
 SQL_ADAPTER_TEMPLATE = read_template('sql_adapter')
 SKIP = re.compile('[A-Z]')
 # The constraints files written by the current generate().
@@ -768,6 +767,9 @@ def _check_generated_tests(repo, package_dir, package_name):
         if generated_tests.state(test_file_path, module_dotpath, class_name,
                                  package_name) == 'modified':
             modified.append(str(Path(test_file_path).relative_to(repo.base_dir)))
+    conftest_path = Path(repo.base_dir) / 'tests' / CONFTEST_PY
+    if generated_tests.conftest_state(conftest_path, package_name) == 'modified':
+        modified.append(str(conftest_path.relative_to(repo.base_dir)))
     if modified:
         raise generated_tests.ModifiedGeneratedTestsError(modified)
 
@@ -1168,12 +1170,13 @@ def generate(repo):
     tests_dir = base_dir / 'tests'
     tests_dir.mkdir(exist_ok=True)
 
+    # Fingerprinted like the generated tests (#76): written if missing, out
+    # of date or of a version before fingerprints; a conftest.py changed by
+    # hand was refused by _check_generated_tests.
     conftest_path = tests_dir / CONFTEST_PY
-    if not conftest_path.exists():
+    if generated_tests.conftest_state(conftest_path, package_name) == 'write':
         with open(conftest_path, 'w', encoding='utf-8') as file_:
-            file_.write(CONFTEST.format(
-                package_name=package_name,
-                hop_release=hop_version()))
+            file_.write(generated_tests.render_conftest(package_name))
 
     warning = WARNING_TEMPLATE.format(package_name=package_name)
 

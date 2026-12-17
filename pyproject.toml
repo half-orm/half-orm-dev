@@ -62,6 +62,7 @@ half_orm_dev = [
     "templates/*",
     "templates/git-hooks/*",
     "templates/relation_test_previous/*",
+    "templates/conftest_previous/*",
     "templates/.gitignore",
     "db_patch_system/*",
     "patches/**/*",

@@ -57,6 +57,9 @@ generated from it, and accessed with
   [Testing a halfORM project](https://half-orm.github.io/half-orm/latest/guides/testing/).
 - Tests run on the development database: use the `tx` fixture (`atx` when
   async) of `tests/conftest.py`, which rolls back each test.
+  `tests/conftest.py` is generated and fingerprinted too: the project's
+  fixtures go in `tests/custom_conftest.py`, which it imports, or in a
+  `conftest.py` of a subdirectory.
 
 ## halfORM good practices
 

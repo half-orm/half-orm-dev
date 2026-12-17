@@ -2866,8 +2866,12 @@ INSERT INTO public.roles (name) VALUES ('admin'), ('user');
         marks, generated tests left alone, and the halfORM good practices.
         CLAUDE.md, read by Claude Code, imports it. A file that already
         exists is left untouched: both belong to the project.
+
+        Returns:
+            list of str: the names of the files written.
         """
         package_name = self.__config.package_name
+        written = []
         for name in self.AGENT_INSTRUCTIONS:
             path = os.path.join(self.__base_dir, name)
             if os.path.exists(path):
@@ -2878,6 +2882,8 @@ INSERT INTO public.roles (name) VALUES ('admin'), ('user');
                 dbname=package_name,
                 hop_version=hop_version(),
             ))
+            written.append(name)
+        return written
 
     def _dump_initial_schema(self):
         # Schema dump is only meaningful in development mode (model_dir exists).

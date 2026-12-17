@@ -170,11 +170,16 @@ its line.
     [Get started](get-started.md#write-the-change).
 
 The generated test of a table, `tests/<schema>/<table>/test_<schema>_<table>.py`,
-starts with directives formatters and linters respect, and carries a
-fingerprint: half-orm-dev rewrites it when its template changes, and
-`patch apply` stops, naming the file, if it was changed by hand. A file
-written before fingerprints is rewritten, formatting aside, at the first
+and `tests/conftest.py`, which the tests need, start with directives
+formatters and linters respect, and carry a fingerprint: half-orm-dev
+rewrites them when their template changes, and `patch apply` stops, naming
+the file, if one was changed by hand. A file written before fingerprints and
+never changed since is rewritten, formatting aside, at the first
 `patch apply` (see [Troubleshooting](troubleshooting.md#creating-a-patch)).
+
+The project's own fixtures go in `tests/custom_conftest.py`, which
+`tests/conftest.py` imports, for the whole test suite, or in a `conftest.py`
+of a subdirectory of `tests/`, for the tests below it.
 
 The tests of the model of a table go next to its generated test, in
 `tests/<schema>/<table>/test_<schema>_<table>_model.py`; the generated

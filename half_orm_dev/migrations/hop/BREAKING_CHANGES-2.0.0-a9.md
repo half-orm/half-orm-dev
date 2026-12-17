@@ -52,34 +52,27 @@ tables the patch changes, as a count for the others. It is a reminder,
 never a refusal. A constraint deliberately left untested is named in a
 comment of a test, with the reason.
 
-## The tests of the model, and the `tx` fixture
+## `tests/conftest.py`: generated, protected, extended by `custom_conftest.py`
 
-The constraints a patch adds are tested with it, in
-`tests/<schema>/<table>/test_<schema>_<table>_model.py`, with
-`half_orm.testing.rejected`. New projects get, in `tests/conftest.py`, the
-fixtures `tx` and `atx`, a transaction rolled back at the end of each test.
-`tests/conftest.py` is never rewritten: in an existing project, add them:
+`tests/conftest.py`, which the tests need, is now generated and
+fingerprinted like the generated tests. Its new version gives the tests of
+the model `tx` and `atx`, a transaction rolled back at the end of each test
+(see "Tests block integration" in the Concepts page:
+https://half-orm.github.io/half-orm-dev/latest/concepts/#tests-block-integration).
 
-    from half_orm.testing import arollback, rollback
-
-    @pytest.fixture
-    def tx():
-        with rollback(MODEL) as transaction:
-            yield transaction
-
-    @pytest_asyncio.fixture
-    async def atx():
-        async with arollback(MODEL) as transaction:
-            yield transaction
-
-See "Tests block integration" in the Concepts page of the documentation:
-https://half-orm.github.io/half-orm-dev/latest/concepts/#tests-block-integration
+At the first `patch apply`, a `tests/conftest.py` never changed since
+`init` is rewritten with it. **One you changed stops `patch apply`**: move
+your fixtures to `tests/custom_conftest.py`, which the new conftest imports
+(the import of the old one, relative, never worked: `tests/` is not a
+package), or to a `conftest.py` of a subdirectory of `tests/`; then delete
+`tests/conftest.py`, which the next `patch apply` writes again.
 
 ## AGENTS.md and CLAUDE.md
 
-New projects get `AGENTS.md`, the instructions for coding assistants, and
-`CLAUDE.md`, which imports it. They are written at `init` only: an existing
-project can copy them from a new one.
+The migration adds `AGENTS.md`, the instructions for coding assistants (how
+the project is developed, and the halfORM good practices), and `CLAUDE.md`,
+which imports it, when they are missing. They belong to the project: adapt
+them; half-orm-dev never writes them again.
 
 ## Dependencies: half-orm 2.3.0 and pyflakes
 
