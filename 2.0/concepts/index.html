@@ -1542,8 +1542,10 @@ the file, if one was changed by hand. A file written before fingerprints and
 never changed since is rewritten, formatting aside, at the first
 <code>patch apply</code> (see <a href="../troubleshooting/#creating-a-patch">Troubleshooting</a>).</p>
 <p>The project's own fixtures go in <code>tests/custom_conftest.py</code>, which
-<code>tests/conftest.py</code> imports, for the whole test suite, or in a <code>conftest.py</code>
-of a subdirectory of <code>tests/</code>, for the tests below it.</p>
+<code>tests/conftest.py</code> imports (whether <code>tests/</code> is a package, with an
+<code>__init__.py</code>, or not), for the whole test suite, or in a <code>conftest.py</code>
+of a subdirectory of <code>tests/</code>, for the tests below it. An error raised
+while importing <code>custom_conftest.py</code> is reported, not ignored.</p>
 <p>The tests of the model of a table go next to its generated test, in
 <code>tests/&lt;schema&gt;/&lt;table&gt;/test_&lt;schema&gt;_&lt;table&gt;_model.py</code>; the generated
 <code>tests/conftest.py</code> gives them <code>tx</code> (<code>atx</code> when async), a transaction rolled
