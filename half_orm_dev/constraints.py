@@ -16,6 +16,8 @@ one that is deliberately left untested.
 import os
 from pathlib import Path
 
+from . import generated_tests
+
 FILE_NAME = 'constraints.txt'
 HEADER = '# Constraints of {fqtn}, written by half-orm-dev at each patch apply: do not edit.\n'
 _HEADER_START = '# Constraints of '
@@ -129,7 +131,7 @@ def _kind(definition):
 
 def _tests_text(tests_dir):
     """The text of the test files the developer writes: every .py under
-    tests/, but the generated tests (DO NOT EDIT)."""
+    tests/, but the generated tests."""
     texts = []
     for root, dirs, names in os.walk(tests_dir):
         dirs[:] = [name for name in dirs if name != '__pycache__']
@@ -141,7 +143,7 @@ def _tests_text(tests_dir):
                     text = file_.read()
             except (OSError, UnicodeDecodeError):
                 continue
-            if 'DO NOT EDIT' in text.split('\n', 1)[0]:
+            if generated_tests.is_generated(text):
                 continue
             texts.append(text)
     return '\n'.join(texts)

@@ -44,8 +44,9 @@ generated from it, and accessed with
 
 ## Tests
 
-- `tests/<schema>/<table>/test_<schema>_<table>.py` are generated: do not
-  edit them. Your tests go next to them, in files of their own.
+- `tests/<schema>/<table>/test_<schema>_<table>.py` are generated, and
+  fingerprinted: do not edit them, `patch apply` stops on a changed one.
+  Your tests go next to them, in files of their own.
 - Test the model first: the constraints a patch adds or changes are
   tested with it, in `tests/<schema>/<table>/test_<schema>_<table>_model.py`,
   with `half_orm.testing.rejected`. `constraints.txt`, next to them, lists

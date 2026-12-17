@@ -566,6 +566,9 @@ class MigrationManager:
                 if not branch in patch_branches:
                     _modules.generate(repo)
                 repo.hgit.add(package_dir)
+                # generate() also writes under tests/ (constraints.txt,
+                # generated tests): committed with the package.
+                _modules.stage_generated_tests(git_repo.git, repo.base_dir)
                 if not git_repo.git.diff('--cached', '--name-only').strip():
                     continue
                 repo.hgit.commit('-m', commit_msg)

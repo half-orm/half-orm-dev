@@ -60,6 +60,7 @@ half_orm_dev = [
     "py.typed",
     "templates/*",
     "templates/git-hooks/*",
+    "templates/relation_test_previous/*",
     "templates/.gitignore",
     "db_patch_system/*",
     "patches/**/*",

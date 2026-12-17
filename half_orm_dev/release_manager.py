@@ -3282,7 +3282,10 @@ class ReleaseManager:
         self.restore_to_release(version)
         modules.generate(self._repo)
         hgit.add(self._repo.name)
-        if git_repo.git.status('--porcelain', '--untracked-files=no', '--', self._repo.name).strip():
+        # generate() also writes under tests/ (constraints.txt, generated
+        # tests): committed with the package.
+        modules.stage_generated_tests(git_repo.git, self._repo.base_dir)
+        if git_repo.git.diff('--cached', '--name-only').strip():
             hgit.commit('-m', f"[HOP] Regenerate %{version} on production %{prod_version}")
         hgit.checkout(branch)
 

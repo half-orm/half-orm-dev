@@ -1,4 +1,11 @@
+# fmt: off
+# isort: skip_file
+# ruff: noqa
 """Basic test file for the {module} module. DO NOT EDIT
+
+Written by half-orm-dev, which checks it is left as written and updates
+it: put your own tests in another file of this directory. To have it
+written again, delete it and run `half_orm dev patch apply`.
 
 This test file ensures that {module}.{class_name} is instanciable and
 a subclass of half_orm.relation.Relation

@@ -33,7 +33,7 @@ from typing import Any
 
 from half_orm.pg_meta import camel_case
 
-from half_orm_dev import constraints
+from half_orm_dev import constraints, generated_tests
 from half_orm.model_errors import UnknownRelation
 from half_orm.sql_adapter import SQL_ADAPTER
 
@@ -58,7 +58,6 @@ MODULE_TEMPLATE_2 = read_template('module_template_2')
 MODULE_TEMPLATE_3 = read_template('module_template_3')
 WARNING_TEMPLATE = read_template('warning')
 CONFTEST = read_template('conftest_template')
-TEST = read_template('relation_test')
 SQL_ADAPTER_TEMPLATE = read_template('sql_adapter')
 SKIP = re.compile('[A-Z]')
 # The constraints files written by the current generate().
@@ -717,6 +716,62 @@ def _relation_module(repo, relation, package_dir):
     return rel, path
 
 
+def _generated_test(repo, path, package_name):
+    """(test file path, module dotted path, class name) of the generated
+    test of the relation whose module path parts are `path`."""
+    class_name = camel_case(path[-1])
+    if class_name and class_name[0].isdigit():
+        class_name = f'_{class_name}'
+    schema_name = path[1].replace(os.sep, '.')
+    table_name = path[-1]
+    test_file_path = __get_test_file_path(schema_name, table_name, repo.base_dir, package_name)
+    module_dotpath = '.'.join([package_name] + schema_name.split('.') + [table_name])
+    return test_file_path, module_dotpath, class_name
+
+
+def stage_generated_tests(git, base_dir):
+    """Stage what generate() wrote under tests/: the constraints files and
+    the generated tests, new, changed or removed. A test of the developer
+    that is not tracked yet is left out.
+
+    git: a GitPython `Git` (repo.git).
+    """
+    tests_dir = Path(base_dir) / 'tests'
+    if not tests_dir.is_dir():
+        return
+    git.add('-u', '--', 'tests')
+    new = []
+    for name in git.ls_files('--others', '--exclude-standard', '--', 'tests').splitlines():
+        path = Path(base_dir) / name
+        if path.name == constraints.FILE_NAME:
+            new.append(name)
+        elif path.suffix == '.py':
+            try:
+                if generated_tests.is_generated(path.read_text(encoding='utf-8')):
+                    new.append(name)
+            except (OSError, UnicodeDecodeError):
+                pass
+    if new:
+        git.add('--', *new)
+
+
+def _check_generated_tests(repo, package_dir, package_name):
+    """Stop before writing anything if generated tests were changed by
+    hand (#76): half-orm-dev could neither check nor update them."""
+    modified = []
+    for relation in repo.database.model._relations():
+        found = _relation_module(repo, relation, package_dir)
+        if found is None:
+            continue
+        test_file_path, module_dotpath, class_name = _generated_test(
+            repo, found[1], package_name)
+        if generated_tests.state(test_file_path, module_dotpath, class_name,
+                                 package_name) == 'modified':
+            modified.append(str(Path(test_file_path).relative_to(repo.base_dir)))
+    if modified:
+        raise generated_tests.ModifiedGeneratedTestsError(modified)
+
+
 def __update_this_module(
         repo, relation, package_dir, package_name):
     """Updates the module and generates corresponding test file."""
@@ -792,9 +847,7 @@ def __update_this_module(
                 warning=WARNING_TEMPLATE.format(package_name=package_name)))
 
     # Generate test file in tests/ directory structure
-    schema_name = path[1].replace(os.sep, '.')  # Convert back to schema.name format
-    table_name = path[-1]
-    test_file_path = __get_test_file_path(schema_name, table_name, repo.base_dir, package_name)
+    test_file_path, module_dotpath, _ = _generated_test(repo, path, package_name)
 
     # The constraints of the relation, next to its test: a trace of the
     # model, which changes only when a constraint does.
@@ -804,18 +857,13 @@ def __update_this_module(
         constraints.render(repo.database.model, schema_name_db, table_name_db))
     CONSTRAINTS_FILES.append(test_file_path.parent / constraints.FILE_NAME)
 
-    if not test_file_path.exists():
-        # Create test directory structure
+    # Written if missing, out of date or of a version before fingerprints;
+    # a test changed by hand was refused by _check_generated_tests.
+    if generated_tests.state(test_file_path, module_dotpath, class_name,
+                             package_name) == 'write':
         test_file_path.parent.mkdir(parents=True, exist_ok=True)
-
-        # Generate test file
-        # Build module path from the transformed path (lowercased, valid identifiers)
-        module_dotpath = '.'.join([package_name] + path[1].replace(os.sep, '.').split('.') + [path[-1]])
         with open(test_file_path, 'w', encoding='utf-8') as file_:
-            file_.write(TEST.format(
-                package_name=package_name,
-                module=module_dotpath,
-                class_name=class_name))
+            file_.write(generated_tests.render(module_dotpath, class_name, package_name))
 
     HO_DATACLASSES.append(__gen_dataclass(rel, existing_fkeys))
     HO_TYPEDICTS.extend(__gen_typedict(rel, existing_fkeys))
@@ -1092,6 +1140,7 @@ def generate(repo):
             if found is not None:
                 expected.add(f"{os.path.join(*found[1])}.py")
         _check_obsolete_modules(repo, str(package_dir), expected)
+        _check_generated_tests(repo, str(package_dir), package_name)
 
     if not package_dir.exists():
         package_dir.mkdir(parents=True)

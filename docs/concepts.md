@@ -159,6 +159,13 @@ installed, the merge goes on with a warning.
     [Testing a halfORM project](https://half-orm.github.io/half-orm/latest/guides/testing/) and
     [Get started](get-started.md#write-the-change).
 
+The generated test of a table, `tests/<schema>/<table>/test_<schema>_<table>.py`,
+starts with directives formatters and linters respect, and carries a
+fingerprint: half-orm-dev rewrites it when its template changes, and
+`patch apply` stops, naming the file, if it was changed by hand. A file
+written before fingerprints is rewritten, formatting aside, at the first
+`patch apply` (see [Troubleshooting](troubleshooting.md#creating-a-patch)).
+
 The tests of the model of a table go next to its generated test, in
 `tests/<schema>/<table>/test_<schema>_<table>_model.py`; the generated
 `tests/conftest.py` gives them `tx` (`atx` when async), a transaction rolled
