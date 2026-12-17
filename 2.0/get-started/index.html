@@ -1258,7 +1258,9 @@ package. <code>init</code> creates the database if needed and installs the half-
 metadata in it. It then creates the repository on branch <code>ho-prod</code> and pushes
 it to the origin. The repository holds the generated package <code>blog/</code>,
 <code>tests/</code>, <code>Patches/</code>, <code>bootstrap/</code> and <code>.hop/</code> (configuration, releases, and
-the schema of each production version).</p>
+the schema of each production version), and the instructions for coding
+assistants, <code>AGENTS.md</code> and <code>CLAUDE.md</code> (see
+<a href="../concepts/#instructions-for-coding-assistants">Concepts</a>).</p>
 <h2 id="create-a-release">Create a release<a class="headerlink" href="#create-a-release" title="Permanent link">¶</a></h2>
 <p>Every patch belongs to a release. Start one:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>half_orm<span class="w"> </span>dev<span class="w"> </span>release<span class="w"> </span>create<span class="w"> </span>minor
@@ -1314,46 +1316,87 @@ database is never edited by hand.</p>
 <a id="__codelineno-6-18" name="__codelineno-6-18" href="#__codelineno-6-18"></a><span class="sd">    """</span>
 <a id="__codelineno-6-19" name="__codelineno-6-19" href="#__codelineno-6-19"></a>
 <a id="__codelineno-6-20" name="__codelineno-6-20" href="#__codelineno-6-20"></a>    <span class="c1">#&gt;&gt;&gt; PLACE YOUR CODE BELOW THIS LINE. DO NOT REMOVE THIS LINE!</span>
-<a id="__codelineno-6-21" name="__codelineno-6-21" href="#__codelineno-6-21"></a>    <span class="c1">#&lt;&lt;&lt; PLACE YOUR CODE ABOVE THIS LINE. DO NOT REMOVE THIS LINE!</span>
-<a id="__codelineno-6-22" name="__codelineno-6-22" href="#__codelineno-6-22"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="nb">id</span><span class="p">:</span> <span class="s1">'typing.Optional[uuid.UUID]'</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="s1">'typing.Optional[str]'</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
-<a id="__codelineno-6-23" name="__codelineno-6-23" href="#__codelineno-6-23"></a>        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="nb">id</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
-<a id="__codelineno-6-24" name="__codelineno-6-24" href="#__codelineno-6-24"></a>        <span class="o">...</span>
+<a id="__codelineno-6-21" name="__codelineno-6-21" href="#__codelineno-6-21"></a>    <span class="n">Fkeys</span> <span class="o">=</span> <span class="p">{</span>
+<a id="__codelineno-6-22" name="__codelineno-6-22" href="#__codelineno-6-22"></a>    <span class="p">}</span>
+<a id="__codelineno-6-23" name="__codelineno-6-23" href="#__codelineno-6-23"></a>    <span class="c1">#&lt;&lt;&lt; PLACE YOUR CODE ABOVE THIS LINE. DO NOT REMOVE THIS LINE!</span>
+<a id="__codelineno-6-24" name="__codelineno-6-24" href="#__codelineno-6-24"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="nb">id</span><span class="p">:</span> <span class="s1">'typing.Optional[uuid.UUID]'</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="s1">'typing.Optional[str]'</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+<a id="__codelineno-6-25" name="__codelineno-6-25" href="#__codelineno-6-25"></a>        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="nb">id</span><span class="o">=</span><span class="nb">id</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+<a id="__codelineno-6-26" name="__codelineno-6-26" href="#__codelineno-6-26"></a>        <span class="o">...</span>
 </code></pre></div>
 <p><code>patch apply</code> rewrites this file each time, keeping only what is between the
 <code>#&gt;&gt;&gt;</code> and <code>#&lt;&lt;&lt;</code> lines, or at the end of the file: that is where business
-code goes (imports, methods of <code>Author</code>). A business predicate goes on the
+code goes (imports, methods of <code>Author</code>). The aliases of the foreign keys
+go in the <code>Fkeys</code> of the class zone, which starts empty: the docstring of a
+table with foreign keys lists them, ready to copy. A business predicate goes on the
 class of the relation it constrains, not in a service or a repository: see
 <a href="https://half-orm.github.io/half-orm/latest/essays/predicate-locality/">Delete Your Repository Layer</a>
-on predicate locality. The columns are those of the docstring; how to query
+on predicate locality, and the
+<a href="https://half-orm.github.io/half-orm/latest/good-practices/">halfORM good practices</a> for the
+other habits to leave at the door. The columns are those of the docstring; how to query
 and modify a table is the subject of the
 <a href="https://half-orm.github.io/half-orm/latest/">halfORM documentation</a>.</p>
-<p><code>patch apply</code> also generated a test, <code>tests/blog/author/test_blog_author.py</code>.
-Yours go next to it. Tests run on the development database: a test that
-writes must clean up behind it, or the next run finds its rows there.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>cat<span class="w"> </span>&gt;<span class="w"> </span>tests/blog/author/test_blog_author_methods.py<span class="w"> </span><span class="s">&lt;&lt; 'EOF'</span>
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="s">import pytest</span>
-<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="s">from blog.blog.author import Author</span>
-<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>
-<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a>
-<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="s">@pytest.fixture</span>
-<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="s">def alice():</span>
-<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="s">    """An author, deleted after the test: the database stays as it was."""</span>
-<a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a><span class="s">    author = Author(name='alice').ho_insert()</span>
-<a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a><span class="s">    yield author</span>
-<a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a><span class="s">    Author(id=author['id']).ho_delete()</span>
-<a id="__codelineno-7-12" name="__codelineno-7-12" href="#__codelineno-7-12"></a>
-<a id="__codelineno-7-13" name="__codelineno-7-13" href="#__codelineno-7-13"></a>
-<a id="__codelineno-7-14" name="__codelineno-7-14" href="#__codelineno-7-14"></a><span class="s">def test_author_is_unique_by_name(alice):</span>
-<a id="__codelineno-7-15" name="__codelineno-7-15" href="#__codelineno-7-15"></a><span class="s">    assert Author(name='alice').ho_count() == 1</span>
-<a id="__codelineno-7-16" name="__codelineno-7-16" href="#__codelineno-7-16"></a><span class="s">EOF</span>
-<a id="__codelineno-7-17" name="__codelineno-7-17" href="#__codelineno-7-17"></a>pytest
+<p><code>patch apply</code> also generated a test, <code>tests/blog/author/test_blog_author.py</code>,
+and, next to it, <code>tests/blog/author/constraints.txt</code>, the constraints of the
+table:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a># Constraints of blog.author, written by half-orm-dev at each patch apply: do not edit.
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>author_name_key UNIQUE (name)
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>author_pkey PRIMARY KEY (id)
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>NOT NULL    id, name
 </code></pre></div>
+<p>It changes only when a constraint does: in Git, its diff is what a patch did
+to the model, and its history that of the table. <code>patch apply</code> ends with the
+constraints no test names yet:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>⚠ 1 constraint(s) of the relations of this patch are not tested (no test names them):
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>  blog.author  author_name_key  UNIQUE (name)
+</code></pre></div>
+<p>Your tests go next to the generated one.</p>
+<div class="admonition tip">
+<p class="admonition-title">Test the model first</p>
+<p>The SQL of the patch is the model: it says which rows the database
+accepts. Its constraints are tested now, with the patch that writes
+them, and without any business code: a row that breaks one is refused,
+by that constraint. These tests run against the database, not against
+mocks; a unit test that replaces a relation with a mock tests how the
+code calls halfORM, and passes whatever the schema says. Business code
+does not check again what the database guarantees: it only translates
+the refusal. See
+<a href="https://half-orm.github.io/half-orm/latest/guides/testing/">Testing a halfORM project</a>.</p>
+</div>
+<p>The patch says that an author has a name, and that two authors cannot share
+one:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>cat<span class="w"> </span>&gt;<span class="w"> </span>tests/blog/author/test_blog_author_model.py<span class="w"> </span><span class="s">&lt;&lt; 'EOF'</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="s">from half_orm.testing import rejected</span>
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>
+<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="s">from blog import MODEL</span>
+<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="s">from blog.blog.author import Author</span>
+<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a>
+<a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a>
+<a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a><span class="s">def test_two_authors_cannot_share_a_name(tx):</span>
+<a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a><span class="s">    Author(name='alice').ho_insert()</span>
+<a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a><span class="s">    with rejected(MODEL, constraint='author_name_key'):</span>
+<a id="__codelineno-9-11" name="__codelineno-9-11" href="#__codelineno-9-11"></a><span class="s">        Author(name='alice').ho_insert()</span>
+<a id="__codelineno-9-12" name="__codelineno-9-12" href="#__codelineno-9-12"></a>
+<a id="__codelineno-9-13" name="__codelineno-9-13" href="#__codelineno-9-13"></a>
+<a id="__codelineno-9-14" name="__codelineno-9-14" href="#__codelineno-9-14"></a><span class="s">def test_an_author_has_a_name(tx):</span>
+<a id="__codelineno-9-15" name="__codelineno-9-15" href="#__codelineno-9-15"></a><span class="s">    with rejected(MODEL, kind='not_null', column='name'):</span>
+<a id="__codelineno-9-16" name="__codelineno-9-16" href="#__codelineno-9-16"></a><span class="s">        Author().ho_insert()</span>
+<a id="__codelineno-9-17" name="__codelineno-9-17" href="#__codelineno-9-17"></a><span class="s">EOF</span>
+<a id="__codelineno-9-18" name="__codelineno-9-18" href="#__codelineno-9-18"></a>pytest
+</code></pre></div>
+<p>The fixture <code>tx</code>, in the generated <code>tests/conftest.py</code>, runs each test in a
+transaction that is rolled back at the end (<code>atx</code> for async tests): tests
+run on the development database, which stays as it was. <code>rejected</code> fails
+unless the block is refused by the constraint named (<code>half_orm.testing</code>).
+Drop the <code>UNIQUE</code> of the patch, and the first test fails. Run
+<code>half_orm dev patch apply</code> again: no constraint is left untested. A
+constraint you decide not to test is named in a comment of a test, with the
+reason; the reminder then lets it be.</p>
 <p>Commit the work on the patch branch:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>git<span class="w"> </span>add<span class="w"> </span>.
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>git<span class="w"> </span>commit<span class="w"> </span>-m<span class="w"> </span><span class="s2">"Add the author table"</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>git<span class="w"> </span>add<span class="w"> </span>.
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>git<span class="w"> </span>commit<span class="w"> </span>-m<span class="w"> </span><span class="s2">"Add the author table"</span>
 </code></pre></div>
 <h2 id="merge-the-patch">Merge the patch<a class="headerlink" href="#merge-the-patch" title="Permanent link">¶</a></h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>half_orm<span class="w"> </span>dev<span class="w"> </span>patch<span class="w"> </span>merge
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>half_orm<span class="w"> </span>dev<span class="w"> </span>patch<span class="w"> </span>merge
 </code></pre></div>
 <p>Once you confirm, on a temporary branch, half-orm-dev merges the patch into the release,
 replays the release with it (<code>patch apply</code> must not change any file: the
@@ -1375,7 +1418,7 @@ patch and merge again.</p>
   </figcaption>
 </figure>
 <h2 id="release-to-production">Release to production<a class="headerlink" href="#release-to-production" title="Permanent link">¶</a></h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>half_orm<span class="w"> </span>dev<span class="w"> </span>release<span class="w"> </span>promote<span class="w"> </span>prod
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>half_orm<span class="w"> </span>dev<span class="w"> </span>release<span class="w"> </span>promote<span class="w"> </span>prod
 </code></pre></div>
 <p>The release is merged into <code>ho-prod</code>. The schema and data of version 0.1.0
 are saved in <code>.hop/model/</code>, the tag <code>v0.1.0</code> and the branch <code>ho-prod-0.1.0</code>
@@ -1386,8 +1429,8 @@ for a <a href="../guides/staging/">staging server</a>; it is optional.</p>
 <p>On a production server, the project is cloned with <code>--production</code> and
 upgraded with <code>half_orm dev upgrade</code>: see <a href="../guides/production/">Production</a>.</p>
 <h2 id="join-an-existing-project">Join an existing project<a class="headerlink" href="#join-an-existing-project" title="Permanent link">¶</a></h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>half_orm<span class="w"> </span>dev<span class="w"> </span>clone<span class="w"> </span>git@github.com:user/blog.git
-<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="nb">cd</span><span class="w"> </span>blog
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>half_orm<span class="w"> </span>dev<span class="w"> </span>clone<span class="w"> </span>git@github.com:user/blog.git
+<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="nb">cd</span><span class="w"> </span>blog
 </code></pre></div>
 <p>The second developer needs the same <a href="#before-you-start">prerequisites</a>:
 <code>clone</code> asks for their own database user and password. It creates the local
