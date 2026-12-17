@@ -15,7 +15,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch, PropertyMock
 
 from half_orm_dev.repo import Repo
-from half_orm_dev.patch_manager import PatchManager, PatchManagerError
+from half_orm_dev.patch_manager import PatchManager, PatchManagerError, patch_readme
 
 
 # Fixtures au niveau module (accessibles à toutes les classes)
@@ -285,7 +285,7 @@ class TestPatchManagerFunctionalIntegration:
         # Verify README.md
         readme_path = patch_path / "README.md"
         assert readme_path.exists()
-        assert readme_path.read_text() == "# Patch 456-user-auth\n"
+        assert readme_path.read_text() == patch_readme("456-user-auth")
 
     def test_get_patch_structure_integration(self, devel_repo):
         """Test analyse de structure de patch via Repo."""

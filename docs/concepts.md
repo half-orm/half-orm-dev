@@ -159,6 +159,26 @@ installed, the merge goes on with a warning.
     [Testing a halfORM project](https://half-orm.github.io/half-orm/latest/guides/testing/) and
     [Get started](get-started.md#write-the-change).
 
+The tests of the model of a table go next to its generated test, in
+`tests/<schema>/<table>/test_<schema>_<table>_model.py`; the generated
+`tests/conftest.py` gives them `tx` (`atx` when async), a transaction rolled
+back at the end of each test. The README of a new patch says so.
+
+Next to them, `patch apply` writes `constraints.txt`: the constraints of the
+table as PostgreSQL renders them, and its `NOT NULL` columns. The file
+changes only when a constraint does, so its diff in a commit is what the
+patch did to the model, and its history that of the table; `patch merge`
+checks it is up to date, like the generated code.
+
+From these files, `patch apply` and `patch merge` list the named
+constraints (`UNIQUE`, `CHECK`, foreign keys, `EXCLUDE`) that no test file
+mentions, in full for the tables the patch changed, as a count for the
+others. It is a reminder, never a refusal, and its test is coarse: a name
+found anywhere in `tests/`, a comment included, counts. That is how a
+constraint left untested on purpose is recorded. The primary key is not
+listed, and `NOT NULL` cannot be checked this way: a test names the column,
+not the constraint.
+
 ## The project's Python
 
 The `.py` files of the patches and of `bootstrap/` run with the project's

@@ -21,7 +21,7 @@ from git.exc import GitCommandError
 from packaging.version import Version, InvalidVersion
 
 from half_orm import utils
-from half_orm_dev import modules
+from half_orm_dev import constraints, modules
 from half_orm_dev.release_file import ReleaseFile, ReleaseFileError
 from half_orm_dev.venv_setup import sync_project_venv, VenvSetupError
 from half_orm_dev.file_executor import (
@@ -58,6 +58,29 @@ class PatchStructureError(PatchManagerError):
 class PatchFileError(PatchManagerError):
     """Raised when patch file operations fail."""
     pass
+
+
+# What every patch README says after its title: the model is tested first.
+PATCH_README_MODEL_TESTS = """
+## Tests of the model
+
+The constraints this patch adds or changes (`UNIQUE`, `CHECK`, foreign
+keys, `EXCLUDE`, `NOT NULL`) are tested with it, without business code:
+a row that breaks one is refused, by that constraint. Write them in
+`tests/<schema>/<table>/test_<schema>_<table>_model.py`, next to the
+generated test, with `half_orm.testing.rejected` and the `tx` fixture.
+`patch apply` writes the constraints of each table in
+`tests/<schema>/<table>/constraints.txt`, and lists those no test names.
+"""
+
+
+def patch_readme(patch_id: str, description: Optional[str] = None) -> str:
+    """The README.md of a new patch: its title, its description if any, and
+    the reminder to test the model."""
+    content = f"# Patch {patch_id}\n"
+    if description:
+        content += f"\n{description}\n"
+    return content + PATCH_README_MODEL_TESTS
 
 
 @dataclass
@@ -225,7 +248,7 @@ class PatchManager:
 
         # Create minimal README.md template
         try:
-            readme_content = f"# Patch {patch_info.normalized_id}\n"
+            readme_content = patch_readme(patch_info.normalized_id)
             readme_path = patch_path / "README.md"
             readme_path.write_text(readme_content, encoding='utf-8')
         except Exception as e:
@@ -558,6 +581,7 @@ class PatchManager:
             applied_current_files = []
             patch_was_in_release = False
             used_dump = False
+            release_version = None
 
             # If from_dump is provided, use simplified workflow
             if from_dump:
@@ -616,8 +640,13 @@ class PatchManager:
 
             generated_files = [str(f.relative_to(self._base_dir)) for f in files_after]
 
+            release_branch = None
+            if not from_dump and release_version:
+                release_branch = f"ho-release/{release_version}"
+
             # Return success
             return {
+                'constraints_warning': self.constraints_warning(release_branch),
                 'patch_id': patch_id,
                 'applied_release_files': applied_release_files,
                 'applied_current_files': applied_current_files,
@@ -1278,7 +1307,7 @@ class PatchManager:
         """
         try:
             readme_path = patch_dir / "README.md"
-            readme_content = f"# Patch {patch_id}\n\n{description}\n"
+            readme_content = patch_readme(patch_id, description)
             readme_path.write_text(readme_content, encoding='utf-8')
 
         except Exception as e:
@@ -2423,6 +2452,10 @@ class PatchManager:
             # 4. Run tests
             self._run_tests_if_available()
 
+            # A reminder, never a refusal: the constraints no test names.
+            for line in self.constraints_warning(release_branch):
+                click.echo(f"    {line}")
+
             click.echo(f"  • {utils.Color.green('✓')} Validation passed!\n")
 
         finally:
@@ -2512,6 +2545,30 @@ class PatchManager:
             return []
 
         return ReleaseFile.parse_patches(content, status="staged")
+
+    def constraints_warning(self, release_branch: Optional[str] = None) -> List[str]:
+        """
+        The warning about the named constraints no test mentions, as lines
+        ([] when they all are), from the constraints.txt files of tests/.
+
+        The relations whose constraints.txt differs from release_branch (the
+        ones the patch changed, committed or not) are listed in full, the
+        others only counted. Without a release branch, or if git cannot
+        tell, everything is listed.
+        """
+        base_dir = Path(self._repo.base_dir)
+        changed = None
+        if release_branch:
+            try:
+                git = self._repo.hgit.git_repo.git
+                names = git.diff('--name-only', release_branch, '--', 'tests').splitlines()
+                names += git.ls_files(
+                    '--others', '--exclude-standard', '--', 'tests').splitlines()
+                changed = [base_dir / name for name in names
+                           if Path(name).name == constraints.FILE_NAME]
+            except Exception:  # pylint: disable=broad-except
+                changed = None
+        return constraints.warning(base_dir / 'tests', changed)
 
     def _run_tests_if_available(self) -> None:
         """

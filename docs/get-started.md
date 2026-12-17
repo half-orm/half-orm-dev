@@ -139,8 +139,27 @@ other habits to leave at the door. The columns are those of the docstring; how t
 and modify a table is the subject of the
 [halfORM documentation](https://half-orm.github.io/half-orm/latest/).
 
-`patch apply` also generated a test, `tests/blog/author/test_blog_author.py`.
-Yours go next to it.
+`patch apply` also generated a test, `tests/blog/author/test_blog_author.py`,
+and, next to it, `tests/blog/author/constraints.txt`, the constraints of the
+table:
+
+```
+# Constraints of blog.author, written by half-orm-dev at each patch apply: do not edit.
+author_name_key	UNIQUE (name)
+author_pkey	PRIMARY KEY (id)
+NOT NULL	id, name
+```
+
+It changes only when a constraint does: in Git, its diff is what a patch did
+to the model, and its history that of the table. `patch apply` ends with the
+constraints no test names yet:
+
+```
+⚠ 1 constraint(s) of the relations of this patch are not tested (no test names them):
+  blog.author  author_name_key  UNIQUE (name)
+```
+
+Your tests go next to the generated one.
 
 !!! tip "Test the model first"
 
@@ -159,31 +178,33 @@ one:
 
 ```bash
 cat > tests/blog/author/test_blog_author_model.py << 'EOF'
-from half_orm.testing import rejected, rollback
+from half_orm.testing import rejected
 
 from blog import MODEL
 from blog.blog.author import Author
 
 
-def test_two_authors_cannot_share_a_name():
-    with rollback(MODEL):
+def test_two_authors_cannot_share_a_name(tx):
+    Author(name='alice').ho_insert()
+    with rejected(MODEL, constraint='author_name_key'):
         Author(name='alice').ho_insert()
-        with rejected(MODEL, constraint='author_name_key'):
-            Author(name='alice').ho_insert()
 
 
-def test_an_author_has_a_name():
-    with rollback(MODEL):
-        with rejected(MODEL, kind='not_null', column='name'):
-            Author().ho_insert()
+def test_an_author_has_a_name(tx):
+    with rejected(MODEL, kind='not_null', column='name'):
+        Author().ho_insert()
 EOF
 pytest
 ```
 
-`rollback` runs the block in a transaction that is undone at the end: tests
+The fixture `tx`, in the generated `tests/conftest.py`, runs each test in a
+transaction that is rolled back at the end (`atx` for async tests): tests
 run on the development database, which stays as it was. `rejected` fails
-unless the block is refused by the constraint named (`half_orm.testing`,
-halfORM 2.3.0). Drop the `UNIQUE` of the patch, and the first test fails.
+unless the block is refused by the constraint named (`half_orm.testing`).
+Drop the `UNIQUE` of the patch, and the first test fails. Run
+`half_orm dev patch apply` again: no constraint is left untested. A
+constraint you decide not to test is named in a comment of a test, with the
+reason; the reminder then lets it be.
 
 Commit the work on the patch branch:
 

@@ -32,6 +32,8 @@ from pathlib import Path
 from typing import Any
 
 from half_orm.pg_meta import camel_case
+
+from half_orm_dev import constraints
 from half_orm.model_errors import UnknownRelation
 from half_orm.sql_adapter import SQL_ADAPTER
 
@@ -59,6 +61,9 @@ CONFTEST = read_template('conftest_template')
 TEST = read_template('relation_test')
 SQL_ADAPTER_TEMPLATE = read_template('sql_adapter')
 SKIP = re.compile('[A-Z]')
+# The constraints files written by the current generate().
+CONSTRAINTS_FILES = []
+
 # The class-level developer zone of a new module: an empty Fkeys laid out
 # like the one of the docstring, so its lines are copied in as they are.
 # (Its braces are escaped with the rest of the zone before formatting.)
@@ -791,6 +796,14 @@ def __update_this_module(
     table_name = path[-1]
     test_file_path = __get_test_file_path(schema_name, table_name, repo.base_dir, package_name)
 
+    # The constraints of the relation, next to its test: a trace of the
+    # model, which changes only when a constraint does.
+    _, schema_name_db, table_name_db = rel._t_fqrn
+    constraints.write(
+        test_file_path.parent,
+        constraints.render(repo.database.model, schema_name_db, table_name_db))
+    CONSTRAINTS_FILES.append(test_file_path.parent / constraints.FILE_NAME)
+
     if not test_file_path.exists():
         # Create test directory structure
         test_file_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1050,6 +1063,7 @@ def generate(repo):
     HO_BASECLASSES.clear()
     HO_BASECLASSES_DICT_NAMES.clear()
     NO_APAPTER.clear()
+    CONSTRAINTS_FILES.clear()
 
     package_name = repo.name
     base_dir = Path(repo.base_dir)
@@ -1123,6 +1137,7 @@ def generate(repo):
 
     __gen_typedicts(str(package_dir), package_name)
     __gen_baseclasses(str(package_dir), package_name)
+    constraints.remove_obsolete(tests_dir, CONSTRAINTS_FILES)
 
     if len(NO_APAPTER):
         print("MISSING ADAPTER FOR SQL TYPE")

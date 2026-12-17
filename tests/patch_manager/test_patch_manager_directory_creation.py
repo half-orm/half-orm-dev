@@ -13,7 +13,8 @@ from unittest.mock import patch as mock_patch
 from half_orm_dev.patch_manager import (
     PatchManager,
     PatchManagerError,
-    PatchStructureError
+    PatchStructureError,
+    patch_readme,
 )
 
 
@@ -38,7 +39,7 @@ class TestCreatePatchDirectory:
 
         # Check minimal README content
         readme_content = readme_path.read_text()
-        assert readme_content == "# Patch 456\n"
+        assert readme_content == patch_readme("456")
 
     def test_create_patch_directory_full_id(self, patch_manager):
         """Test creating patch directory with full ID."""
@@ -53,7 +54,7 @@ class TestCreatePatchDirectory:
         # Check README content with full name
         readme_path = expected_path / "README.md"
         readme_content = readme_path.read_text()
-        assert readme_content == "# Patch 456-user-authentication\n"
+        assert readme_content == patch_readme("456-user-authentication")
 
     def test_create_patch_directory_already_exists(self, patch_manager):
         """Test creating patch directory that already exists."""
@@ -137,7 +138,7 @@ class TestCreatePatchDirectory:
             assert path.exists()
             readme = path / "README.md"
             assert readme.exists()
-            assert readme.read_text() == f"# Patch {patch_id}\n"
+            assert readme.read_text() == patch_readme(patch_id)
 
         # All patches should exist as directories
         for patch_id in patch_ids:

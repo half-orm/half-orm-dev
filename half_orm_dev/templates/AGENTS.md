@@ -46,12 +46,16 @@ generated from it, and accessed with
 
 - `tests/<schema>/<table>/test_<schema>_<table>.py` are generated: do not
   edit them. Your tests go next to them, in files of their own.
-- Test the constraints of the model when you write them, the predicates
-  without running a query, the methods that write on the database, and
-  fake only external services, passed as parameters: see
+- Test the model first: the constraints a patch adds or changes are
+  tested with it, in `tests/<schema>/<table>/test_<schema>_<table>_model.py`,
+  with `half_orm.testing.rejected`. `constraints.txt`, next to them, lists
+  the constraints of the table (do not edit it); `patch apply` lists those
+  no test names.
+- Then the predicates without running a query, the methods that write on
+  the database, and fake only external services, passed as parameters: see
   [Testing a halfORM project](https://half-orm.github.io/half-orm/latest/guides/testing/).
-- Tests run on the development database: a test that writes leaves it as
-  it found it.
+- Tests run on the development database: use the `tx` fixture (`atx` when
+  async) of `tests/conftest.py`, which rolls back each test.
 
 ## halfORM good practices
 
