@@ -406,7 +406,7 @@ def create_cli_group():
                             result = hop._Hop__repo.run_migrations_if_needed(silent=False)
 
                             if result['migration_run']:
-                                click.echo(f"\n✓ {utils.Color.green('Migration completed successfully')}")
+                                click.echo(f"\n✓ {utils.Color.green('Migration completed')}")
                                 click.echo(f"  Updated .hop/config: hop_version = {installed_version}")
                                 click.echo(f"  Synced .hop/ to active branches")
                                 click.echo()
@@ -420,6 +420,9 @@ def create_cli_group():
                                     except Exception:
                                         click.echo(f"  ⚠️  Could not return to {current_branch}", err=True)
                                         click.echo(f"  You are now on ho-prod\n", err=True)
+                                from half_orm_dev.cli.commands.migrate import (
+                                    report_regeneration_failures)
+                                report_regeneration_failures(result)
                             else:
                                 click.echo(f"✓ {utils.Color.green('Repository is up to date')}\n")
 

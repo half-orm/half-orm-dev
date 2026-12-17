@@ -350,9 +350,12 @@ class MigrationManager:
                 result['errors'].append(f"Migration tag creation failed: {e}")
 
             try:
-                self._regenerate_modules_after_migration(current_version, target_version)
+                failures = self._regenerate_modules_after_migration(
+                    current_version, target_version)
             except Exception as e:
-                result['errors'].append(f"Module regeneration after migration failed: {e}")
+                failures = [f"Module regeneration after migration failed: {e}"]
+            result['errors'].extend(failures)
+            result['regeneration_failures'] = failures
 
             if not self._repo.production:
                 self._report_after_migration(current_version, target_version)
@@ -543,8 +546,14 @@ class MigrationManager:
 
     def _regenerate_modules_after_migration(
         self, from_version: str, to_version: str
-    ) -> None:
+    ) -> List[str]:
         """Regenerate the project modules after a migration on all active branches.
+
+        Returns:
+            One message per branch where the modules were not regenerated
+            (or not pushed), with the full error: a tests/conftest.py or a
+            generated test changed by hand makes generate() refuse, and says
+            what to do. The caller reports them; [] when all went well.
 
         Every branch is regenerated against the production schema
         (schema.sql). Release and patch branches may carry relations that
@@ -602,6 +611,7 @@ class MigrationManager:
         # The developer re-runs `hop patch apply` to regenerate with the correct schema.
         all_branches = ['ho-prod'] + release_branches + patch_branches
 
+        failures = []
         for branch in all_branches:
             try:
                 repo.hgit.checkout(branch)
@@ -626,16 +636,20 @@ class MigrationManager:
                 try:
                     repo.hgit.push_branch(branch)
                 except Exception as push_err:
-                    sys.stderr.write(
-                        f"Warning: could not push {branch} after module regeneration: "
-                        f"{push_err}\n"
-                    )
+                    failures.append(
+                        f"Modules regenerated on {branch} but not pushed: {push_err}\n"
+                        f"  git push origin {branch}")
             except Exception as e:
-                sys.stderr.write(
-                    f"Warning: could not regenerate modules on {branch}: {e}\n"
-                )
+                # Nothing half done on this branch: what generate() wrote
+                # is left out, the next branch starts clean.
+                try:
+                    git_repo.git.reset('--hard', 'HEAD')
+                except Exception:
+                    pass
+                failures.append(f"Modules not regenerated on {branch}:\n{e}")
 
         repo.hgit.checkout('ho-prod')
+        return failures
 
     def _create_migration_commit_message(
         self,

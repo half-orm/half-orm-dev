@@ -122,12 +122,14 @@ def migrate(verbose: bool) -> None:
                 result = repo.run_migrations_if_needed(silent=False)
 
                 if result['migration_run']:
-                    click.echo(f"\n✓ {utils.Color.green('Migration completed successfully')}")
+                    click.echo(f"\n✓ {utils.Color.green('Migration completed')}")
                     click.echo(f"  Updated .hop/config: hop_version = {installed_version}")
 
-                    if verbose and result.get('errors'):
+                    warnings = [error for error in result.get('errors', [])
+                                if error not in (result.get('regeneration_failures') or [])]
+                    if verbose and warnings:
                         click.echo(f"\n⚠️  Warnings during migration:")
-                        for error in result['errors']:
+                        for error in warnings:
                             click.echo(f"  • {error}")
 
                     click.echo(f"\n✓ Synced .hop/ to active branches")
@@ -135,6 +137,7 @@ def migrate(verbose: bool) -> None:
                     deleted = result.get('orphaned_staged_deleted', [])
                     if deleted:
                         click.echo(f"✓ Deleted {len(deleted)} orphaned ho-staged branch(es)")
+                    report_regeneration_failures(result)
                 else:
                     click.echo(f"✓ {utils.Color.green('Repository is up to date')}")
 
@@ -146,9 +149,30 @@ def migrate(verbose: bool) -> None:
     except RepoError as e:
         click.echo(utils.Color.red(f"❌ Error: {e}"), err=True)
         raise click.Abort()
+    except click.exceptions.Exit:
+        raise
     except Exception as e:
         click.echo(utils.Color.red(f"❌ Unexpected error: {e}"), err=True)
         if verbose:
             import traceback
             traceback.print_exc()
         raise click.Abort()
+
+
+def report_regeneration_failures(result) -> None:
+    """The branches where the migration could not regenerate the modules,
+    with the full message (for a test file changed by hand: which ones and
+    what to do), then exit with 1. The migration itself is done and pushed:
+    once the files are fixed, the next commands that regenerate the modules
+    (patch apply, patch merge, release promote) bring the branches up to
+    date."""
+    failures = result.get('regeneration_failures') or []
+    if not failures:
+        return
+    click.echo(utils.Color.red(
+        "\n❌ The repository is migrated, but its modules were not regenerated "
+        "on every branch:"), err=True)
+    for failure in failures:
+        click.echo("", err=True)
+        click.echo(failure, err=True)
+    raise click.exceptions.Exit(1)

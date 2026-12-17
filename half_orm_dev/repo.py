@@ -598,6 +598,8 @@ class Repo:
                 )
 
                 result['errors'] = migration_result.get('errors', [])
+                result['regeneration_failures'] = migration_result.get(
+                    'regeneration_failures', [])
                 result['migration_run'] = True
 
                 # Clean up orphaned ho-staged/* branches (patch IDs in .txt = already in production)
