@@ -556,9 +556,10 @@ class MigrationManager:
             changed by hand no longer makes generate() refuse: it writes the
             .honew next to it, and says so, #95.)
 
-        Every branch is regenerated against the production schema
-        (schema.sql). Release and patch branches may carry relations that
-        only exist once their patches are applied, so modules are not
+        ho-prod is regenerated against the production schema (schema.sql),
+        a release branch against it plus the validated patches of its
+        context (before, the modules of its staged patches were deleted).
+        A patch branch carries relations of its own patch: modules are not
         regenerated on ho-patch/* at all - the developer re-runs
         `hop patch apply` there.
 
@@ -617,13 +618,17 @@ class MigrationManager:
             try:
                 repo.hgit.checkout(branch)
 
-                # Restore the DB to the production schema so generate()
-                # introspects a known set of relations. Release and patch
-                # branches may carry relations that only exist once their
-                # patches are applied; the developer re-runs
-                # `hop patch apply` there to regenerate with the full
-                # release context.
+                # The DB as the branch needs it, so that generate()
+                # introspects a known set of relations: production, plus
+                # the release context on a release branch. A patch branch
+                # is not regenerated: the developer re-runs `hop patch
+                # apply` there.
                 repo.restore_database_from_schema()
+                if branch in release_branches:
+                    # A release branch has the modules of its staged patches:
+                    # its context is replayed first, as `patch apply` does,
+                    # or generate() would delete them.
+                    self._replay_release_context(branch.split('/', 1)[1])
 
                 if not branch in patch_branches:
                     _modules.generate(repo)
@@ -651,6 +656,14 @@ class MigrationManager:
 
         repo.hgit.checkout('ho-prod')
         return failures
+
+    def _replay_release_context(self, version: str) -> None:
+        """Apply, on the production schema, the validated patches of release
+        version and of the releases before it (#73), from Patches/staged/ of
+        the branch checked out."""
+        repo = self._repo
+        for patch_id, _ in repo.release_manager.get_release_context_patches(version):
+            repo.patch_manager.apply_patch_files(patch_id, repo.model, status="staged")
 
     def _create_migration_commit_message(
         self,

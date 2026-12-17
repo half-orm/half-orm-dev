@@ -31,6 +31,7 @@ def _repo():
         'release_branches': [{'name': 'ho-release/0.1.0', 'exists_on_remote': True}],
         'staged_branches': [],
     }
+    repo.release_manager.get_release_context_patches.return_value = []
     return repo
 
 
@@ -93,3 +94,22 @@ def test_migrate_says_nothing_more_when_all_went_well(capsys):
     report_regeneration_failures({'regeneration_failures': [], 'errors': []})
 
     assert capsys.readouterr().err == ''
+
+
+def test_a_release_branch_is_regenerated_with_its_staged_patches():
+    """The modules of the patches staged in a release are not deleted: its
+    context is applied on the production schema before generate()."""
+    repo = _repo()
+    repo.release_manager.get_release_context_patches.return_value = [
+        ('1-author', '0.1.0'), ('2-post', '0.1.0')]
+    calls = []
+    repo.restore_database_from_schema.side_effect = lambda: calls.append('restore')
+    repo.patch_manager.apply_patch_files.side_effect = (
+        lambda patch_id, model, status=None: calls.append((patch_id, status)))
+    with patch('half_orm_dev.modules.generate', side_effect=lambda r: calls.append('generate')), \
+            patch('half_orm_dev.modules.stage_generated_tests'):
+        MigrationManager(repo)._regenerate_modules_after_migration('2.0.0-a11', '2.1.0-a1')
+    repo.release_manager.get_release_context_patches.assert_called_once_with('0.1.0')
+    # ho-prod: production only; ho-release/0.1.0: production + its context.
+    assert calls == ['restore', 'generate',
+                     'restore', ('1-author', 'staged'), ('2-post', 'staged'), 'generate']

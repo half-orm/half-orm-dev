@@ -93,3 +93,34 @@ def test_migration_from_patch_branch_syncs_all_branches(project_with_fk_patch, o
     run(['git', 'checkout', 'ho-patch/1-author-post'])
     assert (project_dir / 'Patches' / '1-author-post').exists(), \
         "Patch directory Patches/1-author-post missing on ho-patch/1-author-post after migration"
+
+
+@pytest.mark.e2e
+def test_migration_keeps_the_modules_of_the_staged_patches(project_with_fk_patch, old_hop_version):
+    """
+    After a migration, a release branch is regenerated with its staged
+    patches applied: their modules and tests are not deleted (before, it was
+    regenerated on the production schema alone).
+    """
+    env = project_with_fk_patch
+    run = env['run']
+    project_dir = env['project_dir']
+    package = env['db_name']
+
+    run(['git', 'add', '.'])
+    run(['git', 'commit', '-m', 'author and post'])
+    run(['half_orm', 'dev', 'patch', 'merge'], input_text='y\n')
+    expected = [f'{package}/public/author.py', f'{package}/public/post.py',
+                'tests/public/author/constraints.txt']
+    files = run(['git', 'ls-tree', '-r', '--name-only', 'origin/ho-release/0.1.0']).stdout.split()
+    assert set(expected) <= set(files)
+
+    for branch in ('ho-release/0.1.0', 'ho-prod'):
+        _set_hop_version_on_branch(run, project_dir, branch, old_hop_version)
+    run(['half_orm', 'dev', 'migrate'], input_text='yes\n')
+
+    run(['git', 'fetch', 'origin'])
+    files = run(['git', 'ls-tree', '-r', '--name-only', 'origin/ho-release/0.1.0']).stdout.split()
+    for path in expected:
+        assert path in files, path
+    assert _get_hop_version_on_branch(run, project_dir, 'ho-release/0.1.0') == installed_hop_version()
