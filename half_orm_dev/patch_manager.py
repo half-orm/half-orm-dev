@@ -3584,11 +3584,17 @@ class PatchManager:
         # 5. Update cache
         self._update_patch_status_cache(patch_id, "candidate")
 
-        # 6. Commit, and propagate the move (cf. _detach_patch).
+        # 6. Commit, and propagate the move (cf. _detach_patch). Since 2.1
+        # (#93), on this release branch only: Patches/<id> belongs to no
+        # other branch, and the Patches/detached/<id> they keep follows the
+        # release's move (to Patches/staged/<id> at merge) when it reaches
+        # them; the copy of a move that patch merge no longer copies made
+        # the promotion conflict.
         self._repo.commit_and_sync_to_active_branches(
             message=f"[HOP] attach patch #{patch_id} to release %{version}",
             files=[self._relative(new_path)],
             removed_files=[self._relative(detached_path)],
+            others=not self._repo.state_is_shared,
         )
 
         # 7. Thaw the branch, then bring it up to date with the release it

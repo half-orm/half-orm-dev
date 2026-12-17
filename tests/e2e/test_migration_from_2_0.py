@@ -159,3 +159,72 @@ def test_project_of_2_0_migrates_to_ho_state(project_of_2_0):
     assert run(['git', 'ls-tree', 'origin/ho-prod', '.hop']).stdout == ''
     prod = run(['git', 'show', 'origin/ho-state:releases/0.1.0.txt'], check=False)
     assert prod.returncode == 0, run(['git', 'ls-tree', '-r', '--name-only', 'origin/ho-state']).stdout
+
+
+def test_production_server_of_2_0_upgrades_after_the_migration(project_of_2_0, previous_half_orm):
+    """A production server deployed with 2.0 is not migrated (migrate is the
+    development's): once the repository is, `upgrade` of 2.1 sets .hop/ up
+    on it and brings the new release into its database."""
+    env = project_of_2_0
+    run, old = env['run'], env['old']
+    work_dir = env['work_dir']
+
+    # 0.1.0 in production, with 1-author (2-post stays in 0.1.0 for now:
+    # detached at promotion, it goes to 0.1.1 below).
+    run(['git', 'checkout', 'ho-patch/2-post'])
+    run(['git', 'push', 'origin', 'ho-patch/2-post'])
+    run(['git', 'checkout', 'ho-prod'])
+    old('release', 'promote', 'prod', input_text='y\n')
+
+    # The production server, deployed with 2.0.
+    prod_db = f"{env['db_name']}_prod"
+    from tests.e2e.conftest import pg_port as _port
+    prod_conf = work_dir.parent / '.half_orm_prod'
+    prod_conf.mkdir()
+    (prod_conf / prod_db).write_text(
+        f"[database]\nname = {prod_db}\nuser = {env['db_user']}\nhost = localhost\n"
+        f"port = {_port()}\n"
+        + (f"password = {env['db_password']}\n" if env['db_password'] else '')
+        + "production = True\n")
+    prod_env = dict(env['env'], HALFORM_CONF_DIR=str(prod_conf))
+    prod_dir = work_dir / 'production'
+
+    def prod(cmd, input_text=None, check=True):
+        result = run_cmd(cmd, cwd=prod_dir if prod_dir.exists() else work_dir,
+                         env=prod_env, input_text=input_text, check=False)
+        assert not check or result.returncode == 0, (
+            f"{' '.join(map(str, cmd))} exited with {result.returncode}\n"
+            f"STDOUT:\n{result.stdout}\nSTDERR:\n{result.stderr}")
+        return result
+
+    try:
+        prod([previous_half_orm, 'dev', 'clone', str(env['git_origin']),
+              '--database-name', prod_db, '--user', env['db_user'],
+              '--password', env['db_password'] or '', '--dest-dir', 'production',
+              '--production'], input_text='y\n')
+        assert (prod_dir / '.hop' / 'config').exists()
+
+        # Development migrates, then puts 2-post in production as 0.1.1.
+        run(['half_orm', 'dev', 'migrate'], input_text='yes\n')
+        run(['git', 'checkout', 'ho-prod'])
+        run(['half_orm', 'dev', 'release', 'create', 'patch'])
+        run(['half_orm', 'dev', 'release', 'attach-patch', '2-post'], input_text='y\n')
+        run(['git', 'checkout', 'ho-patch/2-post'])
+        run(['half_orm', 'dev', 'patch', 'apply'])
+        run(['git', 'add', '.'])
+        run(['git', 'commit', '-m', 'post, in 0.1.1', '--allow-empty'])
+        run(['half_orm', 'dev', 'patch', 'merge'], input_text='y\n')
+        run(['git', 'checkout', 'ho-release/0.1.1'])
+        run(['half_orm', 'dev', 'release', 'promote', 'prod'])
+
+        # The server, with 2.1: upgrade.
+        prod(['half_orm', 'dev', 'upgrade', '--skip-backup'], input_text='\ny\n')
+        assert prod(['git', '-C', '.hop', 'rev-parse', '--abbrev-ref', 'HEAD']).stdout.strip() == 'ho-state'
+        tables = prod(['psql', '-h', 'localhost', '-p', str(_port()), '-U', env['db_user'],
+                       '-d', prod_db, '-Atc', "select string_agg(tablename, ',' order by tablename) "
+                       "from pg_tables where schemaname = 'public'"]).stdout.strip()
+        assert tables == 'author,post', tables
+        assert prod(['git', 'status', '--porcelain']).stdout == ''
+    finally:
+        run_cmd(['dropdb', '-h', 'localhost', '-p', str(_port()), '-U', env['db_user'],
+                 '--if-exists', '--force', prod_db], env=prod_env, check=False)

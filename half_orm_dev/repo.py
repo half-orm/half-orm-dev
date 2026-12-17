@@ -1563,7 +1563,8 @@ class Repo:
         defer_push: bool = False,
         modified_branches: list = None,
         moved_paths: list = None,
-        patch_branch: str = None
+        patch_branch: str = None,
+        others: bool = True
     ) -> dict:
         """
         Commit files on current branch, push it, and sync .hop/ to all other active branches.
@@ -1668,6 +1669,12 @@ class Repo:
                 reason = reason_text.split('.')[0]
             else:
                 reason = reason_text[:50]
+
+        if not others:
+            # The files concern the current branch only (attach-patch, #93).
+            result['sync_result'] = {'synced_branches': [], 'skipped_branches': [], 'errors': []}
+            self.hgit.update_snapshot()
+            return result
 
         # 5. Sync .hop/ (and additional files) to all other active branches
         # Filter out .hop/ since sync_hop_to_active_branches always syncs it
@@ -2340,6 +2347,10 @@ class Repo:
         # we must detect that before any further operation.
         if self.hgit:
             try:
+                # A clone of before 2.1 that has just pulled the migration
+                # lost the .hop/ its branches tracked: ho-state is checked out
+                # there first (#92), or the config would be missing.
+                self._ensure_state_worktree(self.__base_dir)
                 self.__config = Config(self.__base_dir)
                 self._validate_version()
             except OutdatedHalfORMDevError:
