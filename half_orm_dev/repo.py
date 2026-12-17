@@ -661,7 +661,7 @@ class Repo:
 
         return result
 
-    def hop_sync_targets(self, source_branch: str) -> tuple:
+    def hop_sync_targets(self, source_branch: str, patch_branch: str = None) -> tuple:
         """
         The branches that receive the .hop/ of source_branch.
 
@@ -669,6 +669,8 @@ class Repo:
         release branches, the patch branches; ho-staged/* are frozen), but
         the source, the release branches of a later version than a source
         release branch, and the ho-patch/X whose patch is merged (#82).
+        Since 2.1 (#93), no patch branch, but patch_branch: the branch of
+        the patch a command moves (detach, attach).
 
         Returns:
             (targets, skipped): the branch names, and the skipped ones with
@@ -694,9 +696,15 @@ class Repo:
         # and pushing it would bring it back on every clone (#82).
         dead = self.dead_patch_branches()
 
+        # 2.1 (#93): a patch branch is the developer's only; half-orm-dev
+        # writes nothing on it after its creation.
+        shared = self.state_is_shared
+
         targets, skipped = [], []
         for branch in all_branches:
             if branch == source_branch:
+                continue
+            if shared and branch.startswith('ho-patch/') and branch != patch_branch:
                 continue
             if branch in dead:
                 skipped.append(f"{branch} ({dead[branch]})")
@@ -785,7 +793,8 @@ class Repo:
         removed_files: list = None,
         defer_push: bool = False,
         modified_branches: list = None,
-        moved_paths: list = None
+        moved_paths: list = None,
+        patch_branch: str = None
     ) -> dict:
         """
         Synchronize .hop/ directory and optional files from current branch to all other active branches.
@@ -866,7 +875,7 @@ class Repo:
             return result
 
         try:
-            target_branches, skipped = self.hop_sync_targets(source_branch)
+            target_branches, skipped = self.hop_sync_targets(source_branch, patch_branch)
             result['skipped_branches'].extend(skipped)
         except Exception as e:
             result['errors'].append(f"Failed to get active branches: {e}")
@@ -1553,7 +1562,8 @@ class Repo:
         removed_files: list = None,
         defer_push: bool = False,
         modified_branches: list = None,
-        moved_paths: list = None
+        moved_paths: list = None,
+        patch_branch: str = None
     ) -> dict:
         """
         Commit files on current branch, push it, and sync .hop/ to all other active branches.
@@ -1633,7 +1643,7 @@ class Repo:
                         additional_files=[f for f in files if not f.startswith('.hop')],
                         removed_files=removed_files or None,
                         defer_push=defer_push, modified_branches=modified_branches,
-                        moved_paths=moved_paths)
+                        moved_paths=moved_paths, patch_branch=patch_branch)
                 return result
         commit_hash = self.hgit.commit("-m", message)
         result['commit_hash'] = commit_hash
@@ -1668,7 +1678,8 @@ class Repo:
             removed_files=removed_files if removed_files else None,
             defer_push=defer_push,
             modified_branches=modified_branches,
-            moved_paths=moved_paths
+            moved_paths=moved_paths,
+            patch_branch=patch_branch
         )
         result['sync_result'] = sync_result
         for error in sync_result.get('errors', []):

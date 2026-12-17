@@ -26,10 +26,12 @@ brings your branches up to date with it (see
 [Concepts](../concepts.md#working-together)).
 
 Another developer does the same with `789-reports`. When `456-dashboard` is
-merged first, its files land in `Patches/staged/456-dashboard/` on every
-active branch, `ho-patch/789-reports` included. The next `patch apply` on
-`789-reports` therefore replays `456-dashboard` before it: each patch is
-developed on top of the release as it stands.
+merged first, its files land in `Patches/staged/456-dashboard/` on the
+release branch. The next `patch apply` on `789-reports` reads them there and
+replays `456-dashboard` before it: each patch is developed on top of the
+release as it stands. half-orm-dev writes nothing on `ho-patch/789-reports`:
+a patch branch is its developer's only, and pushing it is never in the way
+of another developer's command.
 
 ## When the patch branch is behind the release
 

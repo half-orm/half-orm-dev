@@ -68,8 +68,10 @@ It also owns what spans the whole repository:
   transaction). `HGit.add()` leaves the paths of `.hop/` to it; the code
   branches ignore `/.hop/`.
 - **Sync of the other files**: `commit_and_sync_to_active_branches()` still
-  copies given files, such as `Patches/staged/<id>`, to every active branch
-  (#93 removes it). A file `.git/hop-sync-lock` marks a sync in progress;
+  copies given files, such as `Patches/detached/<id>`, to `ho-prod` and the
+  release branches, never to a patch branch (#93). `patch merge` copies
+  nothing: `patch apply` reads the merged patches of its release context on
+  their release branch (`_staged_from_release_branches()`). A file `.git/hop-sync-lock` marks a sync in progress;
   if it survives a crash, every command stops until `half_orm dev recover`.
   Before 2.1, `.hop/` itself was copied this way.
 - **Atomic writes** (#84, step by step): `transaction()` returns a
@@ -122,8 +124,9 @@ origin, and:
   `ho-validate/<id>` (`_validate_patch_before_merge()`: merge, apply,
   no modified file, `_run_tests_if_available()`), merges into the release
   branch, marks the patch staged with its merge commit, moves its directory
-  to `Patches/staged/`, commits and syncs everything, then pushes all
-  branches at once, and renames the branch `ho-staged/<id>`.
+  to `Patches/staged/`, then publishes the release branch and `ho-state` in
+  one atomic push (`_publish_merge()`), and renames the branch
+  `ho-staged/<id>`.
 - **`detach_patch()` / `attach_patch()`**: move between a release and
   `Patches/detached/`, renaming `ho-patch/<id>` ↔ `ho-detached/<id>`.
 

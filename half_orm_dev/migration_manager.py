@@ -662,8 +662,16 @@ class MigrationManager:
         version and of the releases before it (#73), from Patches/staged/ of
         the branch checked out."""
         repo = self._repo
-        for patch_id, _ in repo.release_manager.get_release_context_patches(version):
-            repo.patch_manager.apply_patch_files(patch_id, repo.model, status="staged")
+        context = repo.release_manager.get_release_context_patches(version)
+        patch_manager = repo.patch_manager
+        # Since 2.1 (#93), the staged patches of an earlier release are on
+        # its branch only.
+        patch_manager._staged_sources = patch_manager._staged_from_release_branches(context)
+        try:
+            for patch_id, _ in context:
+                patch_manager.apply_patch_files(patch_id, repo.model, status="staged")
+        finally:
+            patch_manager._release_staged_sources()
 
     def _create_migration_commit_message(
         self,

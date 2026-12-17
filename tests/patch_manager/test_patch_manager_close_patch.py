@@ -46,6 +46,7 @@ def patch_manager(tmp_path):
 
     # Mock Repo
     repo = Mock(spec=Repo)
+    repo.state_is_shared = False  # the merge before 2.1; since 2.1 (#93): e2e
     repo.base_dir = str(base_dir)
     repo.releases_dir = str(releases_dir)
 

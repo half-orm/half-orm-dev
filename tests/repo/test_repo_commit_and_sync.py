@@ -113,7 +113,8 @@ class TestRepoCommitAndSync:
             removed_files=None,
             defer_push=False,
             modified_branches=None,
-            moved_paths=None
+            moved_paths=None,
+            patch_branch=None
         )
 
     def test_commit_and_sync_reason_extraction_with_period(self, mock_repo):

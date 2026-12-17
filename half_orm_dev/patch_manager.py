@@ -538,6 +538,99 @@ class PatchManager:
         """
         pass
 
+    def _commit_and_sync_merge(self, patch_id: str, version: str, message: str) -> None:
+        """patch merge, before 2.1: the move to Patches/staged/ committed on
+        the release branch and synced, with .hop/, to every active branch;
+        all pushed at the end, or every branch reset."""
+        original_branch = self._repo.hgit.branch
+        modified_branches = []
+        original_shas = {}
+
+        try:
+            # 7a. Save SHA of all active branches for potential rollback
+            branches_status = self._repo.hgit.get_active_branches_status()
+            all_branches = ['ho-prod']
+            all_branches.extend([b['name'] for b in branches_status.get('release_branches', [])])
+            all_branches.extend([b['name'] for b in branches_status.get('patch_branches', [])])
+
+            for branch in all_branches:
+                if self._repo.hgit.branch_exists(branch):
+                    try:
+                        sha = self._repo.hgit._HGit__git_repo.git.rev_parse(branch)
+                        original_shas[branch] = sha
+                    except Exception:
+                        pass
+
+            # 7b. Commit and sync locally (no push yet)
+
+            # Propagate the patch directory along with the release file
+            # that references it. Rebuilding the release context replays
+            # every staged patch, so a branch told "this patch is staged"
+            # needs the files to replay - and needs the stale candidate
+            # copy gone, since it predates whatever the patch became when
+            # it was merged.
+            self._repo.commit_and_sync_to_active_branches(
+                message=message,
+                files=[f"Patches/staged/{patch_id}"],
+                removed_files=[f"Patches/{patch_id}"],
+                defer_push=True,
+                modified_branches=modified_branches
+            )
+
+            # 7c. COMMIT POINT: Push all modified branches atomically
+            for branch in modified_branches:
+                self._repo.push_synced_branch(branch)
+
+        except Exception as e:
+            # ROLLBACK: Reset all branches to original state
+            click.echo(f"⚠️  Transaction failed, rolling back...")
+            for branch, original_sha in original_shas.items():
+                try:
+                    self._repo.hgit.checkout(branch)
+                    self._repo.hgit._HGit__git_repo.git.reset('--hard', original_sha)
+                except Exception as rollback_error:
+                    click.echo(f"  Warning: Failed to rollback {branch}: {rollback_error}")
+
+            # Return to original branch
+            try:
+                self._repo.hgit.checkout(original_branch)
+            except Exception:
+                pass
+
+            raise PatchManagerError(f"Failed to commit/push changes (rolled back): {e}") from e
+
+    def _publish_merge(self, patch_id: str, version: str, release_branch: str,
+                       release_head: str, patch_branch_name: str, message: str) -> None:
+        """patch merge, since 2.1 (#93): the move to Patches/staged/
+        committed on the release branch, published with the release file
+        (ho-state) in one atomic push. Nothing goes to the other branches:
+        patch apply reads the merged patches on the release branch.
+
+        Refused (someone pushed meanwhile): the release branch is reset to
+        release_head, .hop/ to origin/ho-state, and the patch branch
+        checked out again; nothing was published.
+        """
+        from half_orm_dev.git_transaction import GitTransactionError
+        git = self._repo.hgit._HGit__git_repo.git
+        git.add('--all', '--', f"Patches/staged/{patch_id}")
+        git.rm('-r', '-q', '--cached', '--ignore-unmatch', '--', f"Patches/{patch_id}")
+        self._repo.hgit.commit('-m', message)
+        tx = self._repo.transaction()
+        try:
+            tx.update(release_branch, git.rev_parse('HEAD'))
+            self._repo.hop_state.add_to(tx, message.split('\n', 1)[0].replace('[HOP] ', ''))
+            tx.publish(end_on=release_branch)
+        except GitTransactionError as e:
+            git.reset('--hard', release_head)
+            self._repo.hop_state.refresh()
+            try:
+                self._repo.hgit.checkout(patch_branch_name)
+            except GitCommandError:
+                pass
+            raise PatchManagerError(
+                f"Failed to publish the merge of {patch_id} (nothing was published, "
+                f"{release_branch} is unchanged): {e}") from e
+
     def apply_patch_complete_workflow(
         self, patch_id: str, from_dump: Optional[Path] = None
     ) -> dict:
@@ -607,18 +700,25 @@ class PatchManager:
                            if release_version else [])
                 release_patches = [patch for patch, _ in context]
 
-                for patch, version in context:
-                    self._check_staged_patch_available(patch, version)
+                # On a patch branch, the merged patches are read on their
+                # release branch (#93): patch merge copies nothing to the
+                # patch branches any more.
+                self._staged_sources = self._staged_from_release_branches(context)
+                try:
+                    for patch, version in context:
+                        self._check_staged_patch_available(patch, version)
 
-                # Read them from Patches/staged/ explicitly: a branch cut
-                # while one of them was still a candidate may keep an
-                # outdated copy at Patches/{id}, which the
-                # filesystem-first resolution would prefer.
-                for patch in release_patches:
-                    if patch == patch_id:
-                        patch_was_in_release = True
-                    files = self.apply_patch_files(patch, self._repo.model, status="staged")
-                    applied_release_files.extend(files)
+                    # Read them from Patches/staged/ explicitly: a branch cut
+                    # while one of them was still a candidate may keep an
+                    # outdated copy at Patches/{id}, which the
+                    # filesystem-first resolution would prefer.
+                    for patch in release_patches:
+                        if patch == patch_id:
+                            patch_was_in_release = True
+                        files = self.apply_patch_files(patch, self._repo.model, status="staged")
+                        applied_release_files.extend(files)
+                finally:
+                    self._release_staged_sources()
 
                 # If current patch not in release (candidate), apply it now
                 if not patch_was_in_release:
@@ -878,6 +978,11 @@ class PatchManager:
         # (used for moving patches to new locations)
         if status is not None:
             if status == "staged":
+                # Read on its release branch, while patch apply replays the
+                # release context from a patch branch (#93).
+                source = getattr(self, '_staged_sources', {}).get(normalized_patch_id)
+                if source is not None:
+                    return source
                 return self._schema_patches_dir / "staged" / normalized_patch_id
             elif status == "detached":
                 return self._schema_patches_dir / DETACHED_DIR / normalized_patch_id
@@ -2054,67 +2159,16 @@ class PatchManager:
             raise
 
         # 7. ATOMIC TRANSACTION: All commits local, then push all at once
-        # Save current branch and prepare for atomic transaction
-        original_branch = self._repo.hgit.branch
-        modified_branches = []
-        original_shas = {}
-
-        try:
-            # 7a. Save SHA of all active branches for potential rollback
-            branches_status = self._repo.hgit.get_active_branches_status()
-            all_branches = ['ho-prod']
-            all_branches.extend([b['name'] for b in branches_status.get('release_branches', [])])
-            all_branches.extend([b['name'] for b in branches_status.get('patch_branches', [])])
-
-            for branch in all_branches:
-                if self._repo.hgit.branch_exists(branch):
-                    try:
-                        sha = self._repo.hgit._HGit__git_repo.git.rev_parse(branch)
-                        original_shas[branch] = sha
-                    except Exception:
-                        pass
-
-            # 7b. Commit and sync locally (no push yet)
-            # Extract issue number from patch_id (e.g., "123-add-users" -> "123")
-            issue_match = re.match(r'^(\d+)', patch_id)
-            issue_number = issue_match.group(1) if issue_match else None
-            fixes_line = f"\nFixes #{issue_number}." if issue_number else ""
-
-            # Propagate the patch directory along with the release file
-            # that references it. Rebuilding the release context replays
-            # every staged patch, so a branch told "this patch is staged"
-            # needs the files to replay - and needs the stale candidate
-            # copy gone, since it predates whatever the patch became when
-            # it was merged.
-            self._repo.commit_and_sync_to_active_branches(
-                message=f"[HOP] move patch #{patch_id} from candidate to stage %{version}{fixes_line}",
-                files=[f"Patches/staged/{patch_id}"],
-                removed_files=[f"Patches/{patch_id}"],
-                defer_push=True,
-                modified_branches=modified_branches
-            )
-
-            # 7c. COMMIT POINT: Push all modified branches atomically
-            for branch in modified_branches:
-                self._repo.push_synced_branch(branch)
-
-        except Exception as e:
-            # ROLLBACK: Reset all branches to original state
-            click.echo(f"⚠️  Transaction failed, rolling back...")
-            for branch, original_sha in original_shas.items():
-                try:
-                    self._repo.hgit.checkout(branch)
-                    self._repo.hgit._HGit__git_repo.git.reset('--hard', original_sha)
-                except Exception as rollback_error:
-                    click.echo(f"  Warning: Failed to rollback {branch}: {rollback_error}")
-
-            # Return to original branch
-            try:
-                self._repo.hgit.checkout(original_branch)
-            except Exception:
-                pass
-
-            raise PatchManagerError(f"Failed to commit/push changes (rolled back): {e}") from e
+        issue_match = re.match(r'^(\d+)', patch_id)
+        fixes_line = f"\nFixes #{issue_match.group(1)}." if issue_match else ""
+        move_message = f"[HOP] move patch #{patch_id} from candidate to stage %{version}{fixes_line}"
+        if self._repo.state_is_shared:
+            # 2.1 (#93): the release branch and ho-state only, in one push;
+            # nothing is copied to the other branches.
+            self._publish_merge(patch_id, version, release_branch, release_head,
+                                current_branch, move_message)
+        else:
+            self._commit_and_sync_merge(patch_id, version, move_message)
 
         # 8. Rename patch branch ho-patch/X → ho-staged/X (local + remote).
         # The branch is preserved as a reference until production promotion,
@@ -2428,18 +2482,69 @@ class PatchManager:
                 # Cleanup errors are non-critical, just warn
                 click.echo(f"⚠️  Warning: Failed to cleanup temp branch {temp_branch}: {e}")
 
+    def _staged_from_release_branches(self, context) -> Dict[str, Path]:
+        """Since 2.1 (#93), Patches/staged/<id> of each patch of the
+        release context that is not on the branch checked out, read on the
+        branch of its release: patch merge copies it nowhere else. The
+        branch of the release itself (and the validation branch of patch
+        merge, made from it) has them in its working tree.
+
+        The files are extracted to a temporary directory (psql and the
+        Python scripts need files).
+
+        Args:
+            context: [(patch_id, release version), ...]
+
+        Returns:
+            {patch_id: directory of its files}
+        """
+        if not self._repo.state_is_shared:
+            return {}
+        import tempfile
+        git = self._repo.hgit._HGit__git_repo.git
+        current = self._repo.hgit.branch or ''
+        root = Path(tempfile.mkdtemp(prefix='hop-staged-'))
+        sources = {}
+        for patch_id, version in context:
+            path = f"Patches/staged/{patch_id}"
+            if current == f"ho-release/{version}" or (
+                    current.startswith('ho-validate/') and (Path(self._base_dir) / path).is_dir()):
+                continue  # in the working tree
+            for ref in (f"origin/ho-release/{version}", f"ho-release/{version}"):
+                try:
+                    if not git.ls_tree(ref, path):
+                        continue
+                    target = root / version
+                    target.mkdir(exist_ok=True)
+                    archive = subprocess.run(
+                        ['git', 'archive', ref, path], cwd=self._base_dir,
+                        capture_output=True, check=True).stdout
+                    subprocess.run(['tar', '-x', '-C', str(target)],
+                                   input=archive, check=True)
+                    sources[patch_id] = target / 'Patches' / 'staged' / patch_id
+                    break
+                except (GitCommandError, subprocess.CalledProcessError):
+                    continue
+        if not sources:
+            shutil.rmtree(root, ignore_errors=True)
+        return sources
+
+    def _release_staged_sources(self) -> None:
+        "Forget the directories of _staged_from_release_branches(), and remove them."
+        sources, self._staged_sources = getattr(self, '_staged_sources', {}), {}
+        for directory in {path.parents[3] for path in sources.values()}:
+            shutil.rmtree(directory, ignore_errors=True)
+
     def _check_staged_patch_available(self, patch_id: str, version: str) -> None:
         """
         Fail early, and clearly, when a staged patch cannot be replayed.
 
         Rebuilding the release context replays every patch already staged
-        for it, so their directories have to be present. `patch merge`
-        propagates Patches/staged/{id} to every active branch, but a
-        branch cut before that propagation existed - or one that never
-        received it - has the release file saying "staged" and no
-        directory to match. Skipping it silently would rebuild a database
-        missing that patch's tables and validate the current patch
-        against it, so this stops instead and says how to catch up.
+        for it, so their directories have to be present: in the working
+        tree of a release branch, on the release branch itself for a
+        patch branch (#93). Skipping one silently would rebuild a
+        database missing that patch's tables and validate the current
+        patch against it, so this stops instead.
 
         Args:
             patch_id: Staged patch that has to be replayed
@@ -2451,6 +2556,12 @@ class PatchManager:
         if self.get_patch_directory_path(patch_id, "staged").exists():
             return
 
+        if self._repo.state_is_shared and \
+                (self._repo.hgit.branch or '').startswith('ho-patch/'):
+            raise PatchManagerError(
+                f"Patch {patch_id} is staged for release {version}, but "
+                f"Patches/staged/{patch_id}/ is not on ho-release/{version}.\n\n"
+                f"Fetch the origin (git fetch origin), then retry.")
         raise PatchManagerError(
             f"Patch {patch_id} is staged for release {version}, but "
             f"Patches/staged/{patch_id}/ is missing on this branch.\n\n"
@@ -3344,6 +3455,8 @@ class PatchManager:
             message=f"[HOP] detach patch #{patch_id} from release %{version}",
             files=[self._relative(new_path)],
             removed_files=[self._relative(old_path)],
+            # Since 2.1 (#93), of the patch branches only its own, frozen next.
+            patch_branch=f"ho-patch/{patch_id}",
         )
 
         # 7. Freeze the branch: ho-patch/<id> → ho-detached/<id>. Out of the
