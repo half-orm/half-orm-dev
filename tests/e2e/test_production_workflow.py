@@ -354,10 +354,13 @@ class TestProductionReadOnlyGuards:
         assert (prod_project_dir / '.hop' / 'production').exists()
 
     def test_production_marker_in_gitignore(self, production_environment):
-        """install_git_hooks adds .hop/production to .gitignore."""
+        """The production marker is never committed: .hop/ is ignored by the
+        code branches, and production is a local file of ho-state (#92)."""
         prod_project_dir = production_environment['prod_project_dir']
         gitignore = (prod_project_dir / '.gitignore').read_text()
-        assert '.hop/production' in gitignore
+        assert '/.hop/' in gitignore.splitlines()
+        state_ignore = (prod_project_dir / '.hop' / '.gitignore').read_text()
+        assert '/production' in state_ignore.splitlines()
 
     def test_git_commit_blocked_on_production(self, production_environment):
         """pre-commit hook blocks git commit on production server."""

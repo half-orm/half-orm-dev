@@ -22,6 +22,7 @@ _REAL_RELEASE_HOP_VERSION = ReleaseManager.__dict__['_release_hop_version']
 
 def _manager(versions_by_release):
     repo = Mock()
+    repo.state_is_shared = False
     repo.base_dir = '/nowhere'
     mgr = ReleaseManager.__new__(ReleaseManager)
     mgr._repo = repo
@@ -83,6 +84,7 @@ class TestReleaseHopVersion:
     def _mgr(self, show):
         mgr = ReleaseManager.__new__(ReleaseManager)
         mgr._repo = Mock()
+        mgr._repo.state_is_shared = False
         git = mgr._repo.hgit._HGit__git_repo.git
         git.show.side_effect = show
         return mgr, git

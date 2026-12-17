@@ -3587,6 +3587,15 @@ INSERT INTO public.roles (name) VALUES ('admin'), ('user');
                 f"Ensure 'ho-prod' branch exists in the repository."
             ) from e
 
+        # Step 5b: The state of the project (#92): ho-state checked out at
+        # .hop/ (a project from before 2.1 tracks .hop/ on ho-prod).
+        state = HopState(dest_path)
+        if state.origin_sha is not None:
+            try:
+                state.setup()
+            except HopStateError as e:
+                raise RepoError(f"Could not check out ho-state at .hop/: {e}") from e
+
         # Step 7: Load config and setup database
         from half_orm_dev.repo import Config  # Import here to avoid circular imports
         config = Config(dest_path)

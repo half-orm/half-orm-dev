@@ -215,3 +215,13 @@ class TestCloneRepoErrors:
         # Index 3 is the destination path
         dest_path = clone_cmd[3]
         assert dest_path == str(Path('/current/dir') / 'custom_name')
+
+
+@pytest.fixture(autouse=True)
+def _no_state_worktree():
+    """These tests mock subprocess.run: the checkout of ho-state at .hop/
+    (#92) is tested in tests/hop_state and the e2e tests."""
+    from unittest.mock import patch
+    with patch('half_orm_dev.repo.HopState') as state:
+        state.return_value.origin_sha = None
+        yield state

@@ -1327,6 +1327,9 @@ class ReleaseManager:
             self._repo.hgit.fetch_from_origin()
             # Setup production branches (create local tracking for new ho-prod-X.Y.Z branches)
             self._repo.hgit.setup_production_branches()
+            # The release files and schemas: .hop/ brought to origin/ho-state (#92).
+            if self._repo.state_is_shared:
+                self._repo.hop_state.refresh()
         except Exception as e:
             raise ReleaseManagerError(f"Failed to fetch from origin: {e}")
         available_tags = self._get_available_release_tags(allow_rc=allow_rc)
@@ -1974,10 +1977,24 @@ class ReleaseManager:
             git_repo.git.fetch('origin', f'{branch}:refs/remotes/origin/{branch}')
         except Exception:
             pass  # offline, or only known locally: read what is there
-        # A release candidate has no ho-prod-* branch: its tag (#69)
-        for ref in (f'origin/{branch}', branch, f'v{version}'):
+        # Since 2.1 (#92), the configuration is in ho-state: the one of the
+        # commit that recorded the release (its releases/X.Y.Z.txt).
+        # Before, in .hop/config of ho-prod-X.Y.Z; a release candidate has
+        # no ho-prod-* branch: its tag (#69).
+        sources = []
+        if self._repo.state_is_shared:
             try:
-                text = git_repo.git.show(f'{ref}:.hop/config')
+                added = git_repo.git.log(
+                    '--diff-filter=A', '--format=%H', '-1', 'origin/ho-state',
+                    '--', f'releases/{version}.txt').strip()
+            except Exception:
+                added = ''
+            if added:
+                sources.append(f'{added}:config')
+        sources += [f'{ref}:.hop/config' for ref in (f'origin/{branch}', branch, f'v{version}')]
+        for source in sources:
+            try:
+                text = git_repo.git.show(source)
             except Exception:
                 continue
             parser = ConfigParser()
@@ -2033,8 +2050,8 @@ class ReleaseManager:
         ]
         if needed is None:
             lines.append(
-                f"  Release {blocking}: no half_orm_dev version could be read from "
-                f"ho-prod-{blocking}:.hop/config")
+                f"  Release {blocking}: no half_orm_dev version could be read for it "
+                f"(ho-state, or ho-prod-{blocking}:.hop/config)")
             lines.append("  Check that the branch exists on origin and is reachable.")
         else:
             lines.append(f"  Release {blocking} was made with half_orm_dev {needed}")

@@ -22,6 +22,17 @@ fi
 CURRENT_BRANCH=$(git symbolic-ref --short HEAD 2>/dev/null)
 
 # =============================================================================
+# HO-STATE GUARD
+# =============================================================================
+# ho-state, checked out at .hop/, is the state of the project: only
+# half_orm dev writes it, one commit per command.
+if [ "$CURRENT_BRANCH" = "ho-state" ]; then
+    echo "ERROR: ho-state (.hop/) is the state of the project, written by half_orm dev only." >&2
+    echo "       Do not commit in .hop/: run the half_orm dev command that makes the change." >&2
+    exit 1
+fi
+
+# =============================================================================
 # CUSTOM PRE-COMMIT HOOK SUPPORT
 # =============================================================================
 # If a pre-commit-custom script exists in .git/hooks/, execute it first.
