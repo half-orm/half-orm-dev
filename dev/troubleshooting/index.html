@@ -1253,6 +1253,12 @@ to a <code>conftest.py</code> of a subdirectory), then delete the generated file
 next <code>patch apply</code> writes it again.
 Formatters (ruff, black, isort) leave these files alone: they start with
 directives they respect.</p>
+<p><strong>"fixture '…' not found" for a fixture of <code>tests/custom_conftest.py</code></strong>
+With half-orm-dev 2.0.0-a9, in a project whose <code>tests/</code> is a package (it
+has an <code>__init__.py</code>), <code>tests/conftest.py</code> did not import
+<code>tests/custom_conftest.py</code>, and said nothing. Upgrade half-orm-dev: the next
+<code>patch apply</code> (or <code>half_orm dev migrate</code>) rewrites <code>tests/conftest.py</code>, which
+imports it in both cases.</p>
 <h2 id="merging-a-patch">Merging a patch<a class="headerlink" href="#merging-a-patch" title="Permanent link">¶</a></h2>
 <p><strong>"Must be on a patch branch to close."</strong>
 Run <code>patch merge</code> from <code>ho-patch/&lt;id&gt;</code>.</p>
