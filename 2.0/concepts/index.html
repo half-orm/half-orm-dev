@@ -1537,8 +1537,11 @@ write, and none of these tests replaces a relation with a mock: see
 <p>The generated test of a table, <code>tests/&lt;schema&gt;/&lt;table&gt;/test_&lt;schema&gt;_&lt;table&gt;.py</code>,
 and <code>tests/conftest.py</code>, which the tests need, start with directives
 formatters and linters respect, and carry a fingerprint: half-orm-dev
-rewrites them when their template changes, and <code>patch apply</code> stops, naming
-the file, if one was changed by hand. A file written before fingerprints and
+rewrites them when their template changes. A file changed by hand is left as
+it is: the version half-orm-dev writes goes next to it, as <code>&lt;file&gt;.honew</code>
+(never committed), <code>patch apply</code>, <code>migrate</code> and <code>check</code> say so, and
+<code>patch merge</code> refuses the patch until the file is the generated one again
+(see <a href="../troubleshooting/#creating-a-patch">Troubleshooting</a>). A file written before fingerprints and
 never changed since is rewritten, formatting aside, at the first
 <code>patch apply</code> (see <a href="../troubleshooting/#creating-a-patch">Troubleshooting</a>).</p>
 <p>The project's own fixtures go in <code>tests/custom_conftest.py</code>, which
