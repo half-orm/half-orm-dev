@@ -29,6 +29,7 @@ class TestRepoSyncHop:
 
         # Mock Repo instance
         repo = Mock(spec=Repo)
+        repo.state_is_shared = False  # before 2.1: .hop/ on every branch
         repo.base_dir = str(tmp_path)
         repo.model_dir = str(model_dir)
         repo.config = Mock()
@@ -548,6 +549,7 @@ class TestSyncHopStaleAndErrors:
         model_dir.mkdir()
 
         repo = Mock(spec=Repo)
+        repo.state_is_shared = False  # before 2.1: .hop/ on every branch
         repo.base_dir = str(tmp_path)
         repo.model_dir = str(model_dir)
         repo.config = Mock()

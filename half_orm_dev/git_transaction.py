@@ -217,6 +217,10 @@ class GitTransaction:
                 os.unlink(index)
         if parent and tree == self._out('rev-parse', f'{parent}^{{tree}}'):
             return None
+        return self.commit_tree(tree, parent, message)
+
+    def commit_tree(self, tree: str, parent: Optional[str], message: str) -> str:
+        "A commit of tree on top of parent (None: a root commit)."
         args = ['commit-tree', tree, '-m', message]
         if parent:
             args += ['-p', parent]

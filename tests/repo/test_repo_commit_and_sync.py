@@ -23,6 +23,7 @@ class TestRepoCommitAndSync:
 
         # Mock Repo instance
         repo = Mock(spec=Repo)
+        repo.state_is_shared = False  # before 2.1: .hop/ on every branch
         repo.base_dir = str(tmp_path)
         repo.config = Mock()
         repo.config.hop_version = "0.17.0"

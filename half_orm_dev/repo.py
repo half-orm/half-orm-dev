@@ -33,6 +33,7 @@ from half_orm_dev.patch_manager import PatchManager, PatchManagerError
 from half_orm_dev.release_manager import ReleaseManager, ReleaseManagerError
 from half_orm_dev.migration_manager import MigrationManager, MigrationManagerError
 from half_orm_dev.release_file import ReleaseFile, ReleaseFileError
+from half_orm_dev.hop_state import HopState, HopStateError
 from half_orm_dev.file_executor import execute_bootstrap_files
 from half_orm_dev import sync_lock
 from half_orm_dev.release_file import tomli
@@ -345,11 +346,40 @@ class Repo:
         self._initialized = True
         self.__check()
 
+    @staticmethod
+    def _ensure_state_worktree(base_dir) -> None:
+        """In a clone whose .hop/ is not the worktree of ho-state yet (a
+        fresh git clone, a clone that pulled the migration to 2.1), check
+        ho-state out at .hop/, when the project has it (#92)."""
+        if not (os.path.isdir(base_dir) and os.path.exists(os.path.join(base_dir, '.git'))):
+            return
+        try:
+            state = HopState(base_dir)
+            if state.is_worktree() or (state.local_sha is None and state.origin_sha is None):
+                return
+            state.setup()
+        except HopStateError as error:
+            print(f"⚠️  {error}", file=sys.stderr)
+        except OSError:
+            pass
+
+    @property
+    def hop_state(self) -> 'HopState':
+        "The worktree .hop/ of the branch ho-state (#92)."
+        return HopState(self.__base_dir)
+
+    @property
+    def state_is_shared(self) -> bool:
+        """Whether .hop/ is the worktree of ho-state (2.1), rather than a
+        directory tracked by every branch (before the migration)."""
+        return bool(self.__base_dir) and self.hop_state.is_worktree()
+
     @classmethod
     def _find_base_dir(cls):
         """Find the base directory for the current context (same logic as __check)"""
         base_dir = os.path.abspath(os.path.curdir)
         while base_dir:
+            cls._ensure_state_worktree(base_dir)
             conf_file = os.path.join(base_dir, '.hop', 'config')
             if os.path.exists(conf_file):
                 return base_dir
@@ -829,6 +859,12 @@ class Repo:
         # Source branch is the current branch
         source_branch = self.hgit.branch
 
+        # 2.1 (#92): .hop/ is ho-state, shared by all: only the other files
+        # given are copied; with none, there is nothing to do.
+        shared = self.state_is_shared
+        if shared and not (additional_files or removed_files or moved_paths):
+            return result
+
         try:
             target_branches, skipped = self.hop_sync_targets(source_branch)
             result['skipped_branches'].extend(skipped)
@@ -923,8 +959,9 @@ class Repo:
                     for error in self.move_directory_contents(old, new):
                         result['errors'].append(f"{branch}: {error}")
 
-                # Copy .hop/ from source branch
-                self.hgit._HGit__git_repo.git.checkout(source_branch, '--', '.hop/')
+                # Copy .hop/ from source branch (before 2.1)
+                if not shared:
+                    self.hgit._HGit__git_repo.git.checkout(source_branch, '--', '.hop/')
 
                 if additional_files:
                     for file_path in additional_files:
@@ -945,38 +982,40 @@ class Repo:
                             pass
 
                 # Remove files that exist in target but no longer in source
-                try:
-                    target_files_output = self.hgit._HGit__git_repo.git.ls_files('.hop/')
-                    target_files = set(f for f in target_files_output.split('\n') if f.strip())
-                    source_files_output = self.hgit._HGit__git_repo.git.ls_tree('-r', '--name-only', source_branch, '.hop/')
-                    source_files = set(f for f in source_files_output.split('\n') if f.strip())
-                    source_versions = set()
-                    for file_path in source_files:
-                        if file_path.startswith('.hop/releases/'):
-                            filename = file_path.replace('.hop/releases/', '')
-                            match = re.match(r'^(\d+\.\d+\.\d+)[-.]', filename)
-                            if match:
-                                source_versions.add(match.group(1))
-                    safe_to_delete = []
-                    for file_path in target_files - source_files:
-                        if not file_path:
-                            continue
-                        if file_path.startswith('.hop/releases/'):
-                            filename = file_path.replace('.hop/releases/', '')
-                            match = re.match(r'^(\d+\.\d+\.\d+)[-.]', filename)
-                            if match:
-                                if match.group(1) in source_versions:
+                if not shared:  # before 2.1: .hop/ is on the branches
+                    try:
+                        target_files_output = self.hgit._HGit__git_repo.git.ls_files('.hop/')
+                        target_files = set(f for f in target_files_output.split('\n') if f.strip())
+                        source_files_output = self.hgit._HGit__git_repo.git.ls_tree('-r', '--name-only', source_branch, '.hop/')
+                        source_files = set(f for f in source_files_output.split('\n') if f.strip())
+                        source_versions = set()
+                        for file_path in source_files:
+                            if file_path.startswith('.hop/releases/'):
+                                filename = file_path.replace('.hop/releases/', '')
+                                match = re.match(r'^(\d+\.\d+\.\d+)[-.]', filename)
+                                if match:
+                                    source_versions.add(match.group(1))
+                        safe_to_delete = []
+                        for file_path in target_files - source_files:
+                            if not file_path:
+                                continue
+                            if file_path.startswith('.hop/releases/'):
+                                filename = file_path.replace('.hop/releases/', '')
+                                match = re.match(r'^(\d+\.\d+\.\d+)[-.]', filename)
+                                if match:
+                                    if match.group(1) in source_versions:
+                                        safe_to_delete.append(file_path)
+                                else:
                                     safe_to_delete.append(file_path)
                             else:
                                 safe_to_delete.append(file_path)
-                        else:
-                            safe_to_delete.append(file_path)
-                    for file_path in safe_to_delete:
-                        self.hgit._HGit__git_repo.git.rm(file_path)
-                except Exception:
-                    pass
+                        for file_path in safe_to_delete:
+                            self.hgit._HGit__git_repo.git.rm(file_path)
+                    except Exception:
+                        pass
 
-                self.hgit.add('.hop/')
+                if not shared:
+                    self.hgit.add('.hop/')
                 if additional_files:
                     for file_path in additional_files:
                         try:
@@ -1558,16 +1597,32 @@ class Repo:
 
         current_branch = self.hgit.branch
 
-        # Always include .hop/ + any additional files
-        all_files = ['.hop/']
+        # 2.1 (#92): .hop/ is the worktree of ho-state; its changes are
+        # published there, the branches get only the other files.
+        shared = self.state_is_shared
+        all_files = [] if shared else ['.hop/']
         if files:
-            all_files.extend(files)
+            all_files.extend(f for f in files if not (shared and f.startswith('.hop')))
 
         # 1. Stage files
         for file_path in all_files:
             self.hgit.add(file_path)
 
-        # 2. Commit on current branch
+        # 2. Commit on current branch (2.1: only if something besides .hop/ changed)
+        if shared:
+            state_commit = self.hop_state.publish(message)
+            result['state_commit'] = state_commit
+            if not self.hgit.git_repo.git.diff('--cached', '--name-only').strip():
+                self.hgit.update_snapshot()
+                result['sync_result'] = {'synced_branches': [], 'skipped_branches': [], 'errors': []}
+                if files and any(not f.startswith('.hop') for f in files):
+                    result['sync_result'] = self.sync_hop_to_active_branches(
+                        reason=reason or message,
+                        additional_files=[f for f in files if not f.startswith('.hop')],
+                        removed_files=removed_files or None,
+                        defer_push=defer_push, modified_branches=modified_branches,
+                        moved_paths=moved_paths)
+                return result
         commit_hash = self.hgit.commit("-m", message)
         result['commit_hash'] = commit_hash
 
