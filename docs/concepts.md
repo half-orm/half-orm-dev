@@ -147,6 +147,16 @@ The tests run as soon as the project has a `tests/` directory or a test
 configuration file; a failing test blocks the merge. If `pytest` is not
 installed, the merge goes on with a warning.
 
+Before the tests, `patch merge` checks the Python code of the whole
+repository for undefined names (a typo, a missing import, a name half-orm-dev
+removed from the generated modules), with pyflakes: only the errors certain
+to fail at run time, not unused imports nor style. Any one refuses the merge,
+even outside the patch: code committed by `migrate` reaches the branches
+without a merge, and the next merge is where it is caught. The pre-commit
+hook (on the staged files), `patch apply`, `migrate` and `check` show them
+without blocking. A name injected at run time is marked `# noqa: F821` on
+its line.
+
 !!! tip "Test the model first"
 
     A patch writes the model: tables, constraints, foreign keys, triggers.

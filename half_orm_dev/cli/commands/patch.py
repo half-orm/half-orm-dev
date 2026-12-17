@@ -221,6 +221,12 @@ def patch_apply(from_dump: Optional[str]) -> None:
             click.echo("ℹ No Python files generated (no schema changes)")
             click.echo()
 
+        # Undefined names: shown here, refused by patch merge (#77)
+        for line in result.get('undefined_names', []):
+            click.echo(line)
+        if result.get('undefined_names'):
+            click.echo()
+
         # The constraints no test names: a reminder, never a refusal
         for line in result.get('constraints_warning', []):
             click.echo(line)

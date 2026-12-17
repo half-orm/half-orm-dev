@@ -93,6 +93,12 @@
         },
         {
             "@type": "SoftwareApplication",
+            "identifier": "pyflakes",
+            "name": "pyflakes",
+            "runtimePlatform": "Python 3"
+        },
+        {
+            "@type": "SoftwareApplication",
             "identifier": "pytest",
             "name": "pytest",
             "runtimePlatform": "Python 3"

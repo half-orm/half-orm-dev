@@ -354,7 +354,58 @@ class MigrationManager:
             except Exception as e:
                 result['errors'].append(f"Module regeneration after migration failed: {e}")
 
+            if not self._repo.production:
+                self._report_after_migration(current_version, target_version)
+
         return result
+
+    def _report_after_migration(self, current_version: str, target_version: str) -> None:
+        """
+        After the modules are regenerated and committed, on ho-prod: show the
+        undefined names of the code, then run the tests. For information only
+        (#77): the migration is done, `patch merge` refuses undefined names
+        and failing tests.
+        """
+        from half_orm_dev import undefined_names
+        base_dir = self._repo.base_dir
+        try:
+            found = undefined_names.check_repository(base_dir)
+        except Exception as e:  # pylint: disable=broad-except
+            print(f"  ⚠  Could not check the code for undefined names: {e}", file=sys.stderr)
+            found = []
+        if found:
+            print()
+            for line in undefined_names.report(
+                    found, 'Undefined names in the code after the migration '
+                    '(certain to fail at run time):'):
+                print(line)
+            notes = self.get_breaking_changes(current_version, target_version)
+            if notes:
+                versions = ', '.join(note['version'] for note in notes)
+                print(f"  The breaking changes of half-orm-dev {versions} say what changed "
+                      f"(half_orm_dev/migrations/hop/BREAKING_CHANGES-<version>.md).")
+            print("  `patch merge` refuses them: fix them in the next patch.")
+
+        tests_dir = Path(base_dir) / 'tests'
+        if not tests_dir.is_dir():
+            return
+        try:
+            self._repo.restore_database_from_schema()
+            run = subprocess.run(
+                ['pytest', '-q', '--tb=line', '-p', 'no:cacheprovider'],
+                cwd=base_dir, capture_output=True, text=True)
+        except FileNotFoundError:
+            return
+        except Exception as e:  # pylint: disable=broad-except
+            print(f"  ⚠  Could not run the tests after the migration: {e}", file=sys.stderr)
+            return
+        summary = (run.stdout.strip().splitlines() or [''])[-1]
+        if run.returncode in (0, 5):
+            print(f"  ✓ Tests after the migration: {summary}")
+        else:
+            print(f"  ⚠ Tests after the migration fail (for information): {summary}")
+            for line in run.stdout.strip().splitlines()[-15:-1]:
+                print(f"    {line}")
 
     @with_dynamic_branch_lock(lambda self, *args, **kwargs: 'ho-prod')
     def revert_migration(self) -> None:

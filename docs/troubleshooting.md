@@ -78,6 +78,13 @@ git add -A && git commit
 half_orm dev patch merge
 ```
 
+**"Undefined names in the Python code of the repository: the patch is not merged."**
+Each name listed (file and line) fails at run time: a typo, a missing import,
+a name half-orm-dev removed from the generated modules (`MODEL`, before
+2.0.0-a7, see the breaking changes of that version). The check covers the
+whole repository, not only the patch. Fix them on the patch branch, commit,
+merge again. A name injected at run time is marked `# noqa: F821` on its line.
+
 **"Cannot merge patch in release X.Y.Z. Lower release(s) have unmerged patches"**
 Releases reach production in order. Promote the smaller release first, or
 detach its patches.

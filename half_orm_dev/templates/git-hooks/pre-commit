@@ -54,6 +54,24 @@ if [ -x "$CUSTOM_HOOK" ]; then
 fi
 
 # =============================================================================
+# UNDEFINED NAMES (shown, never blocking)
+# =============================================================================
+# The staged Python files are checked for undefined names (a typo, a missing
+# import, a name removed from the generated modules), with the Python that
+# runs half-orm-dev. The commit goes through: `patch merge` refuses them.
+if [ -n "$(git diff --cached --name-only --diff-filter=ACMR -- '*.py')" ]; then
+    HOP_PYTHON=""
+    HALF_ORM_SCRIPT="$(command -v half_orm 2>/dev/null)"
+    if [ -n "$HALF_ORM_SCRIPT" ]; then
+        HOP_PYTHON="$(head -n 1 "$HALF_ORM_SCRIPT" | sed -n 's/^#! *//p' | cut -d' ' -f1)"
+    fi
+    [ -x "$HOP_PYTHON" ] || HOP_PYTHON="$(command -v python3 2>/dev/null)"
+    if [ -n "$HOP_PYTHON" ]; then
+        "$HOP_PYTHON" -m half_orm_dev.undefined_names --staged 2>&1 || true
+    fi
+fi
+
+# =============================================================================
 # HALF-ORM STANDARD CHECKS
 # =============================================================================
 

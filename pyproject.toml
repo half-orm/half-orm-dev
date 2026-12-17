@@ -39,6 +39,7 @@ dependencies = [
     "click",
     "packaging",
     "pydash",
+    "pyflakes",
     "pytest",
     "pytest-asyncio",
     "half-orm>=2.3.0,<3",

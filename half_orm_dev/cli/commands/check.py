@@ -50,6 +50,19 @@ def check(dry_run: bool, verbose: bool) -> None:
         # Display results
         _display_check_results(repo, result, dry_run, verbose)
 
+        # Undefined names in the code: shown, never blocking (#77)
+        if not getattr(repo, 'production', False):
+            from half_orm_dev import undefined_names
+            try:
+                lines = undefined_names.report(
+                    undefined_names.check_repository(repo.base_dir))
+            except Exception:  # pylint: disable=broad-except
+                lines = []
+            if lines:
+                click.echo()
+                for line in lines:
+                    click.echo(line)
+
     except Exception as e:
         click.echo(utils.Color.red(f"❌ Error: {e}"), err=True)
         if verbose:

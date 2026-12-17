@@ -23,8 +23,8 @@ generated from it, and accessed with
   DML. `bootstrap/` is only for what is specific to one instance; it runs
   once, at `clone`.
 - `half_orm dev patch merge` integrates a patch: it replays the release,
-  checks that `patch apply` changes no file, and runs `pytest`. A failing
-  test blocks it.
+  checks that `patch apply` changes no file, that the Python code has no
+  undefined name (pyflakes), and runs `pytest`. Either blocks it.
 - Do not commit on `ho-prod`, and do not edit `.hop/`: half-orm-dev manages
   them.
 

@@ -21,7 +21,7 @@ from git.exc import GitCommandError
 from packaging.version import Version, InvalidVersion
 
 from half_orm import utils
-from half_orm_dev import constraints, modules
+from half_orm_dev import constraints, modules, undefined_names
 from half_orm_dev.release_file import ReleaseFile, ReleaseFileError
 from half_orm_dev.venv_setup import sync_project_venv, VenvSetupError
 from half_orm_dev.file_executor import (
@@ -647,6 +647,8 @@ class PatchManager:
             # Return success
             return {
                 'constraints_warning': self.constraints_warning(release_branch),
+                'undefined_names': undefined_names.report(
+                    undefined_names.check_repository(self._base_dir)),
                 'patch_id': patch_id,
                 'applied_release_files': applied_release_files,
                 'applied_current_files': applied_current_files,
@@ -2449,7 +2451,13 @@ class PatchManager:
                     f"Failed to run patch apply during validation: {e}"
                 )
 
-            # 4. Run tests
+            # 4. Undefined names: refused, like failing tests (#77)
+            found = undefined_names.check_repository(self._repo.base_dir)
+            if found:
+                raise PatchManagerError(str(undefined_names.UndefinedNamesError(found)))
+            click.echo(f"  • {utils.Color.green('✓')} No undefined names")
+
+            # 5. Run tests
             self._run_tests_if_available()
 
             # A reminder, never a refusal: the constraints no test names.
