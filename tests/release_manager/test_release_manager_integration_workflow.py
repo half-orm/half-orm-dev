@@ -110,6 +110,7 @@ class TestReleaseIntegrationWorkflow:
         tx.blob.return_value = ('100644', 'blob-sha')
         tx.commit.return_value = 'new-prod-sha'
         repo.transaction = Mock(return_value=tx)
+        repo.state_is_shared = False  # before 2.1: the release file on ho-prod
 
         result = rel_mgr.create_release("minor")
 
@@ -128,6 +129,28 @@ class TestReleaseIntegrationWorkflow:
         assert result == {'version': '0.1.0', 'branch': 'ho-release/0.1.0',
                           'patches_file': '.hop/releases/0.1.0-patches.toml'}
 
+    def test_new_release_with_the_shared_state(self, release_manager, mock_hgit_complete):
+        """2.1 (#92): the release file is written in .hop/ (ho-state); one
+        push creates the release branch on ho-prod as it is and publishes
+        the commit of ho-state."""
+        rel_mgr, repo, temp_dir, releases_dir = release_manager
+        repo.hgit = mock_hgit_complete
+        mock_hgit_complete.branch_exists.side_effect = lambda branch: branch == "ho-prod"
+        rel_mgr._calculate_next_version = Mock(return_value="0.1.0")
+        tx = Mock()
+        tx.local_sha.return_value = 'prod-sha'
+        repo.transaction = Mock(return_value=tx)
+        repo.state_is_shared = True
+
+        result = rel_mgr.create_release("minor")
+
+        assert (releases_dir / "0.1.0-patches.toml").read_text() == '[patches]\n'
+        tx.commit.assert_not_called()
+        tx.create.assert_called_once_with('ho-release/0.1.0', 'prod-sha')
+        repo.hop_state.add_to.assert_called_once_with(tx, 'release create 0.1.0')
+        tx.publish.assert_called_once_with(end_on='ho-release/0.1.0')
+        assert result['branch'] == 'ho-release/0.1.0'
+
     def test_a_refused_push_is_a_release_manager_error(self, release_manager, mock_hgit_complete):
         from half_orm_dev.git_transaction import PushRefusedError
         from half_orm_dev.release_manager import ReleaseManagerError
@@ -138,6 +161,7 @@ class TestReleaseIntegrationWorkflow:
         tx = Mock()
         tx.publish.side_effect = PushRefusedError("someone pushed in between", [], True)
         repo.transaction = Mock(return_value=tx)
+        repo.state_is_shared = False
         with pytest.raises(ReleaseManagerError, match="Release 0.1.0 not created: someone pushed"):
             rel_mgr.create_release("minor")
 

@@ -146,6 +146,11 @@ def with_dynamic_branch_lock(branch_getter, timeout_minutes: int = 30, sync_hop:
                 sync_errors = []
                 if not sync_hop:
                     return result
+                if repo.state_is_shared:
+                    # 2.1 (#92): .hop/ is ho-state; what the method changed in
+                    # it and did not publish yet is published now.
+                    repo.hop_state.publish(_command_line(func))
+                    return result
                 try:
                     sync_result = repo.sync_hop_to_active_branches(
                         reason=f"{func.__name__}"

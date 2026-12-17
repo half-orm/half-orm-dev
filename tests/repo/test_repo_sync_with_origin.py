@@ -18,6 +18,7 @@ from half_orm_dev.repo import OutdatedHalfORMDevError, Repo, RepoError
 
 def _repo(sync_result, required='2.0.0a6', installed='2.0.0a6'):
     repo = Mock(spec=Repo)
+    repo.state_is_shared = False  # before 2.1: .hop/ on every branch
     repo._Repo__base_dir = '/nowhere'
     repo.hgit = Mock()
     repo.hgit.sync_active_branches.return_value = {
@@ -116,6 +117,7 @@ class TestLockOrder:
     def test_checks_lock_sync_then_method(self, tmp_path):
         calls = []
         repo = Mock()
+        repo.state_is_shared = False  # before 2.1: .hop/ on every branch
         repo.base_dir = str(tmp_path)
         (tmp_path / '.git').mkdir()
         repo.check_ready_to_change_origin.side_effect = lambda: calls.append('check')
@@ -141,6 +143,7 @@ class TestLockOrder:
 
     def test_lock_released_when_the_sync_refuses(self, tmp_path):
         repo = Mock()
+        repo.state_is_shared = False  # before 2.1: .hop/ on every branch
         repo.base_dir = str(tmp_path)
         (tmp_path / '.git').mkdir()
         repo.hgit.acquire_branch_lock.return_value = 'lock-ho-prod-1'

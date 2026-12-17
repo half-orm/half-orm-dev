@@ -30,6 +30,7 @@ class TestInitGitCentricProjectWithGitOrigin:
     def mock_environment(self):
         """Mock environment for init_git_centric_project tests."""
         with patch('half_orm_dev.repo.HGit') as mock_hgit, \
+             patch('half_orm_dev.repo.HopState') as mock_hop_state, \
              patch('half_orm_dev.repo.Database') as mock_db, \
              patch('half_orm.model.Model') as mock_model, \
              patch('half_orm_dev.modules.generate') as mock_generate, \

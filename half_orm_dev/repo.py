@@ -1138,8 +1138,10 @@ class Repo:
                         files[path.name] = path.read_text(encoding='utf-8')
         else:
             git = self.hgit._HGit__git_repo.git
+            # ho-state has the release files at its root (#92).
+            prefix = 'releases/' if ref.endswith('ho-state') else '.hop/releases/'
             try:
-                names = git.ls_tree('--name-only', ref, '.hop/releases/').splitlines()
+                names = git.ls_tree('--name-only', ref, prefix).splitlines()
             except GitCommandError:
                 return {}
             for name in names:
@@ -1173,7 +1175,9 @@ class Repo:
         """Dead patch branches, for HGit.sync_active_branches: what the
         origin says (ho-prod's .hop/ just fetched), and what this clone
         already knows (#82)."""
-        dead = self.dead_patch_branches('origin/ho-prod')
+        # Before 2.1, ho-prod's .hop/; since, ho-state (#92).
+        ref = 'origin/ho-state' if self.state_is_shared else 'origin/ho-prod'
+        dead = self.dead_patch_branches(ref)
         for branch, reason in self.dead_patch_branches().items():
             dead.setdefault(branch, reason)
         return dead
@@ -1509,6 +1513,14 @@ class Repo:
                 "A ho-patch/* branch that has diverged: git checkout <branch> && git pull --rebase.\n"
                 "See Troubleshooting in the documentation."
             )
+
+        # The state: .hop/ brought to origin/ho-state (#92). What a command
+        # left in it without publishing it is dropped.
+        if self.state_is_shared:
+            try:
+                self.hop_state.refresh()
+            except HopStateError as error:
+                raise RepoError(f"Cannot bring .hop/ up to date with origin/ho-state: {error}")
 
         # The rollback of a failed command restores the branches as they are
         # now, up to date, not as they were when the command started.
@@ -2927,6 +2939,12 @@ INSERT INTO public.roles (name) VALUES ('admin'), ('user');
         """
         # Delegate to existing hgit.HGit.init
         self.hgit = HGit().init(self.__base_dir, self.__config.git_origin)
+        # The state of the project (#92): ho-state, from the files written
+        # in .hop/, checked out at .hop/.
+        try:
+            HopState(self.__base_dir).create_from_directory('[HOP] Initial state (release: 0.0.0)')
+        except Exception as error:
+            utils.error(f'Could not create the branch ho-state: {error}\n', exit_code=1)
 
     def _generate_template_files(self):
         """

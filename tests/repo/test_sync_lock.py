@@ -93,6 +93,7 @@ class TestCheckReadyToChangeOrigin:
     def repo(self, tmp_path):
         (tmp_path / '.git').mkdir()
         r = Mock(spec=Repo)
+        r.state_is_shared = False  # before 2.1: .hop/ on every branch
         r.base_dir = str(tmp_path)
         r.hgit = Mock()
         r.check_ready_to_change_origin = Repo.check_ready_to_change_origin.__get__(r, Repo)
@@ -123,6 +124,7 @@ class TestCommandWithIncompleteSync:
 
     def _manager(self, tmp_path, git_repo, sync):
         repo = Mock()
+        repo.state_is_shared = False  # before 2.1: .hop/ on every branch
         repo.base_dir = str(tmp_path)
         repo.hgit._HGit__git_repo = git_repo
         repo.hgit.acquire_branch_lock.return_value = LOCK_TAG
@@ -174,6 +176,7 @@ class TestRecoveryPlan:
 
     def test_push_clean_up_missing_or_dead(self, tmp_path, git_repo):
         r = Mock(spec=Repo)
+        r.state_is_shared = False  # before 2.1: .hop/ on every branch
         r.base_dir = str(tmp_path)
         r.hgit = Mock()
         r.hgit._HGit__git_repo = git_repo

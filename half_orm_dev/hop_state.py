@@ -190,6 +190,37 @@ class HopState:
 
     # ── creating ─────────────────────────────────────────────────────────
 
+    def _directory_changes(self, tx) -> Dict[str, tuple]:
+        "The files of .hop/ (but the local ones), as (mode, object) entries."
+        files = {}
+        for root, dirs, names in os.walk(self.path):
+            rel_root = os.path.relpath(root, self.path)
+            if rel_root == '.':
+                dirs[:] = [d for d in dirs if d not in LOCAL_FILES and d != '.git']
+                names = [n for n in names if n not in LOCAL_FILES and n != '.git']
+            for name in names:
+                full = os.path.join(root, name)
+                rel = os.path.normpath(os.path.join(rel_root, name)).replace(os.sep, '/')
+                if os.path.islink(full):
+                    mode, obj = tx.blob(os.readlink(full))
+                    files[rel] = ('120000', obj)
+                else:
+                    with open(full, 'rb') as file_:
+                        files[rel] = tx.blob(file_.read())
+        return files
+
+    def create_from_directory(self, message: str) -> str:
+        """Create ho-state on the origin from the files of .hop/ (a new
+        project), then check it out at .hop/. Returns the commit."""
+        from half_orm_dev.git_transaction import GitTransaction
+        tx = GitTransaction(self.base_dir)
+        changes = self.initial_changes(tx, self._directory_changes(tx))
+        commit = tx.commit(None, message, changes)
+        tx.create(BRANCH, commit)
+        tx.publish()
+        self.setup()
+        return commit
+
     @staticmethod
     def initial_changes(tx, files: Dict[str, object]) -> Dict[str, tuple]:
         """The tree of a new ho-state: files ({path: content or (mode,

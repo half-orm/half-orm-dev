@@ -13,9 +13,6 @@ dist
 .pdbrc
 Backups
 __pycache__
-.hop/alt_config
-.hop/local_config
-.hop/backups/
-.hop/production
-.hop/.fetching
+# The state of the project: the branch ho-state, checked out at .hop/
+/.hop/
 .half_orm_cli

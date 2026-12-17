@@ -181,3 +181,31 @@ def test_the_code_branches_do_not_see_hop(clone):
     (clone / '.hop' / 'releases' / 'x.toml').write_text('x\n')
     assert _git(clone, 'status', '--porcelain') == ''
     assert os.path.isfile(clone / '.hop' / '.git')
+
+
+def test_create_from_directory(tmp_path):
+    """A new project: ho-state made of the files of .hop/, the local ones aside."""
+    origin = tmp_path / 'new.git'
+    _git(tmp_path, 'init', '-q', '--bare', '-b', 'ho-prod', str(origin))
+    p = _clone(tmp_path, origin, 'p')
+    (p / '.gitignore').write_text('/.hop/\n')
+    _git(p, 'add', '.')
+    _git(p, 'commit', '-q', '-m', 'init')
+    _git(p, 'push', '-q', 'origin', 'HEAD:ho-prod')
+    hop = p / '.hop'
+    (hop / 'model').mkdir(parents=True)
+    (hop / 'model' / 'schema-0.0.0.sql').write_text('-- schema\n')
+    os.symlink('schema-0.0.0.sql', hop / 'model' / 'schema.sql')
+    (hop / 'config').write_text('[halfORM]\n')
+    (hop / 'local_config').write_text('[local]\n')
+
+    HopState(p).create_from_directory('init')
+
+    assert HopState(p).is_worktree()
+    names = _git(origin, 'ls-tree', '-r', '--name-only', BRANCH).splitlines()
+    assert sorted(names) == ['.gitignore', 'README.md', 'config',
+                             'model/schema-0.0.0.sql', 'model/schema.sql']
+    assert _git(origin, 'ls-tree', BRANCH, 'model/schema.sql').startswith('120000')
+    assert os.path.islink(hop / 'model' / 'schema.sql')
+    assert (hop / 'local_config').read_text() == '[local]\n'
+    assert _git(hop, 'status', '--porcelain') == ''

@@ -2454,6 +2454,18 @@ class ReleaseManager:
         try:
             tx = self._repo.transaction()
             prod = tx.local_sha('ho-prod')
+            if self._repo.state_is_shared:
+                # 2.1 (#92): the release file goes to ho-state; the release
+                # branch is ho-prod as it is.
+                release_file.create_empty()
+                tx.create(release_branch, prod)
+                try:
+                    self._repo.hop_state.add_to(tx, f"release create {version}")
+                    tx.publish(end_on=release_branch)
+                except GitTransactionError:
+                    self._repo.hop_state.refresh()
+                    raise
+                return {'version': version, 'branch': release_branch, 'patches_file': path}
             new_prod = tx.commit(
                 prod, f"[HOP] Create release %{version} branch and patches file",
                 {path: tx.blob(ReleaseFile.empty_content())})

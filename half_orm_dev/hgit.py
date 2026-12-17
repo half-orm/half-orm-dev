@@ -1629,8 +1629,8 @@ class HGit:
         switched_to = None
 
         for branch in local_branches:
-            # Skip ho-prod (always keep)
-            if branch == 'ho-prod':
+            # Skip ho-prod and ho-state (always keep)
+            if branch in ('ho-prod', 'ho-state'):
                 skipped.append((branch, 'protected branch'))
                 continue
 
@@ -2024,6 +2024,9 @@ class HGit:
         for branch in remote_branch_names:
             if branch in dead:
                 skipped.append((branch, f'dead: {dead[branch]}'))
+                continue
+            if branch == 'ho-state':
+                # Checked out at .hop/: brought up to date by HopState.refresh (#92).
                 continue
             if branch in local_branches:
                 # Branch exists locally - check sync status
