@@ -22,9 +22,14 @@
 ## What is half-orm-dev?
 
 - **Patches in Git**: each database change is a patch, developed on its own branch, grouped into semantically versioned releases
-- **Tests block integration**: `patch merge` applies the whole release and runs the tests; if they fail, nothing is merged
+- **Tests block integration**: `patch merge` applies the whole release and runs the tests; if they fail, nothing is merged. A patch first tests its model: the constraints it adds, refused as they should be
 - **Code generation**: halfORM classes regenerated from the schema
 - **Safe deployments**: sequential upgrades with backups, no superuser privileges required
+
+The code you write in the generated classes follows the
+[halfORM good practices](https://half-orm.github.io/half-orm/latest/good-practices/): business code in the relation
+classes, no repository layer, rules about the data in the schema. New
+projects give them to coding assistants in an `AGENTS.md`.
 
 ## Installation
 

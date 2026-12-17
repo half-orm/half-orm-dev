@@ -133,33 +133,57 @@ go in the `Fkeys` of the class zone, which starts empty: the docstring of a
 table with foreign keys lists them, ready to copy. A business predicate goes on the
 class of the relation it constrains, not in a service or a repository: see
 [Delete Your Repository Layer](https://half-orm.github.io/half-orm/latest/essays/predicate-locality/)
-on predicate locality. The columns are those of the docstring; how to query
+on predicate locality, and the
+[halfORM good practices](https://half-orm.github.io/half-orm/latest/good-practices/) for the
+other habits to leave at the door. The columns are those of the docstring; how to query
 and modify a table is the subject of the
 [halfORM documentation](https://half-orm.github.io/half-orm/latest/).
 
 `patch apply` also generated a test, `tests/blog/author/test_blog_author.py`.
-Yours go next to it. Tests run on the development database: a test that
-writes must clean up behind it, or the next run finds its rows there.
+Yours go next to it.
+
+!!! tip "Test the model first"
+
+    The SQL of the patch is the model: it says which rows the database
+    accepts. Its constraints are tested now, with the patch that writes
+    them, and without any business code: a row that breaks one is refused,
+    by that constraint. These tests run against the database, not against
+    mocks; a unit test that replaces a relation with a mock tests how the
+    code calls halfORM, and passes whatever the schema says. Business code
+    does not check again what the database guarantees: it only translates
+    the refusal. See
+    [Testing a halfORM project](https://half-orm.github.io/half-orm/latest/guides/testing/).
+
+The patch says that an author has a name, and that two authors cannot share
+one:
 
 ```bash
-cat > tests/blog/author/test_blog_author_methods.py << 'EOF'
-import pytest
+cat > tests/blog/author/test_blog_author_model.py << 'EOF'
+from half_orm.testing import rejected, rollback
+
+from blog import MODEL
 from blog.blog.author import Author
 
 
-@pytest.fixture
-def alice():
-    """An author, deleted after the test: the database stays as it was."""
-    author = Author(name='alice').ho_insert()
-    yield author
-    Author(id=author['id']).ho_delete()
+def test_two_authors_cannot_share_a_name():
+    with rollback(MODEL):
+        Author(name='alice').ho_insert()
+        with rejected(MODEL, constraint='author_name_key'):
+            Author(name='alice').ho_insert()
 
 
-def test_author_is_unique_by_name(alice):
-    assert Author(name='alice').ho_count() == 1
+def test_an_author_has_a_name():
+    with rollback(MODEL):
+        with rejected(MODEL, kind='not_null', column='name'):
+            Author().ho_insert()
 EOF
 pytest
 ```
+
+`rollback` runs the block in a transaction that is undone at the end: tests
+run on the development database, which stays as it was. `rejected` fails
+unless the block is refused by the constraint named (`half_orm.testing`,
+halfORM 2.3.0). Drop the `UNIQUE` of the patch, and the first test fails.
 
 Commit the work on the patch branch:
 

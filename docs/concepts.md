@@ -147,6 +147,18 @@ The tests run as soon as the project has a `tests/` directory or a test
 configuration file; a failing test blocks the merge. If `pytest` is not
 installed, the merge goes on with a warning.
 
+!!! tip "Test the model first"
+
+    A patch writes the model: tables, constraints, foreign keys, triggers.
+    The SQL says everything about what the database accepts, so its
+    constraints are tested with the patch that writes them, without any
+    business code: a row that breaks one is refused, a valid row goes
+    through. Since `patch merge` runs the tests, a later patch that weakens
+    a constraint breaks them. Then come the predicates and the methods that
+    write, and none of these tests replaces a relation with a mock: see
+    [Testing a halfORM project](https://half-orm.github.io/half-orm/latest/guides/testing/) and
+    [Get started](get-started.md#write-the-change).
+
 ## The project's Python
 
 The `.py` files of the patches and of `bootstrap/` run with the project's
@@ -168,7 +180,9 @@ keeping only what is between the `PLACE YOUR CODE` marks, or at the end of
 the file (see [Get started](get-started.md#write-the-change)). Business code
 goes there, by [predicate locality](https://half-orm.github.io/half-orm/latest/essays/predicate-locality/):
 a business predicate is a method of the class of the relation it
-constrains, not of a service or a repository.
+constrains, not of a service or a repository. The
+[halfORM good practices](https://half-orm.github.io/half-orm/latest/good-practices/) give the other rules,
+one line each.
 
 The zone at the top of the class holds its attributes. A new module starts
 there with an empty `Fkeys`: the aliases of the foreign keys go in it,

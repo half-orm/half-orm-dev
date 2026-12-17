@@ -55,6 +55,9 @@ On a production server, `half_orm dev clone <git_origin> --production`, then
 └── CLAUDE.md                   # Imports AGENTS.md for Claude Code
 ```
 
+The code written in `{package_name}/` follows the
+[halfORM good practices](https://half-orm.github.io/half-orm/latest/good-practices/), summed up in `AGENTS.md`.
+
 ---
 
 ## ⚡ Async Usage

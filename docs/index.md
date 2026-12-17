@@ -37,7 +37,9 @@ the package generated from it, with Git as the only source of truth.
   the Python classes.
 - **Tests guard the release**: `patch merge` replays the release with the
   patch on a temporary branch and runs the tests; if they fail, nothing is
-  merged.
+  merged. The first tests of a patch are those of its model: the
+  constraints it adds, refused as they should be
+  ([Concepts](concepts.md#tests-block-integration)).
 - **Production is upgraded release by release**, on the existing data, after
   a snapshot or a backup, with `upgrade` and `rollback`.
 - **Teams share one origin repository**: patch numbers are reserved there,
@@ -47,6 +49,15 @@ the package generated from it, with Git as the only source of truth.
 
 [Get started](get-started.md) walks through a first project. The ideas behind
 it are in [Concepts](concepts.md); every command is in [Commands](commands.md).
+
+!!! tip "Writing the code of a project"
+
+    half-orm-dev generates the classes; what you write in them follows the
+    [halfORM good practices](https://half-orm.github.io/half-orm/latest/good-practices/): business code in the
+    relation classes, no repository layer, rules about the data in the
+    schema and tested there. `init` gives them to coding assistants in the
+    project's `AGENTS.md` (see
+    [Instructions for coding assistants](concepts.md#instructions-for-coding-assistants)).
 
 ## Installation
 
@@ -66,7 +77,8 @@ available there.
 ## Getting help
 
 - **Issues**: [GitHub Issues](https://github.com/half-orm/half-orm-dev/issues)
-- **halfORM**: [halfORM documentation](https://half-orm.github.io/half-orm/latest/)
+- **halfORM**: [halfORM documentation](https://half-orm.github.io/half-orm/latest/),
+  and its [good practices](https://half-orm.github.io/half-orm/latest/good-practices/) for the code of a project
 
 ## License
 
