@@ -33,7 +33,7 @@ projects give them to coding assistants in an `AGENTS.md`.
 
 ## Installation
 
-Python 3.11+, PostgreSQL 13+, Git.
+Python 3.11+, PostgreSQL 13+, Git 2.38+.
 
 ```bash
 pip install half-orm-dev

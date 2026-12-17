@@ -51,6 +51,11 @@ class ReleaseFile:
         self.releases_dir = Path(releases_dir)
         self.file_path = self.releases_dir / f"{version}-patches.toml"
 
+    @staticmethod
+    def empty_content() -> bytes:
+        "The content of an empty release file."
+        return tomli_w.dumps({"patches": {}}).encode()
+
     def create_empty(self) -> None:
         """
         Create empty TOML file with [patches] section.

@@ -14,6 +14,7 @@ half_orm_dev/
 │   └── commands/         # one module per command or group (patch, release, ...)
 ├── repo.py               # Repo: the repository, its config, .hop/ sync, hooks
 ├── hgit.py               # HGit: Git operations, locks, mirror detection
+├── git_transaction.py    # GitTransaction: commits off the working tree, one atomic push
 ├── patch_manager.py      # PatchManager: patch create/apply/merge/detach/attach
 ├── release_manager.py    # ReleaseManager: releases, promotion, upgrade, rollback
 ├── release_file.py       # ReleaseFile: X.Y.Z-patches.toml
@@ -62,6 +63,16 @@ It also owns what spans the whole repository:
   `Patches/staged/<id>`) from the current branch to every active branch,
   commit there and push. A file `.git/hop-sync-lock` marks a sync in progress;
   if it survives a crash, every command stops until `half_orm dev recover`.
+- **Atomic writes** (#84, step by step): `transaction()` returns a
+  `GitTransaction` (`git_transaction.py`), which builds commits off the
+  working tree (temporary index, `commit-tree`), collects the ref updates
+  with the value each must have on the origin, publishes them in one
+  `git push --atomic` with `--force-with-lease` on every ref, then updates
+  the local refs in one `update-ref --stdin` transaction. `add_hop_sync()`
+  adds to it the `.hop/` sync of the active branches (`hop_sync_targets()`,
+  `hop_copy_changes()`: the rules of `sync_hop_to_active_branches()`).
+  `release create` uses it (#87); a method that publishes its own sync is
+  decorated with `with_dynamic_branch_lock(..., sync_hop=False)`.
 - **Database restore**: `restore_database_from_schema()` drops the user
   schemas and loads `.hop/model/schema.sql` and its `data-X.Y.Z.sql` with
   `psql`, in one transaction.

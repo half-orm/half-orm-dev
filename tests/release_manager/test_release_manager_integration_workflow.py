@@ -97,33 +97,49 @@ class TestReleaseIntegrationWorkflow:
     """Test the new workflow with release branches for patch integration."""
 
     def test_new_release_creates_branch(self, release_manager, mock_hgit_complete):
-        """Test that 'release create' creates a release branch."""
+        """'release create' publishes in one transaction (#87): ho-prod with
+        the empty release file, the release branch created from it, the
+        .hop/ sync of the active branches; then ends on the release branch.
+        Nothing is written in the working tree before the push."""
         rel_mgr, repo, temp_dir, releases_dir = release_manager
         repo.hgit = mock_hgit_complete
         mock_hgit_complete.branch_exists.side_effect = lambda branch: branch == "ho-prod"
-
-        # Mock version calculation
         rel_mgr._calculate_next_version = Mock(return_value="0.1.0")
+        tx = Mock()
+        tx.local_sha.return_value = 'prod-sha'
+        tx.blob.return_value = ('100644', 'blob-sha')
+        tx.commit.return_value = 'new-prod-sha'
+        repo.transaction = Mock(return_value=tx)
 
-        # Create new release
         result = rel_mgr.create_release("minor")
 
-        # Should create branch ho-release/0.1.0 from ho-prod
-        mock_hgit_complete.create_branch.assert_called_once_with(
-            "ho-release/0.1.0",
-            from_branch="ho-prod"
-        )
+        message = tx.commit.call_args.args[1]
+        assert tx.commit.call_args.args[0] == 'prod-sha'
+        assert '0.1.0' in message
+        assert tx.commit.call_args.args[2] == {
+            '.hop/releases/0.1.0-patches.toml': ('100644', 'blob-sha')}
+        tx.blob.assert_called_once_with(b'[patches]\n')
+        tx.update.assert_called_once_with('ho-prod', 'new-prod-sha')
+        tx.create.assert_called_once_with('ho-release/0.1.0', 'new-prod-sha')
+        repo.add_hop_sync.assert_called_once_with(tx, 'ho-prod', 'new-prod-sha', 'new release 0.1.0')
+        tx.publish.assert_called_once_with(end_on='ho-release/0.1.0')
+        mock_hgit_complete.push_branch.assert_not_called()
+        assert not (releases_dir / "0.1.0-patches.toml").exists()
+        assert result == {'version': '0.1.0', 'branch': 'ho-release/0.1.0',
+                          'patches_file': '.hop/releases/0.1.0-patches.toml'}
 
-        # Should push the branch
-        assert call("ho-release/0.1.0") in mock_hgit_complete.push_branch.call_args_list
-
-        # Should create empty TOML patches file
-        patches_file = releases_dir / "0.1.0-patches.toml"
-        assert patches_file.exists()
-
-        # Should return version
-        assert result['version'] == "0.1.0"
-        assert result['branch'] == "ho-release/0.1.0"
+    def test_a_refused_push_is_a_release_manager_error(self, release_manager, mock_hgit_complete):
+        from half_orm_dev.git_transaction import PushRefusedError
+        from half_orm_dev.release_manager import ReleaseManagerError
+        rel_mgr, repo, _, _ = release_manager
+        repo.hgit = mock_hgit_complete
+        mock_hgit_complete.branch_exists.side_effect = lambda branch: branch == "ho-prod"
+        rel_mgr._calculate_next_version = Mock(return_value="0.1.0")
+        tx = Mock()
+        tx.publish.side_effect = PushRefusedError("someone pushed in between", [], True)
+        repo.transaction = Mock(return_value=tx)
+        with pytest.raises(ReleaseManagerError, match="Release 0.1.0 not created: someone pushed"):
+            rel_mgr.create_release("minor")
 
     @pytest.mark.parametrize("existing", ["patches_file", "local_branch", "remote_branch"])
     def test_create_release_refuses_a_level_already_in_preparation(

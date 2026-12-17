@@ -71,7 +71,7 @@ def _branches_left(repo, errors) -> list:
     return left
 
 
-def with_dynamic_branch_lock(branch_getter, timeout_minutes: int = 30):
+def with_dynamic_branch_lock(branch_getter, timeout_minutes: int = 30, sync_hop: bool = True):
     """
     Decorator to protect methods with a dynamic branch lock.
 
@@ -82,6 +82,8 @@ def with_dynamic_branch_lock(branch_getter, timeout_minutes: int = 30):
     Args:
         branch_getter: Callable that takes (self, *args, **kwargs) and returns branch name
         timeout_minutes: Lock timeout in minutes (default: 30)
+        sync_hop: sync .hop/ after the method. False for a method that
+            publishes its .hop/ sync itself, in its atomic push (#87).
 
     Usage:
         def _get_release_branch(self, patch_id, *args, **kwargs):
@@ -142,6 +144,8 @@ def with_dynamic_branch_lock(branch_getter, timeout_minutes: int = 30):
 
                 # After success, sync .hop/ from current branch to all other active branches
                 sync_errors = []
+                if not sync_hop:
+                    return result
                 try:
                     sync_result = repo.sync_hop_to_active_branches(
                         reason=f"{func.__name__}"

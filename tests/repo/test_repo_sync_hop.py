@@ -44,6 +44,7 @@ class TestRepoSyncHop:
 
         # Bind the real method to the mock
         repo.sync_hop_to_active_branches = Repo.sync_hop_to_active_branches.__get__(repo, Repo)
+        repo.hop_sync_targets = Repo.hop_sync_targets.__get__(repo, Repo)
         repo.push_synced_branch = Repo.push_synced_branch.__get__(repo, Repo)
         repo.dead_patch_branches = Mock(return_value={})
 
@@ -558,6 +559,7 @@ class TestSyncHopStaleAndErrors:
         repo.hgit._HGit__git_repo.git.rev_parse.side_effect = GitCommandError('rev-parse', 1)
         repo.hgit.is_branch_synced = Mock(return_value=(True, "synced"))
         repo.sync_hop_to_active_branches = Repo.sync_hop_to_active_branches.__get__(repo, Repo)
+        repo.hop_sync_targets = Repo.hop_sync_targets.__get__(repo, Repo)
         repo.push_synced_branch = Repo.push_synced_branch.__get__(repo, Repo)
         repo.dead_patch_branches = Mock(return_value={})
         return repo, tmp_path

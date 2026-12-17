@@ -302,6 +302,12 @@ All developers share the **origin** repository recorded in `.hop/config`
   patch added to a release, a promotion, a migration), the change is
   committed on every active branch (`ho-prod`, `ho-release/*`, `ho-patch/*`)
   and pushed. If this is interrupted, `half_orm dev recover` completes it.
+- **All or nothing** (`release create`, the other commands to follow): the
+  command builds its commits without touching your working tree, then
+  publishes them in one atomic push, each branch checked against the state
+  the command started from. If someone pushed on one of them in between,
+  nothing is published, and the command says so: run it again. This needs
+  Git 2.38 or later.
 
 A clone whose `origin` is another repository is a *mirror*: it can apply
 patches but pushes nothing. See [Git origin and mirrors](guides/git-origin.md).

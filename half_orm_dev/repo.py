@@ -631,6 +631,123 @@ class Repo:
 
         return result
 
+    def hop_sync_targets(self, source_branch: str) -> tuple:
+        """
+        The branches that receive the .hop/ of source_branch.
+
+        All the active branches that exist on the origin (ho-prod, the
+        release branches, the patch branches; ho-staged/* are frozen), but
+        the source, the release branches of a later version than a source
+        release branch, and the ho-patch/X whose patch is merged (#82).
+
+        Returns:
+            (targets, skipped): the branch names, and the skipped ones with
+            the reason ("ho-patch/X (merged)").
+        """
+        branches_status = self.hgit.get_active_branches_status()
+        # Only branches that still exist on the origin: a stale local branch
+        # (ho-patch/X renamed ho-staged/X) is not synced.
+        patch_branches = [b['name'] for b in branches_status.get('patch_branches', [])
+                          if b.get('exists_on_remote', True)]
+        release_branches = [b['name'] for b in branches_status.get('release_branches', [])
+                            if b.get('exists_on_remote', True)]
+        all_branches = ['ho-prod'] + release_branches + patch_branches
+
+        source_version = None
+        if source_branch.startswith('ho-release/'):
+            try:
+                source_version = version.parse(source_branch.replace('ho-release/', ''))
+            except ValueError:
+                pass
+
+        # A ho-patch/X whose patch is merged is a leftover: committing to it
+        # and pushing it would bring it back on every clone (#82).
+        dead = self.dead_patch_branches()
+
+        targets, skipped = [], []
+        for branch in all_branches:
+            if branch == source_branch:
+                continue
+            if branch in dead:
+                skipped.append(f"{branch} ({dead[branch]})")
+                continue
+            if source_version and branch.startswith('ho-release/'):
+                try:
+                    if version.parse(branch.replace('ho-release/', '')) > source_version:
+                        skipped.append(f"{branch} (version > {source_version})")
+                        continue
+                except ValueError:
+                    pass
+            targets.append(branch)
+        return targets, skipped
+
+    @staticmethod
+    def hop_copy_changes(source_entries: dict, target_entries: dict) -> dict:
+        """
+        The changes that give a branch the .hop/ of the source.
+
+        Every file of the source's .hop/ is copied; a file of the target's
+        .hop/ that the source does not have is removed, except a release
+        file (.hop/releases/X.Y.Z...) of a version the source has no file
+        for: the target keeps the releases it knows of and the source does
+        not (a later release, on a release branch).
+
+        Args:
+            source_entries, target_entries: {path: (mode, object)} of .hop/.
+
+        Returns:
+            {path: (mode, object) or None to remove}, for GitTransaction.commit.
+        """
+        def release_version(path):
+            if not path.startswith('.hop/releases/'):
+                return None
+            match = re.match(r'^(\d+\.\d+\.\d+)[-.]', path[len('.hop/releases/'):])
+            return match.group(1) if match else None
+
+        source_versions = {release_version(p) for p in source_entries} - {None}
+        changes = {path: entry for path, entry in source_entries.items()
+                   if target_entries.get(path) != entry}
+        for path in set(target_entries) - set(source_entries):
+            is_release = path.startswith('.hop/releases/')
+            found = release_version(path)
+            if is_release and found and found not in source_versions:
+                continue  # a release the source does not know of
+            changes[path] = None
+        return changes
+
+    def add_hop_sync(self, tx, source_branch: str, source_commit: str, reason: str) -> dict:
+        """
+        Add to the transaction tx, for every branch that receives the .hop/
+        of source_branch (hop_sync_targets), a commit that copies into it
+        the .hop/ of source_commit. Built off the working tree; a branch
+        whose .hop/ is already the same gets no commit.
+
+        Returns:
+            {'synced_branches': [...], 'skipped_branches': [...]}
+        """
+        targets, skipped = self.hop_sync_targets(source_branch)
+        source_entries = tx.entries(source_commit, '.hop/')
+        message = f"[HOP] Sync .hop/ from {source_branch} ({reason})"
+        synced = []
+        for branch in targets:
+            base = tx.remote_sha(branch) or tx.local_sha(branch)
+            if base is None:
+                skipped.append(f"{branch} (not found)")
+                continue
+            changes = self.hop_copy_changes(source_entries, tx.entries(base, '.hop/'))
+            new = tx.commit(base, message, changes) if changes else None
+            if new is None:
+                skipped.append(branch)
+                continue
+            tx.update(branch, new)
+            synced.append(branch)
+        return {'synced_branches': synced, 'skipped_branches': skipped}
+
+    def transaction(self):
+        """A GitTransaction on this clone: refuses to push from a mirror."""
+        from half_orm_dev.git_transaction import GitTransaction
+        return GitTransaction(self.base_dir, before_push=self.hgit._ensure_reference)
+
     def sync_hop_to_active_branches(
         self,
         reason: str = "update",
@@ -712,64 +829,9 @@ class Repo:
         # Source branch is the current branch
         source_branch = self.hgit.branch
 
-        # Get all active branches (including ho-prod, release branches, and patch branches)
         try:
-            branches_status = self.hgit.get_active_branches_status()
-            # Only sync branches that still exist on remote — stale local
-            # branches (e.g. ho-patch/X renamed to ho-staged/X) leave
-            # staged-but-uncommitted .hop/ changes after a failed pre-commit
-            # hook, blocking checkout of subsequent branches in the loop.
-            patch_branches = [b['name'] for b in branches_status.get('patch_branches', [])
-                              if b.get('exists_on_remote', True)]
-            release_branches = [b['name'] for b in branches_status.get('release_branches', [])
-                                if b.get('exists_on_remote', True)]
-
-            # ho-staged/* branches are frozen after merge — excluded from sync.
-            # ho-prod is included but may have a protective hook (e.g. blocking
-            # direct commits); a commit failure on it is treated as a soft skip
-            # rather than aborting the whole sync (see Phase 1 loop below).
-            all_branches = ['ho-prod'] + release_branches + patch_branches
-
-            # Filter release branches to avoid syncing to future versions
-            # Extract version from source branch if it's a release branch
-            source_version = None
-            if source_branch.startswith('ho-release/'):
-                source_version_str = source_branch.replace('ho-release/', '')
-                try:
-                    source_version = version.parse(source_version_str)
-                except ValueError:
-                    pass  # Invalid version, skip filtering
-
-            # A ho-patch/X whose patch is merged is a leftover: committing
-            # to it and pushing it would bring it back on every clone (#82).
-            # The source branch's .hop/ is the one being synced.
-            dead = self.dead_patch_branches()
-
-            # If source is a release branch, filter out release branches with higher versions
-            filtered_branches = []
-            for branch in all_branches:
-                if branch == source_branch:
-                    continue  # Skip source branch
-                if branch in dead:
-                    result['skipped_branches'].append(f"{branch} ({dead[branch]})")
-                    continue
-
-                # Check if target is a release branch with higher version than source
-                if source_version and branch.startswith('ho-release/'):
-                    target_version_str = branch.replace('ho-release/', '')
-                    try:
-                        target_version = version.parse(target_version_str)
-                        if target_version > source_version:
-                            # Skip branches with higher version
-                            result['skipped_branches'].append(f"{branch} (version > {source_version_str})")
-                            continue
-                    except ValueError:
-                        pass  # Invalid version, include it
-
-                filtered_branches.append(branch)
-
-            # Target branches = filtered branches
-            target_branches = filtered_branches
+            target_branches, skipped = self.hop_sync_targets(source_branch)
+            result['skipped_branches'].extend(skipped)
         except Exception as e:
             result['errors'].append(f"Failed to get active branches: {e}")
             return result

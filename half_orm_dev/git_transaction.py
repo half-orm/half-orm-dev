@@ -1,0 +1,336 @@
+"""
+Atomic writes to the origin (#84, #87).
+
+A command that changes the origin builds every commit it produces without
+touching the working tree nor the index of the clone, collects the ref
+updates, each with the value it expects the origin to have, and publishes
+them in one ``git push --atomic`` with a lease on every ref: all or nothing
+on the origin. The push is the commit point of the command: before it,
+nothing changed anywhere; after it, everything is done, and the local refs
+follow in one ``git update-ref --stdin`` transaction.
+
+If the process dies between the push and the local update, the clone is
+only behind the origin: the next command brings it up to date
+(Repo.sync_with_origin).
+
+    tx = GitTransaction(repo_dir)
+    base = tx.local_sha('ho-prod')
+    new = tx.commit(base, "message", {'.hop/releases/1.0.0-patches.toml': tx.blob(b'...')})
+    tx.update('ho-prod', new)
+    tx.create('ho-release/1.0.0', new)
+    tx.publish(end_on='ho-release/1.0.0')
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import subprocess
+import tempfile
+from dataclasses import dataclass
+from typing import Callable, Dict, List, Optional, Tuple
+
+MINIMUM_GIT = (2, 38)
+
+# The mode and object of a path in a tree, or None to remove the path.
+Entry = Optional[Tuple[str, str]]
+
+
+class GitTransactionError(Exception):
+    """A git command of the transaction failed. Nothing was published."""
+
+
+class GitTooOldError(GitTransactionError):
+    """The installed git is older than MINIMUM_GIT."""
+
+
+class PushRefusedError(GitTransactionError):
+    """The origin refused the push: nothing was published.
+
+    Attributes:
+        refused: [(ref, reason)] as git reported them.
+        stale: True if a lease failed: someone pushed in between.
+    """
+
+    def __init__(self, message, refused, stale):
+        super().__init__(message)
+        self.refused = refused
+        self.stale = stale
+
+
+@dataclass
+class RefUpdate:
+    """A branch to create, update or delete.
+
+    new: the commit the branch points to after the push, None to delete it.
+    expected: the commit the origin must have, None if the branch must not
+        exist on the origin.
+    """
+    branch: str
+    new: Optional[str]
+    expected: Optional[str]
+
+
+def git_version(runner=subprocess.run) -> Tuple[int, ...]:
+    "The version of the installed git, as a tuple of ints."
+    out = runner(['git', '--version'], capture_output=True, text=True, check=True).stdout
+    found = re.search(r'(\d+)\.(\d+)(?:\.(\d+))?', out)
+    if not found:
+        raise GitTransactionError(f"Cannot read the version of git: {out.strip()}")
+    return tuple(int(part) for part in found.groups() if part is not None)
+
+
+def check_git_version() -> None:
+    "Raise GitTooOldError if git is older than MINIMUM_GIT."
+    installed = git_version()
+    if installed[:2] < MINIMUM_GIT:
+        raise GitTooOldError(
+            f"half_orm dev needs git {'.'.join(map(str, MINIMUM_GIT))} or later "
+            f"(git {'.'.join(map(str, installed))} is installed): it builds the "
+            f"commits of a command without touching your working tree, and "
+            f"publishes them in one atomic push. Upgrade git, then run the "
+            f"command again."
+        )
+
+
+class GitTransaction:
+    """The commits and ref updates of one command, published in one push."""
+
+    def __init__(self, repo_dir: str, remote: str = 'origin',
+                 before_push: Optional[Callable[[], None]] = None):
+        """
+        Args:
+            repo_dir: the working directory of the clone.
+            remote: the remote to publish to.
+            before_push: called before the push (HGit refuses there to
+                write from a mirror).
+        """
+        check_git_version()
+        self._dir = str(repo_dir)
+        self._remote = remote
+        self._before_push = before_push
+        self._updates: Dict[str, RefUpdate] = {}
+        self._sign = self._config_bool('commit.gpgSign')
+
+    # ── git ──────────────────────────────────────────────────────────────
+
+    def _run(self, *args, input=None, env=None, check=True):
+        full_env = None
+        if env:
+            full_env = dict(os.environ)
+            full_env.update(env)
+        result = subprocess.run(
+            ['git', *args], cwd=self._dir, input=input, env=full_env,
+            capture_output=True, text=not isinstance(input, bytes))
+        if check and result.returncode != 0:
+            stderr = result.stderr if isinstance(result.stderr, str) else result.stderr.decode(errors='replace')
+            raise GitTransactionError(
+                f"git {' '.join(args[:2])} failed: {stderr.strip()}")
+        return result
+
+    def _out(self, *args, **kwargs) -> str:
+        out = self._run(*args, **kwargs).stdout
+        if isinstance(out, bytes):
+            out = out.decode()
+        return out.strip()
+
+    def _config_bool(self, key) -> bool:
+        result = self._run('config', '--bool', key, check=False)
+        return result.returncode == 0 and result.stdout.strip() == 'true'
+
+    # ── reading ──────────────────────────────────────────────────────────
+
+    def _sha(self, ref) -> Optional[str]:
+        result = self._run('rev-parse', '--verify', '--quiet', f'{ref}^{{commit}}', check=False)
+        return result.stdout.strip() or None
+
+    def local_sha(self, branch: str) -> Optional[str]:
+        "The commit of the local branch, None if it does not exist."
+        return self._sha(f'refs/heads/{branch}')
+
+    def remote_sha(self, branch: str) -> Optional[str]:
+        "The commit of the branch on the origin at the last fetch, None if absent."
+        return self._sha(f'refs/remotes/{self._remote}/{branch}')
+
+    def entries(self, commit: str, prefix: str = '') -> Dict[str, Tuple[str, str]]:
+        "{path: (mode, object)} of the files of commit under prefix."
+        args = ['ls-tree', '-r', '-z', '--full-tree', commit]
+        if prefix:
+            args += ['--', prefix]
+        out = self._run(*args).stdout
+        found = {}
+        for record in out.split('\0'):
+            if not record:
+                continue
+            meta, path = record.split('\t', 1)
+            mode, _type, obj = meta.split()
+            found[path] = (mode, obj)
+        return found
+
+    def read(self, commit: str, path: str) -> Optional[str]:
+        "The content of path in commit, None if it is not there."
+        result = self._run('show', f'{commit}:{path}', check=False)
+        return result.stdout if result.returncode == 0 else None
+
+    # ── building ─────────────────────────────────────────────────────────
+
+    def blob(self, content) -> str:
+        "Store content (str or bytes) and return the (mode, object) entry of a file."
+        data = content.encode() if isinstance(content, str) else content
+        obj = self._out('hash-object', '-w', '--stdin', input=data)
+        return ('100644', obj)
+
+    def commit(self, parent: Optional[str], message: str,
+               changes: Dict[str, Entry]) -> Optional[str]:
+        """A commit on top of parent with changes applied, built without
+        touching the working tree nor the index.
+
+        Args:
+            parent: the parent commit (None for a root commit).
+            changes: {path: (mode, object)} to add or replace, {path: None}
+                to remove.
+
+        Returns:
+            The new commit, or None if changes leave the tree of parent as it is.
+        """
+        handle, index = tempfile.mkstemp(prefix='hop-index-')
+        os.close(handle)
+        os.unlink(index)  # git creates it; an empty file is not a valid index
+        env = {'GIT_INDEX_FILE': index}
+        try:
+            if parent:
+                self._run('read-tree', parent, env=env)
+            else:
+                self._run('read-tree', '--empty', env=env)
+            lines = []
+            for path, entry in changes.items():
+                if entry is None:
+                    lines.append(f"0 {'0' * 40}\t{path}")
+                else:
+                    lines.append(f"{entry[0]} {entry[1]}\t{path}")
+            if lines:
+                self._run('update-index', '--index-info',
+                          input='\n'.join(lines) + '\n', env=env)
+            tree = self._out('write-tree', env=env)
+        finally:
+            if os.path.exists(index):
+                os.unlink(index)
+        if parent and tree == self._out('rev-parse', f'{parent}^{{tree}}'):
+            return None
+        args = ['commit-tree', tree, '-m', message]
+        if parent:
+            args += ['-p', parent]
+        if self._sign:
+            # commit-tree does not read commit.gpgSign: what `git commit`
+            # would sign is signed.
+            args.append('-S')
+        return self._out(*args)
+
+    # ── ref updates ──────────────────────────────────────────────────────
+
+    def _add(self, update: RefUpdate):
+        if update.branch in self._updates:
+            raise GitTransactionError(f"{update.branch} is updated twice in one transaction")
+        self._updates[update.branch] = update
+
+    def update(self, branch: str, new: str, expected: Optional[str] = None):
+        """branch → new; the origin must have expected (default: its value at
+        the last fetch). With no value at the last fetch, the branch must not
+        exist on the origin."""
+        if expected is None:
+            expected = self.remote_sha(branch)
+        self._add(RefUpdate(branch, new, expected))
+
+    def create(self, branch: str, new: str):
+        "Create branch at new; it must not exist on the origin."
+        self._add(RefUpdate(branch, new, None))
+
+    def delete(self, branch: str, expected: Optional[str] = None):
+        "Delete branch; the origin must have expected (default: its value at the last fetch)."
+        if expected is None:
+            expected = self.remote_sha(branch)
+        self._add(RefUpdate(branch, None, expected))
+
+    @property
+    def updates(self) -> List[RefUpdate]:
+        return list(self._updates.values())
+
+    # ── publishing ───────────────────────────────────────────────────────
+
+    def _current_branch(self) -> Optional[str]:
+        result = self._run('symbolic-ref', '--quiet', '--short', 'HEAD', check=False)
+        return result.stdout.strip() or None
+
+    def _push(self):
+        args = ['push', '--atomic', '--porcelain', self._remote]
+        for update in self._updates.values():
+            ref = f'refs/heads/{update.branch}'
+            args.append(f'--force-with-lease={ref}:{update.expected or ""}')
+        for update in self._updates.values():
+            ref = f'refs/heads/{update.branch}'
+            args.append(f'{update.new}:{ref}' if update.new else f':{ref}')
+        result = self._run(*args, check=False)
+        if result.returncode == 0:
+            return
+        refused, stale = [], False
+        for line in (result.stdout or '').splitlines():
+            # <flag>\t<from>:<to>\t<summary> (<reason>)
+            parts = line.split('\t')
+            if len(parts) >= 3 and parts[0] == '!':
+                ref = parts[1].split(':')[-1].replace('refs/heads/', '')
+                refused.append((ref, parts[2]))
+                if 'stale info' in parts[2]:
+                    stale = True
+        details = '\n'.join(f'  • {ref}: {reason}' for ref, reason in refused) \
+            or '  ' + (result.stderr or result.stdout).strip()
+        if stale:
+            message = ("The origin changed while the command ran (someone pushed "
+                       "in between): nothing was published.\n" + details +
+                       "\nRun the command again: it starts from the new state of the origin.")
+        else:
+            message = "The origin refused the push: nothing was published.\n" + details
+        raise PushRefusedError(message, refused, stale)
+
+    def publish(self, end_on: Optional[str] = None) -> None:
+        """Push every ref update in one atomic push, then update the local
+        refs in one transaction, and check out end_on (or the branch the
+        user was on, if it still exists).
+
+        Raises:
+            PushRefusedError: the origin refused: nothing was published,
+                nothing changed locally.
+        """
+        if not self._updates:
+            return
+        if self._before_push:
+            self._before_push()
+        self._push()
+
+        # The origin has everything: the local refs follow.
+        current = self._current_branch()
+        moved = current in self._updates
+        if moved:
+            # The working tree stays as it is, on the commit HEAD had; the
+            # checkout below moves it to the new state of the branch.
+            self._run('checkout', '--quiet', '--detach')
+        lines = ['start']
+        for update in self._updates.values():
+            for ref in (f'refs/heads/{update.branch}',
+                        f'refs/remotes/{self._remote}/{update.branch}'):
+                if update.new:
+                    lines.append(f'update {ref} {update.new}')
+                else:
+                    lines.append(f'delete {ref}')
+        lines += ['prepare', 'commit']
+        self._run('update-ref', '--stdin', input='\n'.join(lines) + '\n')
+        for update in self._updates.values():
+            if update.new and update.expected is None:
+                self._run('branch', '--quiet',
+                          f'--set-upstream-to={self._remote}/{update.branch}',
+                          update.branch, check=False)
+
+        target = end_on
+        if target is None and moved:
+            target = current if self._updates[current].new else None
+        if target:
+            self._run('checkout', '--quiet', target)

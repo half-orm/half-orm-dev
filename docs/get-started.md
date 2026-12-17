@@ -8,6 +8,7 @@ in [Concepts](concepts.md#the-whole-cycle).
 
 You need:
 
+- Git 2.38 or later;
 - a PostgreSQL role allowed to create a database;
 - an empty Git repository to serve as origin: on a forge, or a bare
   repository on your disk (see [Git origin and mirrors](guides/git-origin.md));

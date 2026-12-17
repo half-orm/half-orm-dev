@@ -2392,7 +2392,7 @@ class ReleaseManager:
         version_tags.sort(key=version_key, reverse=True)
         return version_tags[0]
 
-    @with_dynamic_branch_lock(lambda self, level: "ho-prod")
+    @with_dynamic_branch_lock(lambda self, level: "ho-prod", sync_hop=False)
     def create_release(self, level: str) -> dict:
         """
         Create a new release with integration branch.
@@ -2404,12 +2404,12 @@ class ReleaseManager:
         Workflow:
         0. Check for legacy project migration (auto-initialize if needed)
         1. Calculate next version based on level (major/minor/patch)
-        2. Create release branch ho-release/{version} from ho-prod
-        3. Push release branch to remote
-        4. Create empty {version}-candidates.txt file (NEW)
-        5. Create empty {version}-stage.txt file
-        6. Commit and push files
-        7. Switch to release branch
+        2. Build, off the working tree, the commit of ho-prod that adds the
+           empty release file .hop/releases/{version}-patches.toml, and the
+           .hop/ sync commits of the other active branches
+        3. Publish them in one atomic push with leases, the release branch
+           ho-release/{version} created from the new ho-prod (#87)
+        4. Switch to the release branch
 
         Args:
             level: Version increment level ('major', 'minor', or 'patch')
@@ -2432,7 +2432,7 @@ class ReleaseManager:
             # → Switches to ho-release/0.1.0
         """
         # 0. Check for legacy project migration
-        was_initialized = self._check_and_init_from_database()
+        self._check_and_init_from_database()
 
         # Calculate next version
         version = self._calculate_next_version(level)
@@ -2444,51 +2444,30 @@ class ReleaseManager:
         # changing anything.
         self._ensure_release_not_in_preparation(level, version, release_branch)
 
-        # Ensure we're on ho-prod (unless we just initialized and are already there)
-        if not was_initialized or self._repo.hgit.branch != "ho-prod":
-            try:
-                self._repo.hgit.checkout("ho-prod")
-            except Exception as e:
-                raise ReleaseManagerError(f"Failed to checkout ho-prod: {e}")
-
-        # Create empty patches file (TOML format)
+        # One atomic push (#87): ho-prod with the new release file, the
+        # release branch created from it, and the .hop/ of ho-prod on every
+        # active branch. Built off the working tree: nothing changes, here
+        # or on the origin, until the origin has accepted all of it.
+        from half_orm_dev.git_transaction import GitTransactionError
         release_file = ReleaseFile(version, self._releases_dir)
+        path = os.path.relpath(release_file.file_path, self._repo.base_dir)
         try:
-            release_file.create_empty()
-        except Exception as e:
-            raise ReleaseManagerError(f"Failed to create patches file: {e}")
-
-        # Commit patches file on ho-prod and sync to active branches
-        try:
-            sync_result = self._repo.commit_and_sync_to_active_branches(
-                message=f"[HOP] Create release %{version} branch and patches file",
-                reason=f"new release {version}"
-            )
-        except Exception as e:
-            raise ReleaseManagerError(f"Failed to commit patches file: {e}")
-
-        # Create release branch from ho-prod
-        try:
-            self._repo.hgit.create_branch(release_branch, from_branch="ho-prod")
-        except Exception as e:
-            raise ReleaseManagerError(f"Failed to create release branch: {e}")
-
-        # Push release branch
-        try:
-            self._repo.hgit.push_branch(release_branch)
-        except Exception as e:
-            raise ReleaseManagerError(f"Failed to push release branch: {e}")
-
-        # Switch to release branch (NEW)
-        try:
-            self._repo.hgit.checkout(release_branch)
-        except Exception as e:
-            raise ReleaseManagerError(f"Failed to checkout release branch: {e}")
+            tx = self._repo.transaction()
+            prod = tx.local_sha('ho-prod')
+            new_prod = tx.commit(
+                prod, f"[HOP] Create release %{version} branch and patches file",
+                {path: tx.blob(ReleaseFile.empty_content())})
+            tx.update('ho-prod', new_prod)
+            tx.create(release_branch, new_prod)
+            self._repo.add_hop_sync(tx, 'ho-prod', new_prod, f"new release {version}")
+            tx.publish(end_on=release_branch)
+        except GitTransactionError as e:
+            raise ReleaseManagerError(f"Release {version} not created: {e}") from e
 
         return {
             'version': version,
             'branch': release_branch,
-            'patches_file': os.path.relpath(release_file.file_path, self._repo.base_dir)
+            'patches_file': path
         }
 
 
