@@ -62,9 +62,8 @@ https://half-orm.github.io/half-orm-dev/latest/concepts/#tests-block-integration
 
 At the first `patch apply`, a `tests/conftest.py` never changed since
 `init` is rewritten with it. **One you changed stops `patch apply`**: move
-your fixtures to `tests/custom_conftest.py`, which the new conftest imports
-(the import of the old one, relative, never worked: `tests/` is not a
-package), or to a `conftest.py` of a subdirectory of `tests/`; then delete
+your fixtures to `tests/custom_conftest.py`, which the new conftest imports,
+or to a `conftest.py` of a subdirectory of `tests/`; then delete
 `tests/conftest.py`, which the next `patch apply` writes again.
 
 ## AGENTS.md and CLAUDE.md

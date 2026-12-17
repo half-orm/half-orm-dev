@@ -54,7 +54,7 @@ def conftest_template():
 
 
 def previous_conftest_templates():
-    "The templates of tests/conftest.py written before fingerprints, oldest first."
+    "The previous templates of tests/conftest.py, oldest first."
     return [_read(os.path.join(_CONFTEST_PREVIOUS_DIR, name))
             for name in sorted(os.listdir(_CONFTEST_PREVIOUS_DIR))]
 

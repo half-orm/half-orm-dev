@@ -178,8 +178,10 @@ never changed since is rewritten, formatting aside, at the first
 `patch apply` (see [Troubleshooting](troubleshooting.md#creating-a-patch)).
 
 The project's own fixtures go in `tests/custom_conftest.py`, which
-`tests/conftest.py` imports, for the whole test suite, or in a `conftest.py`
-of a subdirectory of `tests/`, for the tests below it.
+`tests/conftest.py` imports (whether `tests/` is a package, with an
+`__init__.py`, or not), for the whole test suite, or in a `conftest.py`
+of a subdirectory of `tests/`, for the tests below it. An error raised
+while importing `custom_conftest.py` is reported, not ignored.
 
 The tests of the model of a table go next to its generated test, in
 `tests/<schema>/<table>/test_<schema>_<table>_model.py`; the generated

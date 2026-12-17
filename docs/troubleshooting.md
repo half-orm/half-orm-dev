@@ -58,6 +58,13 @@ next `patch apply` writes it again.
 Formatters (ruff, black, isort) leave these files alone: they start with
 directives they respect.
 
+**"fixture '…' not found" for a fixture of `tests/custom_conftest.py`**
+With half-orm-dev 2.0.0-a9, in a project whose `tests/` is a package (it
+has an `__init__.py`), `tests/conftest.py` did not import
+`tests/custom_conftest.py`, and said nothing. Upgrade half-orm-dev: the next
+`patch apply` (or `half_orm dev migrate`) rewrites `tests/conftest.py`, which
+imports it in both cases.
+
 ## Merging a patch
 
 **"Must be on a patch branch to close."**

@@ -82,10 +82,16 @@ async def _async_pool():
     await adisconnect()
 
 
-# The fixtures of the project: tests/custom_conftest.py, if it exists
-# (tests/ is on sys.path when pytest loads this file).
+# The fixtures of the project: tests/custom_conftest.py, if it exists.
+# pytest imports this file as `conftest` (tests/ put on sys.path) or, when
+# tests/ is a package (tests/__init__.py), as `tests.conftest` (the parent
+# of tests/ put on sys.path): custom_conftest is imported accordingly. Only
+# its absence is ignored, not an error raised while importing it.
 try:
-    from custom_conftest import *
+    if __package__:
+        from .custom_conftest import *
+    else:
+        from custom_conftest import *
 except ModuleNotFoundError as error:
-    if error.name != 'custom_conftest':
+    if error.name not in ('custom_conftest', f'{{__package__}}.custom_conftest'):
         raise

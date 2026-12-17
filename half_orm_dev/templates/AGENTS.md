@@ -58,7 +58,8 @@ generated from it, and accessed with
 - Tests run on the development database: use the `tx` fixture (`atx` when
   async) of `tests/conftest.py`, which rolls back each test.
   `tests/conftest.py` is generated and fingerprinted too: the project's
-  fixtures go in `tests/custom_conftest.py`, which it imports, or in a
+  fixtures go in `tests/custom_conftest.py`, which it imports (`tests/`
+  being a package or not), or in a
   `conftest.py` of a subdirectory.
 
 ## halfORM good practices
