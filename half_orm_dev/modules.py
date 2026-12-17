@@ -61,6 +61,8 @@ SQL_ADAPTER_TEMPLATE = read_template('sql_adapter')
 SKIP = re.compile('[A-Z]')
 # The constraints files written by the current generate().
 CONSTRAINTS_FILES = []
+# The generated tests changed by hand, of the last generate() (#95)
+HONEW_FILES = []
 
 # The class-level developer zone of a new module: an empty Fkeys laid out
 # like the one of the docstring, so its lines are copied in as they are.
@@ -754,10 +756,10 @@ def stage_generated_tests(git, base_dir):
         git.add('--', *new)
 
 
-def _check_generated_tests(repo, package_dir, package_name):
-    """Stop before writing anything if generated tests were changed by
-    hand (#76): half-orm-dev could neither check nor update them."""
-    modified = []
+def _modified_generated_tests(repo, package_dir, package_name):
+    """The generated test files changed by hand (#76), with what
+    half-orm-dev would write instead: {path: content}."""
+    modified = {}
     for relation in repo.database.model._relations():
         found = _relation_module(repo, relation, package_dir)
         if found is None:
@@ -766,12 +768,12 @@ def _check_generated_tests(repo, package_dir, package_name):
             repo, found[1], package_name)
         if generated_tests.state(test_file_path, module_dotpath, class_name,
                                  package_name) == 'modified':
-            modified.append(str(Path(test_file_path).relative_to(repo.base_dir)))
+            modified[Path(test_file_path)] = generated_tests.render(
+                module_dotpath, class_name, package_name)
     conftest_path = Path(repo.base_dir) / 'tests' / CONFTEST_PY
     if generated_tests.conftest_state(conftest_path, package_name) == 'modified':
-        modified.append(str(conftest_path.relative_to(repo.base_dir)))
-    if modified:
-        raise generated_tests.ModifiedGeneratedTestsError(modified)
+        modified[conftest_path] = generated_tests.render_conftest(package_name)
+    return modified
 
 
 def __update_this_module(
@@ -860,7 +862,7 @@ def __update_this_module(
     CONSTRAINTS_FILES.append(test_file_path.parent / constraints.FILE_NAME)
 
     # Written if missing, out of date or of a version before fingerprints;
-    # a test changed by hand was refused by _check_generated_tests.
+    # a test changed by hand is left as it is (its .honew is written by generate()).
     if generated_tests.state(test_file_path, module_dotpath, class_name,
                              package_name) == 'write':
         test_file_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1114,6 +1116,7 @@ def generate(repo):
     HO_BASECLASSES_DICT_NAMES.clear()
     NO_APAPTER.clear()
     CONSTRAINTS_FILES.clear()
+    HONEW_FILES.clear()
 
     package_name = repo.name
     base_dir = Path(repo.base_dir)
@@ -1142,7 +1145,12 @@ def generate(repo):
             if found is not None:
                 expected.add(f"{os.path.join(*found[1])}.py")
         _check_obsolete_modules(repo, str(package_dir), expected)
-        _check_generated_tests(repo, str(package_dir), package_name)
+
+    # Generated tests changed by hand are left as they are, the version
+    # half-orm-dev would write goes next to each as .honew (#95); `patch
+    # merge` refuses while there are any (HONEW_FILES).
+    HONEW_FILES[:] = generated_tests.write_honew(
+        base_dir, _modified_generated_tests(repo, str(package_dir), package_name))
 
     if not package_dir.exists():
         package_dir.mkdir(parents=True)
@@ -1172,7 +1180,7 @@ def generate(repo):
 
     # Fingerprinted like the generated tests (#76): written if missing, out
     # of date or of a version before fingerprints; a conftest.py changed by
-    # hand was refused by _check_generated_tests.
+    # hand is left as it is (its .honew is written above).
     conftest_path = tests_dir / CONFTEST_PY
     if generated_tests.conftest_state(conftest_path, package_name) == 'write':
         with open(conftest_path, 'w', encoding='utf-8') as file_:
@@ -1198,3 +1206,6 @@ def generate(repo):
             print(f"  '{key}': typing.Any,")
 
     __update_init_files(str(package_dir), files_list, warning)
+
+    if HONEW_FILES:
+        sys.stderr.write(f"\n{generated_tests.honew_warning(HONEW_FILES)}\n\n")

@@ -3,8 +3,9 @@ The generated test of a relation is kept as half-orm-dev wrote it (#76).
 
 It starts with directives formatters respect, and carries a fingerprint.
 `patch apply` rewrites a file of a version written before fingerprints,
-formatting aside (the migration of existing projects), and stops, naming
-it, on a file changed by hand; deleted, the file is written again.
+formatting aside (the migration of existing projects); a file changed by
+hand is left as it is, the version half-orm-dev writes going next to it as
+<file>.honew (#95); deleted, the file is written again.
 """
 import pytest
 
@@ -35,19 +36,17 @@ def test_generated_test_is_checked_and_rewritten(project_with_release):
     run(['half_orm', 'dev', 'patch', 'apply'])
     assert test_file.read_text() == written
 
-    # ── Changed by hand: patch apply stops and names it
+    # ── Changed by hand: patch apply goes on, and writes the .honew (#95)
     test_file.write_text(written + '\n\ndef test_mine():\n    assert True\n')
-    module = project_dir / db / 'public' / 'author.py'
-    module_before = module.read_text()
-    refused = run(['half_orm', 'dev', 'patch', 'apply'], check=False)
-    output = refused.stdout + refused.stderr
-    assert refused.returncode != 0, output
-    assert 'tests/public/author/test_public_author.py' in output, output
-    assert 'delete the generated file' in output, output
+    applied = run(['half_orm', 'dev', 'patch', 'apply'])
+    output = applied.stdout + applied.stderr
+    assert 'tests/public/author/test_public_author.py.honew' in output, output
     assert 'def test_mine' in test_file.read_text(), "the file is left as it is"
-    assert module.read_text() == module_before
+    honew = test_file.with_name(test_file.name + '.honew')
+    assert honew.read_text() == written
 
-    # ── Deleted, it is written again
+    # ── Deleted, it is written again, and the .honew goes
     test_file.unlink()
     run(['half_orm', 'dev', 'patch', 'apply'])
     assert test_file.read_text() == written
+    assert not honew.exists()

@@ -60,7 +60,10 @@ generated from it, and accessed with
   `tests/conftest.py` is generated and fingerprinted too: the project's
   fixtures go in `tests/custom_conftest.py`, which it imports (`tests/`
   being a package or not), or in a
-  `conftest.py` of a subdirectory.
+  `conftest.py` of a subdirectory. Never edit a generated file: when one
+  was changed, half-orm-dev writes its own version next to it as
+  `<file>.honew` and `patch merge` refuses the patch until the file is
+  replaced by it.
 
 ## halfORM good practices
 

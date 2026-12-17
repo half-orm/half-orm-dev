@@ -2409,6 +2409,14 @@ class PatchManager:
                 # Generate modules
                 modules.generate(self._repo)
 
+                # Generated tests changed by hand: shown by `patch apply`,
+                # refused here (#95). The tests of the release run with the
+                # files half-orm-dev writes.
+                if modules.HONEW_FILES:
+                    from half_orm_dev.generated_tests import ModifiedGeneratedTestsError
+                    raise PatchManagerError(
+                        str(ModifiedGeneratedTestsError(modules.HONEW_FILES)))
+
                 # Nothing may change: neither the files the developer
                 # writes, nor the generated ones. Generated code that moves
                 # here was not regenerated on the patch branch (or the

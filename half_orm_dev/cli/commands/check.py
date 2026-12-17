@@ -50,6 +50,19 @@ def check(dry_run: bool, verbose: bool) -> None:
         # Display results
         _display_check_results(repo, result, dry_run, verbose)
 
+        # Generated tests changed by hand, with a .honew next to them (#95)
+        if not getattr(repo, 'production', False):
+            from pathlib import Path
+            from half_orm_dev import generated_tests
+            tests_dir = Path(repo.base_dir) / 'tests'
+            pending = sorted(
+                str(path.relative_to(repo.base_dir))[:-len(generated_tests.HONEW_SUFFIX)]
+                for path in tests_dir.rglob(f'*{generated_tests.HONEW_SUFFIX}')
+            ) if tests_dir.is_dir() else []
+            if pending:
+                click.echo()
+                click.echo(generated_tests.honew_warning(pending))
+
         # Undefined names in the code: shown, never blocking (#77)
         if not getattr(repo, 'production', False):
             from half_orm_dev import undefined_names

@@ -551,9 +551,10 @@ class MigrationManager:
 
         Returns:
             One message per branch where the modules were not regenerated
-            (or not pushed), with the full error: a tests/conftest.py or a
-            generated test changed by hand makes generate() refuse, and says
-            what to do. The caller reports them; [] when all went well.
+            (or not pushed), with the full error. The caller reports them;
+            [] when all went well. (A tests/conftest.py or a generated test
+            changed by hand no longer makes generate() refuse: it writes the
+            .honew next to it, and says so, #95.)
 
         Every branch is regenerated against the production schema
         (schema.sql). Release and patch branches may carry relations that

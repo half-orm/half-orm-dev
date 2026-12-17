@@ -4,7 +4,9 @@ tests/conftest.py is kept as half-orm-dev wrote it: the tests need it.
 A conftest.py never changed since `init` (an older version) is rewritten
 with the current template, which brings the tx / atx fixtures; the
 project's fixtures go in tests/custom_conftest.py, which it imports; a
-conftest.py changed by hand stops `patch apply`.
+conftest.py changed by hand is left as it is, the current one is written
+next to it as tests/conftest.py.honew, and `patch merge` refuses the patch
+until it is the generated one again (#95).
 """
 import pytest
 
@@ -44,14 +46,35 @@ def test_conftest_rewritten_extended_and_protected(project_with_release):
     tested = run(['pytest', '-q', 'tests/public/author/test_public_author_model.py'], check=False)
     assert tested.returncode == 0, tested.stdout + tested.stderr
 
-    # ── Changed by hand: patch apply stops and names it
-    conftest.write_text(written + "\n\n@pytest.fixture\ndef mine():\n    return 1\n")
-    refused = run(['half_orm', 'dev', 'patch', 'apply'], check=False)
+    # ── Changed by hand: patch apply goes on, writes the .honew, says so
+    mine = written + "\n\n@pytest.fixture\ndef mine():\n    return 1\n"
+    conftest.write_text(mine)
+    applied = run(['half_orm', 'dev', 'patch', 'apply'])
+    output = applied.stdout + applied.stderr
+    assert 'tests/conftest.py.honew' in output and 'custom_conftest.py' in output, output
+    assert conftest.read_text() == mine, "the file is left as it is"
+    honew = project_dir / 'tests' / 'conftest.py.honew'
+    assert honew.read_text() == written
+    assert 'honew' not in run(['git', 'status', '--porcelain']).stdout, "never committed"
+
+    # ── check shows it; patch merge refuses while it is changed
+    run(['git', 'add', '-A'])
+    run(['git', 'commit', '--no-verify', '-m', 'author'])
+    checked = run(['half_orm', 'dev', 'check'], check=False)
+    assert checked.returncode == 0, checked.stdout + checked.stderr
+    assert 'tests/conftest.py.honew' in checked.stdout + checked.stderr
+    release_before = run(['git', 'rev-parse', 'ho-release/0.1.0']).stdout.strip()
+    refused = run(['half_orm', 'dev', 'patch', 'merge', '--force'], check=False)
     output = refused.stdout + refused.stderr
     assert refused.returncode != 0, output
-    assert 'tests/conftest.py' in output and 'custom_conftest.py' in output, output
+    assert 'tests/conftest.py' in output and '.honew' in output, output
+    assert run(['git', 'branch', '--show-current']).stdout.strip() == 'ho-patch/1-author'
+    assert run(['git', 'rev-parse', 'ho-release/0.1.0']).stdout.strip() == release_before
 
-    # ── Deleted, it is written again
-    conftest.unlink()
+    # ── Replaced by its .honew: the .honew goes, the patch merges
+    honew.replace(conftest)
     run(['half_orm', 'dev', 'patch', 'apply'])
-    assert conftest.read_text() == written
+    assert conftest.read_text() == written and not honew.exists()
+    run(['git', 'commit', '--no-verify', '-am', 'the conftest of half-orm-dev'])
+    merged = run(['half_orm', 'dev', 'patch', 'merge', '--force'], check=False)
+    assert merged.returncode == 0, merged.stdout + merged.stderr

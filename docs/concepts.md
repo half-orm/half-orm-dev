@@ -172,8 +172,11 @@ its line.
 The generated test of a table, `tests/<schema>/<table>/test_<schema>_<table>.py`,
 and `tests/conftest.py`, which the tests need, start with directives
 formatters and linters respect, and carry a fingerprint: half-orm-dev
-rewrites them when their template changes, and `patch apply` stops, naming
-the file, if one was changed by hand. A file written before fingerprints and
+rewrites them when their template changes. A file changed by hand is left as
+it is: the version half-orm-dev writes goes next to it, as `<file>.honew`
+(never committed), `patch apply`, `migrate` and `check` say so, and
+`patch merge` refuses the patch until the file is the generated one again
+(see [Troubleshooting](troubleshooting.md#creating-a-patch)). A file written before fingerprints and
 never changed since is rewritten, formatting aside, at the first
 `patch apply` (see [Troubleshooting](troubleshooting.md#creating-a-patch)).
 

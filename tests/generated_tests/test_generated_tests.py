@@ -96,7 +96,7 @@ def test_the_error_names_the_files_and_the_two_fixes():
     assert 'tests/blog/post/test_blog_post.py' in message
     assert 'move what you added to another file' in message
     assert 'tests/custom_conftest.py' in message
-    assert 'delete the generated file' in message
+    assert 'replace the file with its .honew' in message
 
 
 # ── tests/conftest.py ─────────────────────────────────────────────────────
