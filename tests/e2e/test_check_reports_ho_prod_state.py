@@ -62,9 +62,9 @@ class TestCheckReportsHoProdState:
         run(['git', 'push', 'origin', '--delete', 'ho-patch/2-beta'], check=False)
         run(['git', 'checkout', '-B', 'ho-patch/2-beta', sha_before])
 
-        assert 'schema-0.0.0.sql' in run(
-            ['readlink', '.hop/model/schema.sql']
-        ).stdout, "precondition: the branch still records the old production"
+        # Since 2.1 (#92), .hop/ is ho-state, the same on every branch: the
+        # branch can no longer hold a stale copy of the production.
+        assert 'schema-0.1.0.sql' in run(['readlink', '.hop/model/schema.sql']).stdout
 
         result = run(['half_orm', 'dev', 'check'], input_text='n\n', check=False)
         assert result.returncode == 0, (
@@ -85,7 +85,3 @@ class TestCheckReportsHoProdState:
             f"listed as in preparation.\nSTDOUT: {result.stdout}"
         )
 
-        # And the gap is stated rather than left to be guessed.
-        assert 'ho-patch/2-beta' in result.stdout
-        assert 'still records production' in result.stdout
-        assert 'git merge ho-prod' in result.stdout

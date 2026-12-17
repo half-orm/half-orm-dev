@@ -12,20 +12,19 @@ import re
 import configparser
 import pytest
 
-from tests.e2e.conftest import run_cmd
+from tests.e2e.conftest import commit_state, run_cmd
 from half_orm_dev.utils import hop_version as installed_hop_version
 
 
 def _downgrade_hop_version(run, project_dir, branch, old_version):
-    """Write old_version into .hop/config on branch, commit and push."""
-    run(['git', 'checkout', branch])
+    """Write old_version into .hop/config (ho-state, #92), commit and push;
+    then check out branch."""
     config_path = project_dir / '.hop' / 'config'
     content = config_path.read_text()
     content = re.sub(r'(hop_version\s*=\s*)\S+', rf'\g<1>{old_version}', content)
     config_path.write_text(content)
-    run(['git', 'add', str(config_path)])
-    run(['git', 'commit', '--no-verify', '-m', f'test: downgrade hop_version to {old_version}'])
-    run(['git', 'push', '--no-verify', 'origin', branch])
+    commit_state(run, project_dir, f'test: downgrade hop_version to {old_version}')
+    run(['git', 'checkout', branch])
 
 
 @pytest.mark.e2e
@@ -89,6 +88,8 @@ VERSION_BEFORE_GITIGNORE_MIGRATION = '1.0.0-a19'
 
 
 @pytest.mark.e2e
+@pytest.mark.skip(reason="migration 1.0.0a20 works on the old state (.hop/ tracked on the code "
+                         "branches), no longer built by init: ho-state since 2.1.0a1 (#92)")
 class TestMigrateGitignoreUpdate:
     """Migration 1.0.0a20 adds .hop/production and .hop/.fetching to .gitignore."""
 

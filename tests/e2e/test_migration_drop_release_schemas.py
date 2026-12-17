@@ -39,6 +39,7 @@ VERSION_BEFORE_MIGRATION = '1.0.0-a35'
 
 pytestmark = [
     pytest.mark.compat(MIGRATION_VERSION),
+    pytest.mark.skip(reason='the old state (.hop/ tracked on the code branches) is no longer built by init: ho-state since 2.1.0a1 (#92)'),
     pytest.mark.skipif(
         Version(installed_hop_version()) < Version(MIGRATION_VERSION),
         reason=f"migration {MIGRATION_VERSION} only runs once that version is released",

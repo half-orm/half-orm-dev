@@ -3740,9 +3740,11 @@ class PatchManager:
                     }
             base = Path(self._repo.base_dir)
             try:
-                # .hop/ is the release's, conflict or not.
-                git_repo.git.checkout(release_branch, '--', '.hop/')
-                hgit.add('.hop/')
+                # .hop/ is the release's, conflict or not (before 2.1: since
+                # 2.1, #92, the code branches have no .hop/).
+                if not self._repo.state_is_shared:
+                    git_repo.git.checkout(release_branch, '--', '.hop/')
+                    hgit.add('.hop/')
                 # The patch directory belongs at Patches/<id> again. When the
                 # branch never had it there, both sides added it at different
                 # paths: the release at Patches/<id> (attach), the branch at

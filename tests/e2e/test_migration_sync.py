@@ -11,36 +11,30 @@ import re
 import pytest
 
 from half_orm_dev.utils import hop_version as installed_hop_version
+from tests.e2e.conftest import commit_state
 
 
-def _get_hop_version_on_branch(run, project_dir, branch):
-    """Return the hop_version stored in .hop/config on *branch*."""
-    run(['git', 'checkout', branch])
+def _get_hop_version(run):
+    """The hop_version of the project: in the config of origin/ho-state (#92)."""
     config = configparser.ConfigParser()
-    config.read(project_dir / '.hop' / 'config')
+    config.read_string(run(['git', 'show', 'origin/ho-state:config']).stdout)
     return config['halfORM']['hop_version']
 
 
-def _set_hop_version_on_branch(run, project_dir, branch, version_str):
-    """Overwrite hop_version in .hop/config on *branch*, commit and push."""
-    run(['git', 'checkout', branch])
+def _set_hop_version(run, project_dir, version_str):
+    """Overwrite hop_version in .hop/config (ho-state), commit and push."""
     config_path = project_dir / '.hop' / 'config'
     content = config_path.read_text()
     content = re.sub(r'(hop_version\s*=\s*)\S+', rf'\g<1>{version_str}', content)
     config_path.write_text(content)
-    run(['git', 'add', str(config_path)])
-    # --no-verify bypasses the commit hook that prevents direct commits on
-    # protected branches (ho-prod).  This is intentional: the hook guards the
-    # normal workflow; bypassing it here is acceptable for test setup only.
-    run(['git', 'commit', '--no-verify', '-m', f'test: downgrade hop_version to {version_str}'])
-    run(['git', 'push', '--no-verify', 'origin', branch])
+    commit_state(run, project_dir, f'test: downgrade hop_version to {version_str}')
 
 
 @pytest.mark.e2e
 def test_migration_from_patch_branch_syncs_all_branches(project_with_fk_patch, old_hop_version):
     """
     Running a migration while on a patch branch must:
-    - sync the updated .hop/ (new hop_version) to every active branch
+    - publish the updated hop_version on ho-state (the one copy of .hop/, #92)
     - leave the caller back on the originating patch branch
     - leave Patches/ directories intact
     """
@@ -61,8 +55,7 @@ def test_migration_from_patch_branch_syncs_all_branches(project_with_fk_patch, o
     # shares the same release tuple — no real migration scripts exist between
     # the two, so get_pending_migrations detects a mismatch without running
     # interactive scripts.
-    for branch in active_branches:
-        _set_hop_version_on_branch(run, project_dir, branch, old_hop_version)
+    _set_hop_version(run, project_dir, old_hop_version)
 
     # Trigger migration from the patch branch
     run(['git', 'checkout', 'ho-patch/1-author-post'])
@@ -78,12 +71,10 @@ def test_migration_from_patch_branch_syncs_all_branches(project_with_fk_patch, o
         f"got: {result.stdout.strip()!r}"
     )
 
-    # 2. All active branches must have the updated hop_version
+    # 2. ho-state has the updated hop_version, and no code branch tracks .hop/
+    assert _get_hop_version(run) == installed_version
     for branch in active_branches:
-        v = _get_hop_version_on_branch(run, project_dir, branch)
-        assert v == installed_version, (
-            f"{branch}: expected hop_version={installed_version!r}, got {v!r}"
-        )
+        assert run(['git', 'ls-tree', branch, '.hop']).stdout == '', branch
 
     # 3. Patches/ directory must be intact on both the release and patch branches
     run(['git', 'checkout', 'ho-release/0.1.0'])

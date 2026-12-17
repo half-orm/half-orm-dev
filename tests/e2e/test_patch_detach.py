@@ -397,7 +397,7 @@ print(f"STATUS:{patch_info.get('status', 'NOT_FOUND')}")
 
         run(['half_orm', 'dev', 'patch', 'detach', '--force'])
 
-        prod_toml = run(['git', 'show', 'ho-prod:.hop/releases/0.1.0-patches.toml']).stdout
+        prod_toml = run(['git', 'show', 'origin/ho-state:releases/0.1.0-patches.toml']).stdout
         assert '93-detached' not in prod_toml
         assert run(['git', 'show', 'ho-prod:Patches/detached/93-detached/01_test.sql']
                    ).stdout == "CREATE TABLE t_93 (id INT);"

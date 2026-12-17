@@ -13,7 +13,7 @@ Transitional (see CONTRIBUTING, "Transitional code"): removed with the
 
 import pytest
 
-pytestmark = pytest.mark.compat("2.0.0a7")
+pytestmark = [pytest.mark.compat("2.0.0a7"), pytest.mark.skip(reason='the old state (.hop/ tracked on the code branches) is no longer built by init: ho-state since 2.1.0a1 (#92)')]
 
 SQL = 'CREATE TABLE public.renamed_t (id INT);'
 

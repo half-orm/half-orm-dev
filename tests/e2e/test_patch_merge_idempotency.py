@@ -36,16 +36,18 @@ def _reset_toml_to_candidate(run, project_dir, patch_id, version, release_branch
     onto the release branch (where the patch was already "staged").
     """
     run(['git', 'checkout', release_branch])
-    toml_path = project_dir / '.hop' / 'releases' / f'{version}-patches.toml'
+    # Since 2.1 (#92) the release file is in ho-state, checked out at .hop/.
+    state_dir = project_dir / '.hop'
+    toml_path = state_dir / 'releases' / f'{version}-patches.toml'
     with open(toml_path, 'rb') as f:
         data = tomli.load(f)
     data['patches'][patch_id] = {'status': 'candidate'}
     with open(toml_path, 'wb') as f:
         tomli_w.dump(data, f)
-    run(['git', 'add', str(toml_path)])
-    run(['git', 'commit', '--no-verify', '-m',
-         f'test: reset TOML to candidate (simulate migration sync)'])
-    run(['git', 'push', '--no-verify', 'origin', release_branch])
+    run(['git', '-C', str(state_dir), 'add', str(toml_path)])
+    run(['git', '-C', str(state_dir), 'commit', '--no-verify', '-m',
+         'test: reset TOML to candidate (simulate migration sync)'])
+    run(['git', '-C', str(state_dir), 'push', '--no-verify', 'origin', 'ho-state'])
 
 
 @pytest.mark.e2e

@@ -26,6 +26,7 @@ exit 0
 
 
 @pytest.mark.e2e
+@pytest.mark.skip(reason="the .hop/ copies on the code branches and their sync are gone since 2.1.0a1 (#92); the recovery is redone in #94")
 def test_incomplete_sync_fails_and_is_explained(project_with_release):
     env = project_with_release
     run = env['run']

@@ -15,7 +15,7 @@ pytestmark = pytest.mark.e2e
 
 
 def _patches(run, version):
-    toml = run(['git', 'show', f'ho-release/{version}:.hop/releases/{version}-patches.toml']).stdout
+    toml = run(['git', 'show', f'origin/ho-state:releases/{version}-patches.toml']).stdout
     patches = tomllib.loads(toml).get('patches', {})
     return {patch_id: info['status'] for patch_id, info in patches.items()}
 

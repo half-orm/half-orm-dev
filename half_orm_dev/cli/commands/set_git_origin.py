@@ -61,15 +61,41 @@ def set_git_origin(new_origin):
         click.echo(f"  ⚠️  Could not update git remote: {e}", err=True)
         click.echo(f"     Run manually: git remote set-url origin {new_origin}", err=True)
 
-    # 3.5. Push ho-prod to the new remote before acquiring the lock.
-    # The lock mechanism pushes a tag — this requires the remote to already
-    # have at least one ref. Pushing ho-prod first seeds the new remote.
-    try:
-        repo.hgit.push('--force', 'origin', 'ho-prod')
-        click.echo(f"  ✓ ho-prod pushed to new remote")
-    except Exception as e:
-        click.echo(f"  ⚠️  Could not push ho-prod to new remote: {e}", err=True)
-        click.echo(f"     Run manually: git push --force origin ho-prod", err=True)
+    shared = repo.state_is_shared
+    if shared:
+        # 3.5. Since 2.1 (#92): the branches of the project as the old origin
+        # has them, ho-state included, and the tags, to the new one; then the
+        # new git-origin is one commit on ho-state.
+        git = repo.hgit._HGit__git_repo.git
+        try:
+            git.push('--force', 'origin',
+                     'refs/remotes/origin/ho-*:refs/heads/ho-*')
+            git.push('origin', '--tags')
+            git.fetch('origin', '--prune')
+            click.echo("  ✓ Branches and tags pushed to the new remote")
+        except Exception as e:
+            click.echo(f"  ⚠️  Could not push the branches to the new remote: {e}", err=True)
+            click.echo("     Run manually: git push --force origin "
+                       "'refs/remotes/origin/ho-*:refs/heads/ho-*' && git push origin --tags",
+                       err=True)
+        try:
+            repo.hop_state.publish(f"set-git-origin {new_origin}")
+            click.echo("  ✓ ho-state updated and pushed")
+        except Exception as e:
+            click.echo(f"  ⚠️  Could not publish ho-state: {e}", err=True)
+        if not additional_files:
+            click.echo(f"\n✓ git-origin: '{old_origin}' → '{new_origin}'")
+            return
+    else:
+        # 3.5. Push ho-prod to the new remote before acquiring the lock.
+        # The lock mechanism pushes a tag — this requires the remote to already
+        # have at least one ref. Pushing ho-prod first seeds the new remote.
+        try:
+            repo.hgit.push('--force', 'origin', 'ho-prod')
+            click.echo(f"  ✓ ho-prod pushed to new remote")
+        except Exception as e:
+            click.echo(f"  ⚠️  Could not push ho-prod to new remote: {e}", err=True)
+            click.echo(f"     Run manually: git push --force origin ho-prod", err=True)
 
     # 4. Commit on ho-prod (requires the lock for the pre-commit hook).
     lock_tag = None
@@ -77,7 +103,7 @@ def set_git_origin(new_origin):
     try:
         lock_tag = repo.hgit.acquire_branch_lock('ho-prod')
 
-        all_files = ['.hop/'] + additional_files
+        all_files = additional_files if shared else ['.hop/'] + additional_files
         for f in all_files:
             repo.hgit.add(f)
 

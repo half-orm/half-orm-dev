@@ -585,3 +585,12 @@ def project_with_fk_patch(project_with_release):
 
     env['patch_id'] = patch_id
     yield env
+
+
+def commit_state(run, project_dir, message):
+    """Commit what the test changed in .hop/ (ho-state, #92) and push it,
+    as a test setup: the hook refusing commits on ho-state is bypassed."""
+    state_dir = str(Path(project_dir) / '.hop')
+    run(['git', '-C', state_dir, 'add', '--all'])
+    run(['git', '-C', state_dir, 'commit', '--no-verify', '-q', '-m', message])
+    run(['git', '-C', state_dir, 'push', '--no-verify', '-q', 'origin', 'ho-state'])

@@ -211,6 +211,7 @@ class TestRecoverCommand:
         branches = run(['git', 'branch', '-l', 'ho-patch/*']).stdout
         assert 'ho-patch/2-post-recovery' in branches
 
+    @pytest.mark.skip(reason="the .hop/ copies on the code branches and their sync are gone since 2.1.0a1 (#92); the recovery is redone in #94")
     def test_recover_cleans_phase1_staged_changes(self, project_with_merged_patch):
         """
         Phase 1 crash: ho-release/X has staged .hop/ changes, no commit.

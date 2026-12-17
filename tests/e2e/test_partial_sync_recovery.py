@@ -20,7 +20,7 @@ import pytest
 from tests.e2e.conftest import run_cmd, pg_port
 
 
-pytestmark = pytest.mark.e2e
+pytestmark = [pytest.mark.e2e, pytest.mark.skip(reason="the .hop/ copies on the code branches and their sync are gone since 2.1.0a1 (#92); the recovery is redone in #94")]
 
 
 class TestPartialSyncRecovery:

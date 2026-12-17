@@ -73,7 +73,11 @@ def test_quick_fix_refuses_files_of_half_orm_dev(project_with_release):
 def test_quick_fix_refuses_a_branch_not_on_latest_ho_prod(project_with_release):
     env = project_with_release
     run = env['run']
-    _fix_branch(env, base='ho-prod~1')
+    # ho-prod moves on after the branch is made (a first quick-fix).
+    run(['git', 'branch', 'old-base', 'ho-prod'])
+    _fix_branch(env, path='OTHER.md')
+    assert _quick_fix(env).returncode == 0
+    _fix_branch(env, base='old-base')
 
     result = _quick_fix(env)
 

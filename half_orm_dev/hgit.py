@@ -394,6 +394,7 @@ class HGit:
         is staged, the change was in .hop/ only: it is published on
         ho-state, and there is nothing to commit here (returns '')."""
         if (self._state_is_shared() and '--allow-empty' not in args
+                and not os.path.exists(os.path.join(self.__git_repo.git_dir, 'MERGE_HEAD'))
                 and not self.__git_repo.git.diff('--cached', '--name-only').strip()):
             return ''
         return self.__git_repo.git.commit(*args, **kwargs)

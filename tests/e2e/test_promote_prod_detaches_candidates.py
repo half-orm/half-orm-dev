@@ -64,7 +64,7 @@ class TestPromoteProdDetachesCandidates:
 
         # Production holds the staged patch only.
         assert 'v0.1.0' in run(['git', 'tag', '-l']).stdout.split()
-        assert run(['git', 'show', 'ho-prod:.hop/releases/0.1.0.txt']).stdout == '1-merged\n'
+        assert run(['git', 'show', 'origin/ho-state:releases/0.1.0.txt']).stdout == '1-merged\n'
         assert run(['git', 'rev-parse', '--verify', '--quiet', 'ho-prod-0.1.0'],
                    check=False).returncode == 0
         remote = run(['git', 'ls-remote', '--heads', 'origin']).stdout
@@ -95,7 +95,7 @@ class TestPromoteProdDetachesCandidates:
         assert '2-candidate' in result.stdout
         assert 'release attach-patch' in result.stdout
         assert 'Attach 2-candidate' not in result.stdout
-        toml = run(['git', 'show', 'ho-release/0.1.1:.hop/releases/0.1.1-patches.toml']).stdout
+        toml = run(['git', 'show', 'origin/ho-state:releases/0.1.1-patches.toml']).stdout
         assert tomllib.loads(toml)['patches'] == {}
         assert run(['git', 'show', 'ho-release/0.1.1:Patches/detached/2-candidate/01_table.sql']
                    ).stdout == CANDIDATE_SQL
@@ -110,7 +110,7 @@ class TestPromoteProdDetachesCandidates:
         assert result.returncode != 0
         assert 'Promotion cancelled' in result.stdout + result.stderr
         assert 'v0.1.0' not in run(['git', 'tag', '-l']).stdout.split()
-        toml = run(['git', 'show', 'ho-release/0.1.0:.hop/releases/0.1.0-patches.toml']).stdout
+        toml = run(['git', 'show', 'origin/ho-state:releases/0.1.0-patches.toml']).stdout
         assert tomllib.loads(toml)['patches']['2-candidate'] == {'status': 'candidate'}
 
     def test_promote_after_patch_detach(self, project_with_release):
@@ -135,7 +135,7 @@ class TestPromoteProdDetachesCandidates:
         assert result.returncode == 0, (
             f"promote prod failed:\nSTDOUT: {result.stdout}\nSTDERR: {result.stderr}"
         )
-        assert run(['git', 'show', 'ho-prod:.hop/releases/0.1.0.txt']).stdout == '1-merged\n'
+        assert run(['git', 'show', 'origin/ho-state:releases/0.1.0.txt']).stdout == '1-merged\n'
         assert run(['git', 'show', 'ho-prod:Patches/detached/2-candidate/01_table.sql']
                    ).stdout == CANDIDATE_SQL
         assert run(['git', 'status', '--porcelain']).stdout == ''
