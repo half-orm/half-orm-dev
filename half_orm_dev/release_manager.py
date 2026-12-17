@@ -716,6 +716,13 @@ class ReleaseManager:
             for rc_file in rc_files:
                 rc_patches = self.read_release_patches_with_commits(rc_file.name)
                 for patch_id, merge_commit in rc_patches.items():
+                    # A candidate lists the patches of the previous ones too:
+                    # each is applied once. (Before 2.1, the checkout of the
+                    # merge commit below brought back the .hop/releases/ of
+                    # then, without the later candidates, which hid it; since
+                    # 2.1, #92, .hop/ is ho-state and stays as it is.)
+                    if patch_id in applied_patches:
+                        continue
                     if merge_commit:
                         self._repo.hgit.checkout(merge_commit)
                     self._repo.patch_manager.apply_patch_files(patch_id, self._repo.model)
