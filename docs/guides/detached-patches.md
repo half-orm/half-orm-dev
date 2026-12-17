@@ -15,7 +15,7 @@ The patch is removed from `X.Y.Z-patches.toml`, its directory moves to
 `Patches/detached/9-later/` on every active branch, and its branch
 `ho-patch/9-later` is renamed `ho-detached/9-later`.
 
-The `ho-detached/*` branch is frozen: it no longer receives the `.hop/` sync
+The `ho-detached/*` branch is frozen: it no longer receives
 commits, and the commit hook refuses commits on it. To also block
 force-pushes, protect `ho-detached/*` on your Git forge.
 

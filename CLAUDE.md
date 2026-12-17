@@ -17,7 +17,8 @@ The repository uses a strict branching model:
 - **ho-prod**: Main production branch (stable, source of truth)
 - **ho-release/X.Y.Z**: Integration branches for releases (temporary, deleted after production promotion)
 - **ho-patch/ID**: Patch development branches (renamed ho-staged/ID by `patch merge`, deleted at `release promote prod`)
-- **ho-detached/ID**: Branch of a detached patch (frozen: no `.hop/` sync, no commits; renamed back to ho-patch/ID by `release attach-patch`)
+- **ho-detached/ID**: Branch of a detached patch (frozen: no commits; renamed back to ho-patch/ID by `release attach-patch`)
+- **ho-state**: The state of the project (config, releases/, model/ at its root), an orphan branch checked out at `.hop/` in each clone (git worktree, since 2.1, #92). Code branches ignore `/.hop/`; each command that changes the state publishes one commit on it.
 
 Exception: `release hotfix` recreates ho-release/X.Y.Z from the tag vX.Y.Z of the production version.
 

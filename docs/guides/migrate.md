@@ -13,8 +13,7 @@ half_orm dev migrate
 
 Run `migrate` from `ho-prod`, with a clean working tree. It runs the
 repository migrations between the recorded version and the installed one,
-updates `hop_version`, commits on `ho-prod` and syncs `.hop/` to every active
-branch. Until the repository is migrated, `migrate` is the only command
+updates `hop_version` and publishes it on `ho-state` (`.hop/`). Until the repository is migrated, `migrate` is the only command
 available.
 
 `half_orm dev` alone, in a repository that needs a migration, offers the same

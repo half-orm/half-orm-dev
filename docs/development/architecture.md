@@ -12,7 +12,8 @@ half_orm_dev/
 │   ├── main.py           # Hop (context), the `dev` group, version and mirror checks
 │   ├── reference.py      # every command, for the documentation
 │   └── commands/         # one module per command or group (patch, release, ...)
-├── repo.py               # Repo: the repository, its config, .hop/ sync, hooks
+├── repo.py               # Repo: the repository, its config, hooks
+├── hop_state.py          # HopState: .hop/ as the worktree of ho-state (#92)
 ├── hgit.py               # HGit: Git operations, locks, mirror detection
 ├── git_transaction.py    # GitTransaction: commits off the working tree, one atomic push
 ├── patch_manager.py      # PatchManager: patch create/apply/merge/detach/attach
@@ -58,21 +59,28 @@ tree and gives access to `config`, `database`, `hgit`, `patch_manager`,
 
 It also owns what spans the whole repository:
 
-- **`.hop/` sync**: `sync_hop_to_active_branches()` and
-  `commit_and_sync_to_active_branches()` copy `.hop/` (and given files, such as
-  `Patches/staged/<id>`) from the current branch to every active branch,
-  commit there and push. A file `.git/hop-sync-lock` marks a sync in progress;
+- **The state, `ho-state`** (#92): `.hop/` is the worktree of the orphan
+  branch `ho-state` (`HopState`, `hop_state.py`), set up by `init`, `clone`,
+  the migration 2.1.0a1 or, in any clone that lacks it, by `Repo()`.
+  `sync_with_origin()` brings it to `origin/ho-state` at the start of a
+  command; a locked command publishes what it left in `.hop/` as one commit
+  on `ho-state` (`HopState.publish()`, or `add_to()` in the command's own
+  transaction). `HGit.add()` leaves the paths of `.hop/` to it; the code
+  branches ignore `/.hop/`.
+- **Sync of the other files**: `commit_and_sync_to_active_branches()` still
+  copies given files, such as `Patches/staged/<id>`, to every active branch
+  (#93 removes it). A file `.git/hop-sync-lock` marks a sync in progress;
   if it survives a crash, every command stops until `half_orm dev recover`.
+  Before 2.1, `.hop/` itself was copied this way.
 - **Atomic writes** (#84, step by step): `transaction()` returns a
   `GitTransaction` (`git_transaction.py`), which builds commits off the
   working tree (temporary index, `commit-tree`), collects the ref updates
   with the value each must have on the origin, publishes them in one
   `git push --atomic` with `--force-with-lease` on every ref, then updates
-  the local refs in one `update-ref --stdin` transaction. `add_hop_sync()`
-  adds to it the `.hop/` sync of the active branches (`hop_sync_targets()`,
-  `hop_copy_changes()`: the rules of `sync_hop_to_active_branches()`).
-  `release create` uses it (#87); a method that publishes its own sync is
-  decorated with `with_dynamic_branch_lock(..., sync_hop=False)`.
+  the local refs in one `update-ref --stdin` transaction. `release create`
+  uses it (#87), with the commit of `ho-state` in the same push; a method
+  that publishes the state itself is decorated with
+  `with_dynamic_branch_lock(..., sync_hop=False)`.
 - **Database restore**: `restore_database_from_schema()` drops the user
   schemas and loads `.hop/model/schema.sql` and its `data-X.Y.Z.sql` with
   `psql`, in one transaction.

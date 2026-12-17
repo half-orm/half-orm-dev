@@ -117,6 +117,41 @@ class HopState:
                 shutil.move(os.path.join(aside, name), target)
         shutil.rmtree(aside, ignore_errors=True)
 
+    def _tracks_hop(self, ref) -> bool:
+        return bool(self._git('ls-tree', '--name-only', ref, '--', '.hop', check=False))
+
+    def _leave_tracked_hop(self) -> None:
+        """A clone of before the migration (#92): its code branches still
+        track .hop/, and moving them to the migrated ones would delete the
+        files of .hop/ (the worktree of ho-state, then). The local ho-*
+        branches are moved first to their migrated upstream when it is a
+        fast-forward (the current one by a merge: its .hop/ files leave the
+        working tree, the local files stay, being untracked); a current
+        branch that cannot is left with .hop/ out of its index, the change
+        the migration made on the origin."""
+        out = self._git('for-each-ref', '--format=%(refname:short) %(upstream:short)',
+                        'refs/heads/', check=False)
+        current = self._git('symbolic-ref', '--quiet', '--short', 'HEAD', check=False)
+        for line in out.splitlines():
+            parts = line.split()
+            if len(parts) != 2 or not parts[0].startswith('ho-') or parts[0] == BRANCH:
+                continue
+            branch, upstream = parts
+            if not self._tracks_hop(branch) or self._sha(upstream) is None \
+                    or self._tracks_hop(upstream):
+                continue
+            ancestor = subprocess.run(['git', 'merge-base', '--is-ancestor', branch, upstream],
+                                      cwd=self.base_dir).returncode == 0
+            if not ancestor:
+                continue
+            if branch == current:
+                self._git('merge', '--quiet', '--ff-only', upstream, check=False)
+            else:
+                self._git('update-ref', f'refs/heads/{branch}', self._sha(upstream),
+                          self._sha(branch), check=False)
+        if current and self._tracks_hop('HEAD'):
+            self._git('rm', '-r', '--cached', '--quiet', '--', '.hop', check=False)
+
     def setup(self) -> None:
         """Check out ho-state at .hop/, from the local branch or the origin's.
 
@@ -134,6 +169,7 @@ class HopState:
             self._git('branch', '--quiet', '--track', BRANCH, f'{self.remote}/{BRANCH}')
         # A worktree left behind (a .hop/ removed by hand) is forgotten.
         self._git('worktree', 'prune')
+        self._leave_tracked_hop()
         aside = self._move_local_files_aside()
         try:
             self._git('worktree', 'add', '--quiet', self.path, BRANCH)

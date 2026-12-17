@@ -68,11 +68,11 @@ to a release later (see [Detached patches](guides/detached-patches.md)).
 
 | Branch | Role | Lifetime |
 |---|---|---|
-| `ho-prod` | Production history: what is released, plus `.hop/` and the [quick-fixes](guides/hotfix.md#quick-fix-a-change-production-does-not-run). No direct commits. | Permanent |
+| `ho-prod` | Production history: what is released, and the [quick-fixes](guides/hotfix.md#quick-fix-a-change-production-does-not-run). No direct commits. | Permanent |
 | `ho-release/X.Y.Z` | Integration branch of a release, or of a hotfix of production version X.Y.Z ([Hotfix](guides/hotfix.md)): staged patches are merged into it. | Until `promote prod` (or `promote hotfix`) |
 | `ho-patch/<id>` | Development of a candidate patch. | Until `patch merge` or `patch detach` |
 | `ho-staged/<id>` | The patch branch once merged, kept for reference. | Until `promote prod` (or `promote hotfix`) |
-| `ho-detached/<id>` | A detached patch, frozen: no `.hop/` sync, commits refused by the hook. | Until `release attach-patch` |
+| `ho-detached/<id>` | A detached patch, frozen: commits refused by the hook. | Until `release attach-patch` |
 | `ho-prod-X.Y.Z` | The state of production version X.Y.Z (or `X.Y.Z.postN`, a hotfix), for `upgrade` and `rollback`. | The three latest are kept |
 
 Temporary branches also appear while a command runs: `ho-validate/<id>`
@@ -89,6 +89,8 @@ ho-prod
 
 ho-detached/14-later                  (detached, waiting)
 ho-prod-1.3.4  ho-prod-1.3.5          (production versions)
+
+ho-state                              (the state of the project, checked out at .hop/)
 ```
 
 ## Release files
@@ -298,10 +300,15 @@ All developers share the **origin** repository recorded in `.hop/config`
   not have yet). It stops only on what needs you: a shared branch with
   commits that are not on the origin, a branch that has diverged, or an
   origin it cannot reach.
-- **`.hop/` is the same on every branch**: when a command changes it (a
-  patch added to a release, a promotion, a migration), the change is
-  committed on every active branch (`ho-prod`, `ho-release/*`, `ho-patch/*`)
-  and pushed. If this is interrupted, `half_orm dev recover` completes it.
+- **`.hop/` is the branch `ho-state`**: the state of the project (its
+  configuration, release files and schemas) is one branch, with no common
+  history with the code, checked out at `.hop/` in each clone (a git
+  worktree). The code branches ignore `.hop/`. A command that changes the
+  state (a patch added to a release, a promotion, a migration) makes one
+  commit on `ho-state`: `git -C .hop log` is the journal of the project.
+  Only half_orm dev writes it: `git switch ho-state` is refused by git, a
+  commit on it by the hook. A plain `git clone` has no `.hop/`: the first
+  half_orm dev command checks it out.
 - **All or nothing** (`release create`, the other commands to follow): the
   command builds its commits without touching your working tree, then
   publishes them in one atomic push, each branch checked against the state
