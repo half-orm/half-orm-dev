@@ -41,7 +41,8 @@ package. `init` creates the database if needed and installs the half-orm-dev
 metadata in it. It then creates the repository on branch `ho-prod` and pushes
 it to the origin. The repository holds the generated package `blog/`,
 `tests/`, `Patches/`, `bootstrap/` and `.hop/` (configuration, releases, and
-the schema of each production version), and the instructions for coding
+the schema of each production version: the branch `ho-state`, checked out
+there), and the instructions for coding
 assistants, `AGENTS.md` and `CLAUDE.md` (see
 [Concepts](concepts.md#instructions-for-coding-assistants)).
 

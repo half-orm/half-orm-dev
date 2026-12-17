@@ -71,7 +71,6 @@ def release_manager_for_rc_tagging(tmp_path):
     # Mock patch_manager for data file generation
     mock_patch_manager = Mock()
     mock_patch_manager._collect_data_files_from_patches = Mock(return_value=[])
-    mock_patch_manager._sync_release_files_to_ho_prod = Mock()
     mock_repo.patch_manager = mock_patch_manager
 
     # Create ReleaseManager

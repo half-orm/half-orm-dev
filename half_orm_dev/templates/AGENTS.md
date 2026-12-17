@@ -26,7 +26,9 @@ generated from it, and accessed with
   checks that `patch apply` changes no file, that the Python code has no
   undefined name (pyflakes), and runs `pytest`. Either blocks it.
 - Do not commit on `ho-prod`, and do not edit `.hop/`: half-orm-dev manages
-  them.
+  them. `.hop/` is the state of the project (releases, production schema,
+  config): the branch `ho-state`, checked out there. Never check it out or
+  commit on it; to see its history, `git log ho-state`.
 
 ## Where the code goes
 

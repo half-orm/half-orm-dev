@@ -104,8 +104,7 @@ class TestClosePatch:
 
         # Mock _validate_patch_before_merge to avoid complex setup
         with patch.object(pm, '_validate_patch_before_merge'):
-            with patch.object(pm, '_sync_release_files_to_ho_prod'):
-                result = pm.merge_patch()
+            result = pm.merge_patch()
 
         assert result['version'] == '0.17.0'
         assert result['patch_id'] == '123-test'
@@ -124,8 +123,7 @@ class TestClosePatch:
 
         # Mock validation and sync
         with patch.object(pm, '_validate_patch_before_merge'):
-            with patch.object(pm, '_sync_release_files_to_ho_prod'):
-                result = pm.merge_patch()
+            result = pm.merge_patch()
 
         # Verify checkout to release branch was called
         checkout_calls = [str(c) for c in repo.hgit.checkout.call_args_list]
@@ -152,8 +150,7 @@ class TestClosePatch:
 
         # Mock validation and sync
         with patch.object(pm, '_validate_patch_before_merge'):
-            with patch.object(pm, '_sync_release_files_to_ho_prod'):
-                result = pm.merge_patch()
+            result = pm.merge_patch()
 
         # Verify patch moved to staged
         release_file_after = ReleaseFile('0.17.0', releases_dir)
@@ -176,8 +173,7 @@ class TestClosePatch:
 
         # Mock validation and sync
         with patch.object(pm, '_validate_patch_before_merge'):
-            with patch.object(pm, '_sync_release_files_to_ho_prod'):
-                result = pm.merge_patch()
+            result = pm.merge_patch()
 
         # Verify commit with correct message
         repo.commit_and_sync_to_active_branches.assert_called_once()
@@ -199,8 +195,7 @@ class TestClosePatch:
 
         # Mock validation and sync
         with patch.object(pm, '_validate_patch_before_merge'):
-            with patch.object(pm, '_sync_release_files_to_ho_prod'):
-                result = pm.merge_patch()
+            result = pm.merge_patch()
 
         # Verify branch was renamed, not deleted
         repo.hgit.rename_branch_with_remote.assert_called_once_with(
@@ -289,8 +284,7 @@ class TestClosePatch:
 
         # Mock validation and sync
         with patch.object(pm, '_validate_patch_before_merge'):
-            with patch.object(pm, '_sync_release_files_to_ho_prod'):
-                result = pm.merge_patch()
+            result = pm.merge_patch()
 
         # Verify return structure
         assert 'version' in result
@@ -319,8 +313,7 @@ class TestClosePatch:
 
         # Mock validation and sync
         with patch.object(pm, '_validate_patch_before_merge'):
-            with patch.object(pm, '_sync_release_files_to_ho_prod'):
-                result = pm.merge_patch()
+            result = pm.merge_patch()
 
         assert result['patch_id'] == '124-add-user-auth'
 
@@ -347,8 +340,7 @@ class TestMergePatchPreflightCleanup:
         release_file.add_patch('123-test')
 
         with patch.object(pm, '_validate_patch_before_merge'):
-            with patch.object(pm, '_sync_release_files_to_ho_prod'):
-                pm.merge_patch()
+            pm.merge_patch()
 
         assert call_order.index('prune') < call_order.index('checkout')
 
@@ -367,8 +359,7 @@ class TestMergePatchPreflightCleanup:
         release_file.add_patch('123-test')
 
         with patch.object(pm, '_validate_patch_before_merge'):
-            with patch.object(pm, '_sync_release_files_to_ho_prod'):
-                pm.merge_patch()
+            pm.merge_patch()
 
         out = capsys.readouterr().out
         assert 'stale' in out.lower() or 'Removed' in out
@@ -423,8 +414,7 @@ class TestMergePatchExistingStagedCopy:
         repo.hgit.mv = Mock()
 
         with patch.object(pm, '_validate_patch_before_merge'):
-            with patch.object(pm, '_sync_release_files_to_ho_prod'):
-                pm.merge_patch()
+            pm.merge_patch()
 
         repo.hgit.mv.assert_not_called()
         repo.hgit._HGit__git_repo.git.reset.assert_not_called()

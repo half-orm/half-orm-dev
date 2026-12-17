@@ -64,8 +64,8 @@ def project_of_2_0(e2e_environment, previous_half_orm):
             f"STDOUT:\n{result.stdout}\nSTDERR:\n{result.stderr}")
         return result
 
-    def old(*args, input_text=None):
-        return run([previous_half_orm, 'dev', *args], input_text=input_text)
+    def old(*args, input_text=None, check=True):
+        return run([previous_half_orm, 'dev', *args], input_text=input_text, check=check)
 
     run([previous_half_orm, 'dev', 'init', env['db_name'],
          '--git-origin', str(env['git_origin']), '--user', env['db_user'],
@@ -92,7 +92,7 @@ def project_of_2_0(e2e_environment, previous_half_orm):
     run(['git', 'add', '.'])
     run(['git', 'commit', '-m', 'post, not pushed'])
 
-    env.update(project_dir=project_dir, run=run)
+    env.update(project_dir=project_dir, run=run, old=old)
     return env
 
 
@@ -134,6 +134,16 @@ def test_project_of_2_0_migrates_to_ho_state(project_of_2_0):
     assert (project_dir / '.hop' / 'releases' / '0.1.0-patches.toml').exists()
     assert run(['git', 'rev-parse', '--abbrev-ref', 'HEAD']).stdout.strip() == 'ho-patch/2-post'
     assert run(['git', 'merge-base', '--is-ancestor', unpushed, 'HEAD'], check=False).returncode == 0
+
+    # half-orm-dev 2.0 does not work on the migrated repository (it would
+    # not see the state, in ho-state): it installs the version required.
+    # Its venv has no pip here, so it stops there, having changed nothing.
+    heads = run(['git', 'for-each-ref']).stdout
+    refused = env['old']('patch', 'apply', check=False)
+    assert refused.returncode == 1
+    assert f'requires half-orm-dev {installed_hop_version()}' in refused.stdout, refused.stdout
+    assert run(['git', 'for-each-ref']).stdout == heads
+    assert run(['git', 'status', '--porcelain']).stdout == ''
 
     # The workflow goes on with 2.1, up to production.
     run(['half_orm', 'dev', 'patch', 'apply'])

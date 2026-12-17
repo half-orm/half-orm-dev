@@ -136,7 +136,8 @@ the message (`git push origin :refs/tags/lock-…` and `git tag -d lock-…`).
 
 **"A previous sync operation was interrupted (crash or network failure)."**
 or **"Sync partially failed."**
-A `.hop/` sync across the branches stopped half-way. Run:
+A sync of files across the branches (for instance `Patches/staged/` at
+`patch merge`) stopped half-way. Run:
 
 ```bash
 half_orm dev recover

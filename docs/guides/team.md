@@ -2,8 +2,8 @@
 
 Everyone works on clones of the same origin repository. half-orm-dev reserves
 patch numbers there, locks the shared branches while it changes them, and
-keeps `.hop/` identical on every active branch (see
-[Concepts](../concepts.md#working-together)).
+keeps the state of the project in one branch, `ho-state`, checked out at
+`.hop/` in each clone (see [Concepts](../concepts.md#working-together)).
 
 ## A release, several developers
 
