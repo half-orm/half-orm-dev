@@ -1535,11 +1535,15 @@ write, and none of these tests replaces a relation with a mock: see
 <a href="../get-started/#write-the-change">Get started</a>.</p>
 </div>
 <p>The generated test of a table, <code>tests/&lt;schema&gt;/&lt;table&gt;/test_&lt;schema&gt;_&lt;table&gt;.py</code>,
-starts with directives formatters and linters respect, and carries a
-fingerprint: half-orm-dev rewrites it when its template changes, and
-<code>patch apply</code> stops, naming the file, if it was changed by hand. A file
-written before fingerprints is rewritten, formatting aside, at the first
+and <code>tests/conftest.py</code>, which the tests need, start with directives
+formatters and linters respect, and carry a fingerprint: half-orm-dev
+rewrites them when their template changes, and <code>patch apply</code> stops, naming
+the file, if one was changed by hand. A file written before fingerprints and
+never changed since is rewritten, formatting aside, at the first
 <code>patch apply</code> (see <a href="../troubleshooting/#creating-a-patch">Troubleshooting</a>).</p>
+<p>The project's own fixtures go in <code>tests/custom_conftest.py</code>, which
+<code>tests/conftest.py</code> imports, for the whole test suite, or in a <code>conftest.py</code>
+of a subdirectory of <code>tests/</code>, for the tests below it.</p>
 <p>The tests of the model of a table go next to its generated test, in
 <code>tests/&lt;schema&gt;/&lt;table&gt;/test_&lt;schema&gt;_&lt;table&gt;_model.py</code>; the generated
 <code>tests/conftest.py</code> gives them <code>tx</code> (<code>atx</code> when async), a transaction rolled
