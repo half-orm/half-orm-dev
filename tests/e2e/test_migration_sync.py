@@ -106,12 +106,11 @@ def test_migration_keeps_the_modules_of_the_staged_patches(project_with_fk_patch
     files = run(['git', 'ls-tree', '-r', '--name-only', 'origin/ho-release/0.1.0']).stdout.split()
     assert set(expected) <= set(files)
 
-    for branch in ('ho-release/0.1.0', 'ho-prod'):
-        _set_hop_version_on_branch(run, project_dir, branch, old_hop_version)
+    _set_hop_version(run, project_dir, old_hop_version)
     run(['half_orm', 'dev', 'migrate'], input_text='yes\n')
 
     run(['git', 'fetch', 'origin'])
     files = run(['git', 'ls-tree', '-r', '--name-only', 'origin/ho-release/0.1.0']).stdout.split()
     for path in expected:
         assert path in files, path
-    assert _get_hop_version_on_branch(run, project_dir, 'ho-release/0.1.0') == installed_hop_version()
+    assert _get_hop_version(run) == installed_hop_version()
