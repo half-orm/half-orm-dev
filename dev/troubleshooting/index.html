@@ -1267,6 +1267,12 @@ the release. The message lists the commands; when behind:</p>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>git<span class="w"> </span>add<span class="w"> </span>-A<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>git<span class="w"> </span>commit
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>half_orm<span class="w"> </span>dev<span class="w"> </span>patch<span class="w"> </span>merge
 </code></pre></div>
+<p><strong>"Undefined names in the Python code of the repository: the patch is not merged."</strong>
+Each name listed (file and line) fails at run time: a typo, a missing import,
+a name half-orm-dev removed from the generated modules (<code>MODEL</code>, before
+2.0.0-a7, see the breaking changes of that version). The check covers the
+whole repository, not only the patch. Fix them on the patch branch, commit,
+merge again. A name injected at run time is marked <code># noqa: F821</code> on its line.</p>
 <p><strong>"Cannot merge patch in release X.Y.Z. Lower release(s) have unmerged patches"</strong>
 Releases reach production in order. Promote the smaller release first, or
 detach its patches.</p>

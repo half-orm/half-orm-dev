@@ -1513,6 +1513,15 @@ merges the patch into the release, replays the release, checks that
 <p>The tests run as soon as the project has a <code>tests/</code> directory or a test
 configuration file; a failing test blocks the merge. If <code>pytest</code> is not
 installed, the merge goes on with a warning.</p>
+<p>Before the tests, <code>patch merge</code> checks the Python code of the whole
+repository for undefined names (a typo, a missing import, a name half-orm-dev
+removed from the generated modules), with pyflakes: only the errors certain
+to fail at run time, not unused imports nor style. Any one refuses the merge,
+even outside the patch: code committed by <code>migrate</code> reaches the branches
+without a merge, and the next merge is where it is caught. The pre-commit
+hook (on the staged files), <code>patch apply</code>, <code>migrate</code> and <code>check</code> show them
+without blocking. A name injected at run time is marked <code># noqa: F821</code> on
+its line.</p>
 <div class="admonition tip">
 <p class="admonition-title">Test the model first</p>
 <p>A patch writes the model: tables, constraints, foreign keys, triggers.
