@@ -132,10 +132,11 @@ class ReleaseManager:
         if not self._repo.hgit:
             return None
 
+        # Since 2.1 (#92) the state is ho-state, the same for every branch.
+        source = ('origin/ho-state:model/schema.sql' if self._repo.state_is_shared
+                  else 'ho-prod:.hop/model/schema.sql')
         try:
-            target = self._repo.hgit._HGit__git_repo.git.show(
-                'ho-prod:.hop/model/schema.sql'
-            )
+            target = self._repo.hgit._HGit__git_repo.git.show(source)
         except Exception:  # GitCommandError, no ho-prod, no such path
             return None
 
@@ -161,9 +162,12 @@ class ReleaseManager:
             return None
 
         git = self._repo.hgit._HGit__git_repo.git
+        # Since 2.1 (#92) the state is ho-state, the same for every branch.
+        ref, prefix = (('origin/ho-state', 'releases/') if self._repo.state_is_shared
+                       else ('ho-prod', '.hop/releases/'))
 
         try:
-            listing = git.ls_tree('--name-only', 'ho-prod', '.hop/releases/')
+            listing = git.ls_tree('--name-only', ref, prefix)
         except Exception:  # GitCommandError, no ho-prod
             return None
 
@@ -175,9 +179,9 @@ class ReleaseManager:
 
             version = Path(path).name.replace('-patches.toml', '')
             try:
-                content = git.show(f'ho-prod:{path}')
+                content = git.show(f'{ref}:{path}')
                 releases_info[version] = {
-                    'patches_file': path,
+                    'patches_file': path if prefix.startswith('.hop/') else f'.hop/{path}',
                     'candidates': ReleaseFile.parse_patches(content, status='candidate'),
                     'staged': ReleaseFile.parse_patches(content, status='staged'),
                     'metadata': ReleaseFile.parse_metadata(content),
@@ -3705,7 +3709,17 @@ class ReleaseManager:
                     pass
 
             # 4. Create branch from production tag
-            self._repo.hgit.create_branch_from_tag(release_branch, prod_tag)
+            if self._repo.state_is_shared:
+                # A tag of before 2.1 tracks .hop/, ho-state's worktree
+                # now (#92): the branch starts from it, without .hop/.
+                from half_orm_dev.hop_state import code_commit_without_hop
+                tx = self._repo.transaction()
+                start = code_commit_without_hop(
+                    tx, tx._out('rev-parse', f'{prod_tag}^{{commit}}'),
+                    f"[HOP] {prod_tag} without .hop/ (ho-state since 2.1)")
+                self._repo.hgit._HGit__git_repo.git.branch(release_branch, start)
+            else:
+                self._repo.hgit.create_branch_from_tag(release_branch, prod_tag)
             self._repo.hgit.push_branch(release_branch, set_upstream=True)
             self._repo.hgit.checkout(release_branch)
 

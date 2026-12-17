@@ -17,6 +17,7 @@ a README and a .gitignore for the local files of .hop/. In every clone,
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -265,3 +266,23 @@ class HopState:
         for path, content in files.items():
             changes[path] = content if isinstance(content, tuple) else tx.blob(content)
         return changes
+
+
+# The lines of the .gitignore of 2.0 for the local files of .hop/: /.hop/ covers them.
+_OLD_HOP_LINE = re.compile(r'^/?\.hop/\S*$')
+
+
+def code_commit_without_hop(tx, commit: str, message: str) -> str:
+    """commit, or a commit on top of it without .hop/ and whose .gitignore
+    ignores /.hop/, when it is of before the migration to 2.1 (#92): a
+    branch made from an old tag (release hotfix) can then be checked out
+    next to the worktree of ho-state. Built off the working tree."""
+    tracked = tx.entries(commit, '.hop/')
+    if not tracked:
+        return commit
+    old = tx.read(commit, '.gitignore') or ''
+    lines = [line for line in old.splitlines() if not _OLD_HOP_LINE.match(line.strip())]
+    lines += ['# The state of the project: the branch ho-state, checked out at .hop/', '/.hop/']
+    changes = {path: None for path in tracked}
+    changes['.gitignore'] = tx.blob('\n'.join(lines).lstrip('\n') + '\n')
+    return tx.commit(commit, message, changes) or commit

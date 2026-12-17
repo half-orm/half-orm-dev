@@ -22,6 +22,7 @@ class TestReopenForHotfix:
     def release_manager_with_tag(self, tmp_path):
         """Create ReleaseManager with mocked Git operations."""
         mock_repo = Mock()
+        mock_repo.state_is_shared = False
         mock_repo.base_dir = str(tmp_path)
 
         # Create releases/ directory
@@ -181,6 +182,7 @@ class TestPromoteToHotfix:
     def release_manager_hotfix_ready(self, tmp_path):
         """1.3.5 in production, reopened by `release hotfix`, one staged patch."""
         mock_repo = Mock()
+        mock_repo.state_is_shared = False
         mock_repo.base_dir = str(tmp_path)
         model_dir = tmp_path / ".hop" / "model"
         model_dir.mkdir(parents=True)
@@ -301,6 +303,7 @@ class TestDetermineHotfixNumber:
     def release_manager_basic(self, tmp_path):
         """Create basic ReleaseManager."""
         mock_repo = Mock()
+        mock_repo.state_is_shared = False
         mock_repo.base_dir = str(tmp_path)
         mock_repo.model_dir = str(tmp_path / ".hop" / "model")
 
@@ -433,6 +436,7 @@ class TestHotfixTomlFile:
     def release_manager_with_tag(self, tmp_path):
         """Create ReleaseManager for testing TOML file."""
         mock_repo = Mock()
+        mock_repo.state_is_shared = False
         mock_repo.base_dir = str(tmp_path)
 
         # Create releases/ directory
