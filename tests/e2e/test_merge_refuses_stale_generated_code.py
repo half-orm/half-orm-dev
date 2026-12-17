@@ -31,16 +31,15 @@ def test_merge_refuses_stale_generated_code_until_apply(project_with_release):
     run(['git', 'add', '-A'])
     run(['git', 'commit', '--no-verify', '-m', 'blog tables'])
 
-    # ── An Fkeys alias added by hand, committed without `patch apply`
+    # ── An Fkeys alias added by hand, committed without `patch apply`: in
+    # the empty Fkeys the class zone of a new module starts with (#85)
     post_module = project_dir / db / 'public' / 'post.py'
     source = post_module.read_text()
-    assert source.count(CLASS_ZONE_MARKER) >= 2, "generated module layout changed"
-    class_zone = source.index(CLASS_ZONE_MARKER, source.index(CLASS_ZONE_MARKER) + 1)
-    insert_at = class_zone + len(CLASS_ZONE_MARKER)
-    post_module.write_text(
-        source[:insert_at]
-        + "    Fkeys = {'_fk_author': 'post_author_id_fkey'}\n"
-        + source[insert_at:])
+    empty_fkeys = CLASS_ZONE_MARKER + "    Fkeys = {\n    }\n"
+    assert source.count(empty_fkeys) == 1, "generated module layout changed"
+    post_module.write_text(source.replace(
+        empty_fkeys,
+        CLASS_ZONE_MARKER + "    Fkeys = {\n        '_fk_author': 'post_author_id_fkey',\n    }\n"))
     run(['git', 'commit', '--no-verify', '-am', 'alias the author foreign key'])
 
     release_before = run(['git', 'rev-parse', 'ho-release/0.1.0']).stdout.strip()
