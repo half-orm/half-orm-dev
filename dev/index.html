@@ -1169,7 +1169,9 @@ the package generated from it, with Git as the only source of truth.</p>
   the Python classes.</li>
 <li><strong>Tests guard the release</strong>: <code>patch merge</code> replays the release with the
   patch on a temporary branch and runs the tests; if they fail, nothing is
-  merged.</li>
+  merged. The first tests of a patch are those of its model: the
+  constraints it adds, refused as they should be
+  (<a href="concepts/#tests-block-integration">Concepts</a>).</li>
 <li><strong>Production is upgraded release by release</strong>, on the existing data, after
   a snapshot or a backup, with <code>upgrade</code> and <code>rollback</code>.</li>
 <li><strong>Teams share one origin repository</strong>: patch numbers are reserved there,
@@ -1179,6 +1181,15 @@ the package generated from it, with Git as the only source of truth.</p>
 </ul>
 <p><a href="get-started/">Get started</a> walks through a first project. The ideas behind
 it are in <a href="concepts/">Concepts</a>; every command is in <a href="commands/">Commands</a>.</p>
+<div class="admonition tip">
+<p class="admonition-title">Writing the code of a project</p>
+<p>half-orm-dev generates the classes; what you write in them follows the
+<a href="https://half-orm.github.io/half-orm/latest/good-practices/">halfORM good practices</a>: business code in the
+relation classes, no repository layer, rules about the data in the
+schema and tested there. <code>init</code> gives them to coding assistants in the
+project's <code>AGENTS.md</code> (see
+<a href="concepts/#instructions-for-coding-assistants">Instructions for coding assistants</a>).</p>
+</div>
 <h2 id="installation">Installation<a class="headerlink" href="#installation" title="Permanent link">¶</a></h2>
 <ul>
 <li><strong>Python</strong>: <a href="https://devguide.python.org/versions/">active versions</a> (currently 3.11+)</li>
@@ -1194,7 +1205,8 @@ available there.</p>
 <h2 id="getting-help">Getting help<a class="headerlink" href="#getting-help" title="Permanent link">¶</a></h2>
 <ul>
 <li><strong>Issues</strong>: <a href="https://github.com/half-orm/half-orm-dev/issues">GitHub Issues</a></li>
-<li><strong>halfORM</strong>: <a href="https://half-orm.github.io/half-orm/latest/">halfORM documentation</a></li>
+<li><strong>halfORM</strong>: <a href="https://half-orm.github.io/half-orm/latest/">halfORM documentation</a>,
+  and its <a href="https://half-orm.github.io/half-orm/latest/good-practices/">good practices</a> for the code of a project</li>
 </ul>
 <h2 id="license">License<a class="headerlink" href="#license" title="Permanent link">¶</a></h2>
 <p>half-orm-dev is licensed under the

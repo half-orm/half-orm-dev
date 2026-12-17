@@ -1,0 +1,38 @@
+# half-orm-dev
+
+> half-orm-dev is the development workflow of halfORM projects, for PostgreSQL. The database is the model: every change of the schema is a patch (SQL and Python files, on its own Git branch), patches are grouped into semantically versioned releases, and the Python package of the project is generated from the database. `patch apply` rebuilds the database from the production schema and regenerates the package; `patch merge` replays the release and runs the tests before integrating a patch; production is upgraded release by release.
+
+The code of a project goes in the generated classes, between the `PLACE YOUR CODE` marks, and follows the halfORM good practices: read them before writing it. A project created by `half_orm dev init` sums them up in its `AGENTS.md`.
+
+## Start here
+
+- [Get started](https://half-orm.github.io/half-orm-dev/latest/get-started/): a first project, from init to production
+- [Concepts](https://half-orm.github.io/half-orm-dev/latest/concepts/): patches and releases, branches, the rebuilt database, tests (the model first: the constraints of each patch), where your code goes
+- [halfORM good practices](https://half-orm.github.io/half-orm/latest/good-practices/): how to write the code of the generated classes
+
+## Guides
+
+- [Team collaboration](https://half-orm.github.io/half-orm-dev/latest/guides/team/): one origin, reserved patch numbers, locks
+- [Git origin and mirrors](https://half-orm.github.io/half-orm-dev/latest/guides/git-origin/)
+- [Detached patches](https://half-orm.github.io/half-orm-dev/latest/guides/detached-patches/): a patch that leaves its release and keeps its work
+- [Bootstrap data](https://half-orm.github.io/half-orm-dev/latest/guides/bootstrap/): what is specific to one instance
+- [Production](https://half-orm.github.io/half-orm-dev/latest/guides/production/): clone, upgrade, rollback
+- [Hotfix](https://half-orm.github.io/half-orm-dev/latest/guides/hotfix/): correcting production, quick-fix
+- [Staging server](https://half-orm.github.io/half-orm-dev/latest/guides/staging/): release candidates on real data
+- [Upgrading half-orm-dev](https://half-orm.github.io/half-orm-dev/latest/guides/migrate/)
+
+## Reference
+
+- [Commands](https://half-orm.github.io/half-orm-dev/latest/commands/): every command and option
+- [Troubleshooting](https://half-orm.github.io/half-orm-dev/latest/troubleshooting/): error messages and what to do
+
+## halfORM
+
+- [halfORM documentation](https://half-orm.github.io/half-orm/latest/): querying and modifying the database from the generated classes
+- [halfORM llms.txt](https://half-orm.github.io/half-orm/latest/llms.txt)
+- [Testing a halfORM project](https://half-orm.github.io/half-orm/latest/guides/testing/): what the tests of a patch check
+
+## Optional
+
+- [Architecture](https://half-orm.github.io/half-orm-dev/latest/development/architecture/): how half-orm-dev is built
+- [Contributing](https://half-orm.github.io/half-orm-dev/latest/development/contributing/)

@@ -1513,6 +1513,35 @@ merges the patch into the release, replays the release, checks that
 <p>The tests run as soon as the project has a <code>tests/</code> directory or a test
 configuration file; a failing test blocks the merge. If <code>pytest</code> is not
 installed, the merge goes on with a warning.</p>
+<div class="admonition tip">
+<p class="admonition-title">Test the model first</p>
+<p>A patch writes the model: tables, constraints, foreign keys, triggers.
+The SQL says everything about what the database accepts, so its
+constraints are tested with the patch that writes them, without any
+business code: a row that breaks one is refused, a valid row goes
+through. Since <code>patch merge</code> runs the tests, a later patch that weakens
+a constraint breaks them. Then come the predicates and the methods that
+write, and none of these tests replaces a relation with a mock: see
+<a href="https://half-orm.github.io/half-orm/latest/guides/testing/">Testing a halfORM project</a> and
+<a href="../get-started/#write-the-change">Get started</a>.</p>
+</div>
+<p>The tests of the model of a table go next to its generated test, in
+<code>tests/&lt;schema&gt;/&lt;table&gt;/test_&lt;schema&gt;_&lt;table&gt;_model.py</code>; the generated
+<code>tests/conftest.py</code> gives them <code>tx</code> (<code>atx</code> when async), a transaction rolled
+back at the end of each test. The README of a new patch says so.</p>
+<p>Next to them, <code>patch apply</code> writes <code>constraints.txt</code>: the constraints of the
+table as PostgreSQL renders them, and its <code>NOT NULL</code> columns. The file
+changes only when a constraint does, so its diff in a commit is what the
+patch did to the model, and its history that of the table; <code>patch merge</code>
+checks it is up to date, like the generated code.</p>
+<p>From these files, <code>patch apply</code> and <code>patch merge</code> list the named
+constraints (<code>UNIQUE</code>, <code>CHECK</code>, foreign keys, <code>EXCLUDE</code>) that no test file
+mentions, in full for the tables the patch changed, as a count for the
+others. It is a reminder, never a refusal, and its test is coarse: a name
+found anywhere in <code>tests/</code>, a comment included, counts. That is how a
+constraint left untested on purpose is recorded. The primary key is not
+listed, and <code>NOT NULL</code> cannot be checked this way: a test names the column,
+not the constraint.</p>
 <h2 id="the-projects-python">The project's Python<a class="headerlink" href="#the-projects-python" title="Permanent link">¶</a></h2>
 <p>The <code>.py</code> files of the patches and of <code>bootstrap/</code> run with the project's
 own Python when the project has a <code>.venv</code> at its root, and with the Python of
@@ -1530,7 +1559,9 @@ keeping only what is between the <code>PLACE YOUR CODE</code> marks, or at the e
 the file (see <a href="../get-started/#write-the-change">Get started</a>). Business code
 goes there, by <a href="https://half-orm.github.io/half-orm/latest/essays/predicate-locality/">predicate locality</a>:
 a business predicate is a method of the class of the relation it
-constrains, not of a service or a repository.</p>
+constrains, not of a service or a repository. The
+<a href="https://half-orm.github.io/half-orm/latest/good-practices/">halfORM good practices</a> give the other rules,
+one line each.</p>
 <p>The zone at the top of the class holds its attributes. A new module starts
 there with an empty <code>Fkeys</code>: the aliases of the foreign keys go in it,
 copied from the docstring, and <code>patch apply</code> then uses them in the generated
