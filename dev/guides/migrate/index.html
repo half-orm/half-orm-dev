@@ -22,7 +22,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -54,7 +54,7 @@
     
       <link rel="stylesheet" href="../../stylesheets/extra.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -327,6 +327,25 @@
     
   
   Commands
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../how-it-works/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  How it works
 
       </a>
     </li>
@@ -835,6 +854,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#from-20-to-21" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        From 2.0 to 2.1
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#breaking-changes" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -917,6 +947,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../../how-it-works/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How it works
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../troubleshooting/" class="md-nav__link">
         
   
@@ -957,10 +1014,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7">
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8">
         
           
-          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="0">
             
   
   
@@ -978,8 +1035,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_7">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1090,6 +1147,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#from-20-to-21" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        From 2.0 to 2.1
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#breaking-changes" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1152,14 +1220,28 @@ that version, or a newer one followed by a migration.</p>
 </code></pre></div>
 <p>Run <code>migrate</code> from <code>ho-prod</code>, with a clean working tree. It runs the
 repository migrations between the recorded version and the installed one,
-updates <code>hop_version</code>, commits on <code>ho-prod</code> and syncs <code>.hop/</code> to every active
-branch. Until the repository is migrated, <code>migrate</code> is the only command
-available.</p>
+and updates <code>hop_version</code>. Until the repository is migrated, <code>migrate</code> is the
+only command available.</p>
 <p><code>half_orm dev</code> alone, in a repository that needs a migration, offers the same
 migration: it switches to <code>ho-prod</code>, migrates, and returns to the branch you
 were on.</p>
-<p>Only one person migrates the shared repository; the others pull it and
-upgrade half-orm-dev.</p>
+<p>Only one person migrates the shared repository; the others upgrade
+half-orm-dev, and their next command brings their clone up to date with it.</p>
+<h2 id="from-20-to-21">From 2.0 to 2.1<a class="headerlink" href="#from-20-to-21" title="Permanent link">¶</a></h2>
+<p>The 2.1 moves <code>.hop/</code> out of the code branches (see
+<a href="../../how-it-works/#the-state-of-the-project-hop">How it works</a>). For you:</p>
+<ul>
+<li>one person runs <code>half_orm dev migrate</code>, on a clean clone; their commits
+  not pushed yet are kept;</li>
+<li>in every other clone, after <code>pip install --upgrade half-orm-dev</code>, the
+  first command sets <code>.hop/</code> up. A patch branch with work not pushed yet
+  keeps it, with <code>.hop/</code> taken out of its index: commit that, then
+  <code>git pull</code>;</li>
+<li>production and staging servers: <code>pip install --upgrade half-orm-dev</code>,
+  then <code>half_orm dev upgrade</code> as usual;</li>
+<li>do not check out a tag of before 2.1 in the clone of the project: git
+  refuses it now. Use another clone or <code>git worktree add</code>.</li>
+</ul>
 <h2 id="breaking-changes">Breaking changes<a class="headerlink" href="#breaking-changes" title="Permanent link">¶</a></h2>
 <p>When the migration crosses a version with breaking changes, they are shown
 before the question, and you must type <code>yes</code> (not just <code>y</code>) to go on:</p>

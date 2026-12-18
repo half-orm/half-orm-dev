@@ -22,7 +22,7 @@
       
       
       <link rel="icon" href="../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -54,7 +54,7 @@
     
       <link rel="stylesheet" href="../stylesheets/extra.css">
     
-    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -327,6 +327,25 @@
     
   
   Commands
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../how-it-works/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  How it works
 
       </a>
     </li>
@@ -956,6 +975,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../how-it-works/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How it works
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../troubleshooting/" class="md-nav__link">
         
   
@@ -996,10 +1042,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7">
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8">
         
           
-          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="0">
             
   
   
@@ -1017,8 +1063,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_7">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1232,6 +1278,7 @@ in <a href="../concepts/#the-whole-cycle">Concepts</a>.</p>
 <h2 id="before-you-start">Before you start<a class="headerlink" href="#before-you-start" title="Permanent link">¶</a></h2>
 <p>You need:</p>
 <ul>
+<li>Git 2.38 or later;</li>
 <li>a PostgreSQL role allowed to create a database;</li>
 <li>an empty Git repository to serve as origin: on a forge, or a bare
   repository on your disk (see <a href="../guides/git-origin/">Git origin and mirrors</a>);</li>
@@ -1257,17 +1304,18 @@ and <code>PGPORT</code> (default <code>localhost:5432</code>); <code>--host</cod
 package. <code>init</code> creates the database if needed and installs the half-orm-dev
 metadata in it. It then creates the repository on branch <code>ho-prod</code> and pushes
 it to the origin. The repository holds the generated package <code>blog/</code>,
-<code>tests/</code>, <code>Patches/</code>, <code>bootstrap/</code> and <code>.hop/</code> (configuration, releases, and
-the schema of each production version), and the instructions for coding
+<code>tests/</code>, <code>Patches/</code>, <code>bootstrap/</code> and <code>.hop/</code> (the state of the project:
+configuration, releases, and the schema of each production version, which
+half-orm-dev manages), and the instructions for coding
 assistants, <code>AGENTS.md</code> and <code>CLAUDE.md</code> (see
 <a href="../concepts/#instructions-for-coding-assistants">Concepts</a>).</p>
 <h2 id="create-a-release">Create a release<a class="headerlink" href="#create-a-release" title="Permanent link">¶</a></h2>
 <p>Every patch belongs to a release. Start one:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>half_orm<span class="w"> </span>dev<span class="w"> </span>release<span class="w"> </span>create<span class="w"> </span>minor
 </code></pre></div>
-<p>With no production version yet, <code>minor</code> gives <code>0.1.0</code>. half-orm-dev commits
-<code>.hop/releases/0.1.0-patches.toml</code>, creates the integration branch
-<code>ho-release/0.1.0</code>, and switches to it.</p>
+<p>With no production version yet, <code>minor</code> gives <code>0.1.0</code>. half-orm-dev records
+the release in <code>.hop/releases/0.1.0-patches.toml</code>, creates the integration
+branch <code>ho-release/0.1.0</code>, and switches to it.</p>
 <h2 id="create-a-patch">Create a patch<a class="headerlink" href="#create-a-patch" title="Permanent link">¶</a></h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>half_orm<span class="w"> </span>dev<span class="w"> </span>patch<span class="w"> </span>create<span class="w"> </span><span class="m">1</span>-author
 </code></pre></div>

@@ -22,7 +22,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -54,7 +54,7 @@
     
       <link rel="stylesheet" href="../../stylesheets/extra.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -327,6 +327,25 @@
     
   
   Commands
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../how-it-works/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  How it works
 
       </a>
     </li>
@@ -917,6 +936,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../../how-it-works/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How it works
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../troubleshooting/" class="md-nav__link">
         
   
@@ -957,10 +1003,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7">
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8">
         
           
-          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="0">
             
   
   
@@ -978,8 +1024,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_7">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1143,9 +1189,7 @@
 
 
 <h1 id="team-collaboration">Team collaboration<a class="headerlink" href="#team-collaboration" title="Permanent link">¶</a></h1>
-<p>Everyone works on clones of the same origin repository. half-orm-dev reserves
-patch numbers there, locks the shared branches while it changes them, and
-keeps <code>.hop/</code> identical on every active branch (see
+<p>Everyone works on clones of the same origin repository (see
 <a href="../../concepts/#working-together">Concepts</a>).</p>
 <h2 id="a-release-several-developers">A release, several developers<a class="headerlink" href="#a-release-several-developers" title="Permanent link">¶</a></h2>
 <p>Whoever prepares the release creates it:</p>
@@ -1160,10 +1204,10 @@ keeps <code>.hop/</code> identical on every active branch (see
 brings your branches up to date with it (see
 <a href="../../concepts/#working-together">Concepts</a>).</p>
 <p>Another developer does the same with <code>789-reports</code>. When <code>456-dashboard</code> is
-merged first, its files land in <code>Patches/staged/456-dashboard/</code> on every
-active branch, <code>ho-patch/789-reports</code> included. The next <code>patch apply</code> on
-<code>789-reports</code> therefore replays <code>456-dashboard</code> before it: each patch is
-developed on top of the release as it stands.</p>
+merged first, the next <code>patch apply</code> on <code>789-reports</code> replays it before
+<code>789-reports</code>: each patch is developed on top of the release as it stands.
+Nothing is written on <code>ho-patch/789-reports</code> meanwhile: it is its
+developer's only.</p>
 <h2 id="when-the-patch-branch-is-behind-the-release">When the patch branch is behind the release<a class="headerlink" href="#when-the-patch-branch-is-behind-the-release" title="Permanent link">¶</a></h2>
 <p>The release branch also carries the code of the merged patches: business
 code and regenerated classes. To bring it into a patch branch:</p>

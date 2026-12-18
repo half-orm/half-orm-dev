@@ -12,7 +12,7 @@
         <link rel="canonical" href="https://half-orm.github.io/half-orm-dev/dev/troubleshooting/">
       
       
-        <link rel="prev" href="../commands/">
+        <link rel="prev" href="../how-it-works/">
       
       
         <link rel="next" href="../development/architecture/">
@@ -22,7 +22,7 @@
       
       
       <link rel="icon" href="../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -54,7 +54,7 @@
     
       <link rel="stylesheet" href="../stylesheets/extra.css">
     
-    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -325,6 +325,25 @@
     
   
   Commands
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../how-it-works/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  How it works
 
       </a>
     </li>
@@ -818,6 +837,33 @@
       
   
   
+  
+  
+    <li class="md-nav__item">
+      <a href="../how-it-works/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How it works
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
     
   
   
@@ -985,10 +1031,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7">
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8">
         
           
-          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="0">
             
   
   
@@ -1006,8 +1052,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_7">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1315,11 +1361,16 @@ is removed by the next command. If the process died, delete the tag named in
 the message (<code>git push origin :refs/tags/lock-…</code> and <code>git tag -d lock-…</code>).</p>
 <p><strong>"A previous sync operation was interrupted (crash or network failure)."</strong>
 or <strong>"Sync partially failed."</strong>
-A <code>.hop/</code> sync across the branches stopped half-way. Run:</p>
+A command that pushes branch by branch (for instance <code>patch detach</code>)
+stopped half-way. Run:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>half_orm<span class="w"> </span>dev<span class="w"> </span>recover
 </code></pre></div>
 <p>It pushes the branches whose commit was made, cleans the others, and releases
 the lock.</p>
+<p><strong>"fatal: 'ho-state' is already used by worktree at '…/.hop'"</strong>
+<code>ho-state</code> is the state of the project, checked out at <code>.hop/</code>: it is not a
+branch to switch to, and only half-orm-dev commits on it. To read its
+history: <code>git -C .hop log</code>. See <a href="../how-it-works/#the-state-of-the-project-hop">How it works</a>.</p>
 <h2 id="versions-and-migrations">Versions and migrations<a class="headerlink" href="#versions-and-migrations" title="Permanent link">¶</a></h2>
 <p><strong>"OUTDATED half_orm_dev VERSION"</strong> or <strong>"This repository requires half-orm-dev X"</strong>
 The repository was migrated by a newer half-orm-dev. On a development
@@ -1380,7 +1431,7 @@ Follow the numbered steps: restore the snapshot or the dump, check out
       <nav class="md-footer__inner md-grid" aria-label="Footer">
         
           
-          <a href="../commands/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Commands">
+          <a href="../how-it-works/" class="md-footer__link md-footer__link--prev" aria-label="Previous: How it works">
             <div class="md-footer__button md-icon">
               
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"></path></svg>
@@ -1390,7 +1441,7 @@ Follow the numbered steps: restore the snapshot or the dump, check out
                 Previous
               </span>
               <div class="md-ellipsis">
-                Commands
+                How it works
               </div>
             </div>
           </a>
