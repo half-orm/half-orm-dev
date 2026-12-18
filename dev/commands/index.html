@@ -1764,8 +1764,8 @@ the package generated from the database, tests/ and pyproject.toml.</p>
 <p>Migrate the repository to the installed half-orm-dev.</p>
 <p>Run after upgrading half-orm-dev, from ho-prod, with a clean working
 tree. Runs the migrations between the repository's version (hop_version
-in .hop/config) and the installed one, commits them on ho-prod, and
-syncs .hop/ to the active branches. Breaking changes, if any, are shown
+in .hop/config) and the installed one, commits them, and pushes them
+to the origin. Breaking changes, if any, are shown
 first and must be confirmed with "yes". <code>half_orm dev</code> alone offers the
 same migration.</p>
 <p><strong>Examples</strong></p>
