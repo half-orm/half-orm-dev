@@ -1355,7 +1355,10 @@ validated on top of the releases below it, which must not change
 afterwards: a patch cannot be merged into a release while a smaller one is
 in preparation, even an empty one, and a release cannot be opened below a
 release that already has staged patches (<code>release create</code>, <code>release
-hotfix</code>), unless <code>--force-unstage</code> puts them back to candidates. When a
+hotfix</code>), unless <code>--force-unstage</code> puts them back to candidates. A release
+candidate is a production: once a release has one, no release is opened
+below it, but for a hotfix, and the release reaches production as its last
+release candidate. When a
 release reaches production, the promotion merges <code>ho-prod</code> into the
 branches of the releases still in preparation, which start from it, and
 regenerates their code. If the promoted code conflicts with the code of a

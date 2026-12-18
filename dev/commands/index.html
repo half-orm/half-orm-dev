@@ -2062,8 +2062,10 @@ patches: they were validated without it. With --force-unstage, they
 are put back to candidates instead, in the same push, to be merged
 again once the new release is in production: their release branch
 goes back to where it was before its first staging, and a patch
-branch that holds one of them is rebased without it. Not if that
-release has a release candidate.</p>
+branch that holds one of them is rebased without it. Never below a
+release that has a release candidate, --force-unstage or not: a
+release candidate is a production, and the next ones are the release
+candidates of that release, then the release itself.</p>
 <p>Run from any branch. On ho-prod, it commits an empty
 .hop/releases/X.Y.Z-patches.toml, creates and pushes ho-release/X.Y.Z,
 and switches to it. Patches are then created for this release and merged
@@ -2094,8 +2096,9 @@ are then created and merged as usual, and the hotfix is published with
 <p>Refused while a release in preparation has staged patches: they were
 validated without the hotfix, which reaches production before them.
 With --force-unstage, they are put back to candidates instead, in the
-same push (see release create); not if that release has a release
-candidate.</p>
+same push (see release create). A release with a release candidate is
+not in the way: its staged patches stay, it gets its own fix in its
+next release candidate, which it needs before production.</p>
 <p><strong>Example</strong></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-50-1" name="__codelineno-50-1" href="#__codelineno-50-1"></a>$ half_orm dev release hotfix
 </code></pre></div>
@@ -2118,22 +2121,24 @@ anything.</p>
 <p><strong>TARGET</strong></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-53-1" name="__codelineno-53-1" href="#__codelineno-53-1"></a>rc      Release candidate: writes X.Y.Z-rcN.txt (the staged patches)
 <a id="__codelineno-53-2" name="__codelineno-53-2" href="#__codelineno-53-2"></a>        on ho-release/X.Y.Z and tags it vX.Y.Z-rcN. Optional; may
-<a id="__codelineno-53-3" name="__codelineno-53-3" href="#__codelineno-53-3"></a>        be repeated.
-<a id="__codelineno-53-4" name="__codelineno-53-4" href="#__codelineno-53-4"></a>prod    Production: candidate patches are detached first, once you
-<a id="__codelineno-53-5" name="__codelineno-53-5" href="#__codelineno-53-5"></a>        agree (their branches become ho-detached/&lt;id&gt;). Then merges
-<a id="__codelineno-53-6" name="__codelineno-53-6" href="#__codelineno-53-6"></a>        ho-release/X.Y.Z into ho-prod, writes schema-X.Y.Z.sql,
-<a id="__codelineno-53-7" name="__codelineno-53-7" href="#__codelineno-53-7"></a>        data-X.Y.Z.sql and X.Y.Z.txt, tags vX.Y.Z, creates
-<a id="__codelineno-53-8" name="__codelineno-53-8" href="#__codelineno-53-8"></a>        ho-prod-X.Y.Z (the three latest are kept), and deletes
-<a id="__codelineno-53-9" name="__codelineno-53-9" href="#__codelineno-53-9"></a>        ho-release/X.Y.Z and the ho-staged/* branches of the
-<a id="__codelineno-53-10" name="__codelineno-53-10" href="#__codelineno-53-10"></a>        release.
-<a id="__codelineno-53-11" name="__codelineno-53-11" href="#__codelineno-53-11"></a>hotfix  Production of the version reopened by `release hotfix`,
-<a id="__codelineno-53-12" name="__codelineno-53-12" href="#__codelineno-53-12"></a>        as X.Y.Z.postN, the way prod does it: refused while a
-<a id="__codelineno-53-13" name="__codelineno-53-13" href="#__codelineno-53-13"></a>        candidate patch is left. Merges ho-release/X.Y.Z into
-<a id="__codelineno-53-14" name="__codelineno-53-14" href="#__codelineno-53-14"></a>        ho-prod, writes schema-X.Y.Z.postN.sql,
-<a id="__codelineno-53-15" name="__codelineno-53-15" href="#__codelineno-53-15"></a>        data-X.Y.Z.postN.sql and X.Y.Z.postN.txt, tags
-<a id="__codelineno-53-16" name="__codelineno-53-16" href="#__codelineno-53-16"></a>        vX.Y.Z.postN, creates ho-prod-X.Y.Z.postN, and deletes
-<a id="__codelineno-53-17" name="__codelineno-53-17" href="#__codelineno-53-17"></a>        ho-release/X.Y.Z and the ho-staged/* branches of the
-<a id="__codelineno-53-18" name="__codelineno-53-18" href="#__codelineno-53-18"></a>        hotfix.
+<a id="__codelineno-53-3" name="__codelineno-53-3" href="#__codelineno-53-3"></a>        be repeated. Once there is one, the release reaches
+<a id="__codelineno-53-4" name="__codelineno-53-4" href="#__codelineno-53-4"></a>        production as its last one: prod is refused if a patch was
+<a id="__codelineno-53-5" name="__codelineno-53-5" href="#__codelineno-53-5"></a>        staged since, or if a hotfix reached production since.
+<a id="__codelineno-53-6" name="__codelineno-53-6" href="#__codelineno-53-6"></a>prod    Production: candidate patches are detached first, once you
+<a id="__codelineno-53-7" name="__codelineno-53-7" href="#__codelineno-53-7"></a>        agree (their branches become ho-detached/&lt;id&gt;). Then merges
+<a id="__codelineno-53-8" name="__codelineno-53-8" href="#__codelineno-53-8"></a>        ho-release/X.Y.Z into ho-prod, writes schema-X.Y.Z.sql,
+<a id="__codelineno-53-9" name="__codelineno-53-9" href="#__codelineno-53-9"></a>        data-X.Y.Z.sql and X.Y.Z.txt, tags vX.Y.Z, creates
+<a id="__codelineno-53-10" name="__codelineno-53-10" href="#__codelineno-53-10"></a>        ho-prod-X.Y.Z (the three latest are kept), and deletes
+<a id="__codelineno-53-11" name="__codelineno-53-11" href="#__codelineno-53-11"></a>        ho-release/X.Y.Z and the ho-staged/* branches of the
+<a id="__codelineno-53-12" name="__codelineno-53-12" href="#__codelineno-53-12"></a>        release.
+<a id="__codelineno-53-13" name="__codelineno-53-13" href="#__codelineno-53-13"></a>hotfix  Production of the version reopened by `release hotfix`,
+<a id="__codelineno-53-14" name="__codelineno-53-14" href="#__codelineno-53-14"></a>        as X.Y.Z.postN, the way prod does it: refused while a
+<a id="__codelineno-53-15" name="__codelineno-53-15" href="#__codelineno-53-15"></a>        candidate patch is left. Merges ho-release/X.Y.Z into
+<a id="__codelineno-53-16" name="__codelineno-53-16" href="#__codelineno-53-16"></a>        ho-prod, writes schema-X.Y.Z.postN.sql,
+<a id="__codelineno-53-17" name="__codelineno-53-17" href="#__codelineno-53-17"></a>        data-X.Y.Z.postN.sql and X.Y.Z.postN.txt, tags
+<a id="__codelineno-53-18" name="__codelineno-53-18" href="#__codelineno-53-18"></a>        vX.Y.Z.postN, creates ho-prod-X.Y.Z.postN, and deletes
+<a id="__codelineno-53-19" name="__codelineno-53-19" href="#__codelineno-53-19"></a>        ho-release/X.Y.Z and the ho-staged/* branches of the
+<a id="__codelineno-53-20" name="__codelineno-53-20" href="#__codelineno-53-20"></a>        hotfix.
 </code></pre></div>
 <p><strong>Examples</strong></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-54-1" name="__codelineno-54-1" href="#__codelineno-54-1"></a>$ half_orm dev release promote rc

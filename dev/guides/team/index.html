@@ -1276,8 +1276,13 @@ its next <code>half_orm dev</code> command that changes the origin: <code>ho-sta
 becomes <code>ho-patch/&lt;id&gt;</code>, a rebased branch is moved to the origin's, with
 the commits not pushed yet replayed on it (if they conflict, the command
 stops and gives the <code>git rebase</code> to run). Then <code>patch apply</code> on it.
-<code>release hotfix --force-unstage</code> does the same. Not once 1.4.0 has a
-release candidate: promote it first.</p>
+<code>release hotfix --force-unstage</code> does the same.</p>
+<p>Once 1.4.0 has a release candidate, it is a production, deployed or not: the
+next ones are its release candidates, then 1.4.0 itself. No release is opened
+below it, <code>--force-unstage</code> or not. A <a href="../hotfix/">hotfix</a> still goes
+through: 1.4.0 keeps its staged patches and gets its own fix, if it needs
+one, in its next release candidate (see
+<a href="../staging/#release-candidates">Release candidates</a>).</p>
 <h2 id="putting-a-patch-aside">Putting a patch aside<a class="headerlink" href="#putting-a-patch-aside" title="Permanent link">¶</a></h2>
 <p>A candidate that will not make it into the release is detached, and attached
 again later: see <a href="../detached-patches/">Detached patches</a>. At
