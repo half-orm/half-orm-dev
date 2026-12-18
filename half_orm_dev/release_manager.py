@@ -2013,7 +2013,7 @@ class ReleaseManager:
         # create_empty() would wipe that release's patches. Refuse before
         # changing anything.
         self._ensure_release_not_in_preparation(level, version, release_branch)
-        self._ensure_no_staged_above(version, force_unstage, f"release create {level}")
+        staged = self._ensure_no_staged_above(version, force_unstage, f"release create {level}")
 
         # One atomic push (#87): ho-prod with the new release file, the
         # release branch created from it, and the .hop/ of ho-prod on every
@@ -2028,15 +2028,39 @@ class ReleaseManager:
             if self._repo.state_is_shared:
                 # 2.1 (#92): the release file goes to ho-state; the release
                 # branch is ho-prod as it is.
+                from half_orm_dev.unstaging import Unstaging, UnstageError
                 release_file.create_empty()
                 tx.create(release_branch, prod)
+                unstaging = None
+                message = f"release create {version}"
                 try:
-                    self._repo.hop_state.add_to(tx, f"release create {version}")
+                    if staged:
+                        # #97: in the same push, the staged patches above
+                        # go back to candidates.
+                        unstaging = Unstaging(
+                            self._repo, tx, staged, f"release create {level} --force-unstage",
+                            self._releases_dir)
+                        unstaging.apply()
+                        message += " --force-unstage"
+                    self._repo.hop_state.add_to(tx, message)
                     tx.publish(end_on=release_branch)
+                except UnstageError as e:
+                    self._repo.hop_state.refresh()
+                    raise ReleaseManagerError(f"Release {version} not created: {e}") from e
                 except GitTransactionError:
                     self._repo.hop_state.refresh()
                     raise
+                except LocalUpdateError:
+                    if unstaging:
+                        click.echo(unstaging.report())
+                    raise
+                if unstaging:
+                    click.echo(unstaging.report())
                 return {'version': version, 'branch': release_branch, 'patches_file': path}
+            if staged:
+                raise ReleaseManagerError(
+                    "--force-unstage needs the state of half-orm-dev 2.1 (ho-state): "
+                    "run half_orm dev migrate first.")
             new_prod = tx.commit(
                 prod, f"[HOP] Create release %{version} branch and patches file",
                 {path: tx.blob(ReleaseFile.empty_content())})
@@ -2126,7 +2150,8 @@ class ReleaseManager:
         patches cannot be un-staged (the RC files are immutable)."""
         return [other for other in staged if self._get_label_files(other, 'rc')]
 
-    def _ensure_no_staged_above(self, version: str, force_unstage: bool, command: str) -> None:
+    def _ensure_no_staged_above(self, version: str, force_unstage: bool, command: str,
+                                unstage_available: bool = True) -> Dict[str, List[str]]:
         """
         Refuse to open a release below releases that have staged patches
         (#97): `release create` of a lower level, or `release hotfix`.
@@ -2137,12 +2162,16 @@ class ReleaseManager:
         never for a release with a release candidate (its files are
         immutable).
 
+        Returns:
+            The staged patches to put back to candidates ({version: [patch_id]}):
+            empty, or allowed by force_unstage.
+
         Raises:
             ReleaseManagerError: a higher release has staged patches.
         """
         staged = self.staged_above(version)
         if not staged:
-            return
+            return {}
         reason = (f"Release {version} cannot be opened: a higher release already "
                   f"has staged patches.\n" + self.staged_above_message(version, staged))
         at_rc = self.staged_above_at_rc(staged)
@@ -2156,9 +2185,11 @@ class ReleaseManager:
                 f"{reason}\nTo open it anyway, putting them back to candidates "
                 f"(their developers merge them again once {version} is in "
                 f"production):\n  half_orm dev {command} --force-unstage")
-        raise ReleaseManagerError(
-            f"{reason}\n--force-unstage: putting staged patches back to "
-            f"candidates is not available yet (#97).")
+        if not unstage_available:
+            raise ReleaseManagerError(
+                f"{reason}\n--force-unstage: putting staged patches back to "
+                f"candidates is not available yet for this command (#97).")
+        return staged
 
     def _detect_version_to_promote(self, target: str) -> str:
         """
@@ -3292,7 +3323,8 @@ class ReleaseManager:
 
             # Below every release in preparation: none may have staged
             # patches (#97).
-            self._ensure_no_staged_above(version, force_unstage, "release hotfix")
+            self._ensure_no_staged_above(version, force_unstage, "release hotfix",
+                                         unstage_available=False)
 
             # 2. Verify production tag exists
             prod_tag = f"v{production}"

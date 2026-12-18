@@ -1,0 +1,262 @@
+"""
+Put the staged patches of releases back to candidates (#97).
+
+A staged patch is validated on top of the releases below it as they are at
+its merge. When a release is opened below it (`release create --force-unstage`),
+the staged patches of the higher releases go back to candidates, to be merged
+again -- and validated again -- once the new release is in production. All of
+it goes in the transaction of the command, published in one push:
+
+- ho-release/X goes back to its commit just before its first staging: with
+  the ordering rule of patch merge, ho-prod was only merged into it before,
+  so that commit holds the current production;
+- each staged patch: ho-staged/<id> → ho-patch/<id>, candidate again in the
+  release file;
+- a patch branch of X (put back to candidate, or candidate already) that
+  holds no commit of an un-staged patch is left as it is. One that holds
+  such a commit (anchored after a staging, or a merge of the release branch
+  that brought one in) is rebased on the reset release branch: its own
+  commits -- its first-parent line from its tip down to its tag
+  ho-patch/<number>, set by patch create where the branch starts, without
+  the merges -- are replayed one by one. A conflict in generated code takes
+  the side of the patch (`patch apply` regenerates it, `patch merge`
+  requires it); a conflict in hand-written code publishes nothing;
+- each branch rewritten or renamed is recorded in rewrites.toml (ho-state),
+  so that the clones of its owner can follow.
+
+Nothing is written, here or on the origin, before every branch is computed.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from typing import Dict, List
+
+import tomllib
+
+import tomli_w
+
+from half_orm_dev.git_transaction import CherryPickConflictError
+from half_orm_dev.release_file import ReleaseFile
+
+REWRITES = 'rewrites.toml'
+
+
+class UnstageError(Exception):
+    """The staged patches cannot be put back to candidates. Nothing was
+    changed."""
+
+
+@dataclass
+class BranchMove:
+    "A patch branch of a release un-staged, before and after."
+    patch_id: str
+    version: str
+    old_name: str
+    old: str
+    name: str
+    new: str
+    rebased: bool
+    staged: bool
+
+
+class Unstaging:
+    """The staged patches of `releases` ({version: [patch_id, ...]}) put back
+    to candidates, in the transaction tx (see the module)."""
+
+    def __init__(self, repo, tx, releases: Dict[str, List[str]], command: str,
+                 releases_dir):
+        self._repo = repo
+        self._releases_dir = releases_dir
+        self._tx = tx
+        self._releases = releases
+        self._command = command
+        self.moves: List[BranchMove] = []
+        self.resets: Dict[str, tuple] = {}
+
+    # ── computing ────────────────────────────────────────────────────────
+
+    def apply(self) -> None:
+        """Compute every branch, then add the ref updates to the transaction
+        and write the release files and rewrites.toml in .hop/.
+
+        Raises:
+            UnstageError: a branch is missing, has local commits not on the
+                origin, or conflicts in hand-written code. Nothing written.
+        """
+        for version, staged in self._releases.items():
+            self._plan_release(version, staged)
+        self._check_local_branches()
+        self._add_updates()
+        self._write_state()
+
+    def _plan_release(self, version: str, staged: List[str]) -> None:
+        tx = self._tx
+        release_branch = f'ho-release/{version}'
+        head = tx.remote_sha(release_branch)
+        if head is None:
+            raise UnstageError(f"{release_branch} is not on the origin.")
+        tips, firsts = {}, {}
+        for patch_id in staged:
+            tip = tx.remote_sha(f'ho-staged/{patch_id}')
+            if tip is None:
+                raise UnstageError(
+                    f"ho-staged/{patch_id} is not on the origin: the staged patch "
+                    f"{patch_id} of {version} cannot be put back to candidates.")
+            tips[patch_id] = tip
+            firsts[patch_id] = self._own_commits(patch_id, f'ho-staged/{patch_id}', tip)[0]
+        reset = self._reset_point(release_branch, head, list(firsts.values()))
+        self.resets[version] = (head, reset)
+
+        branches = [(patch_id, f'ho-staged/{patch_id}', tips[patch_id], True)
+                    for patch_id in staged]
+        release_file = ReleaseFile(version, self._releases_dir)
+        for patch_id in release_file.get_patches(status='candidate'):
+            tip = tx.remote_sha(f'ho-patch/{patch_id}')
+            if tip is not None:
+                branches.append((patch_id, f'ho-patch/{patch_id}', tip, False))
+
+        for patch_id, name, tip, is_staged in branches:
+            # Holding a commit of a patch is holding its first one.
+            others = [other for other, first in firsts.items()
+                      if other != patch_id and tx.is_ancestor(first, tip)]
+            new = self._rebase(patch_id, name, tip, reset) if others else tip
+            self.moves.append(BranchMove(
+                patch_id=patch_id, version=version, old_name=name, old=tip,
+                name=f'ho-patch/{patch_id}', new=new, rebased=bool(others),
+                staged=is_staged))
+
+    def _reset_point(self, release_branch: str, head: str, firsts: List[str]) -> str:
+        """The commit of the release branch just before its first staging:
+        the first parent of the oldest commit of its first-parent line that
+        holds the first commit of a staged patch. (Its last commit would
+        not do: merged by a fast-forward, a patch's commits are on that
+        line themselves.)"""
+        tx = self._tx
+        prod = tx.remote_sha('ho-prod')
+        args = ['rev-list', '--first-parent', '--reverse', head]
+        if prod:
+            args.append(f'^{prod}')
+        for commit in tx._out(*args).split():
+            if any(tx.is_ancestor(first, commit) for first in firsts):
+                return tx._out('rev-parse', f'{commit}^1')
+        raise UnstageError(
+            f"{release_branch} holds none of its staged patches: cannot find "
+            f"where it was before its first staging.")
+
+    def _own_commits(self, patch_id: str, name: str, tip: str) -> List[str]:
+        """The own commits of a patch branch, oldest first: its first-parent
+        line from its tip down to its tag ho-patch/<number>, set by patch
+        create on the commit the branch starts from, without the merges."""
+        tx = self._tx
+        number = patch_id.split('-')[0]
+        anchor = tx._sha(f'refs/tags/ho-patch/{number}')
+        if anchor is None or not tx.is_ancestor(anchor, tip):
+            raise UnstageError(
+                f"{name}: its tag ho-patch/{number}, where the branch starts, is "
+                f"missing: cannot tell its own commits.")
+        own = tx._out('rev-list', '--first-parent', '--no-merges', '--reverse',
+                      tip, f'^{anchor}').split()
+        if not own:
+            raise UnstageError(f"{name} has no commit of its own above its tag ho-patch/{number}.")
+        return own
+
+    def _rebase(self, patch_id: str, name: str, tip: str, onto: str) -> str:
+        "The own commits of the branch replayed on onto (see the module)."
+        tx = self._tx
+        new = onto
+        for commit in self._own_commits(patch_id, name, tip):
+            try:
+                new = tx.cherry_pick(commit, new, self._resolve)
+            except CherryPickConflictError as e:
+                raise UnstageError(
+                    f"{name} cannot be rebased: it holds a commit of another patch "
+                    f"put back to candidates, and its commit {commit[:12]} conflicts "
+                    f"without it in: {', '.join(e.paths)}.\n"
+                    f"Nothing was changed. Its developer can take that dependency "
+                    f"out of {name}, or the patch it depends on can be kept staged "
+                    f"by not opening the release below it.") from e
+        return new
+
+    def _resolve(self, path: str, stages):
+        """A conflict in a file the generator writes whole takes the side of
+        the patch; anything else is the developers' code: give up."""
+        package = f"{self._repo.name}/"
+        generated = path.startswith(package) and (
+            os.path.basename(path) in ('ho_baseclasses.py', 'ho_typeddicts.py')
+            or path.endswith('/__init__.py'))
+        if not generated:
+            raise CherryPickConflictError('', [path])
+        return stages.get(3) or stages.get(2)
+
+    def _check_local_branches(self) -> None:
+        """A branch rewritten or removed here must not hold local commits
+        that are not on the origin: they would be lost."""
+        tx = self._tx
+        for move in self.moves:
+            if not (move.rebased or move.staged):
+                continue
+            for name in {move.old_name, move.name}:
+                local = tx.local_sha(name)
+                # Behind the origin is fine: no commit of its own.
+                if local is not None and not tx.is_ancestor(local, move.old):
+                    raise UnstageError(
+                        f"{name} has local commits that are not on the origin; "
+                        f"it is rewritten by this command. Push them (git push) "
+                        f"or set them aside, then run the command again.")
+
+    # ── writing ──────────────────────────────────────────────────────────
+
+    def _add_updates(self) -> None:
+        tx = self._tx
+        for version, (head, reset) in self.resets.items():
+            tx.update(f'ho-release/{version}', reset, expected=head)
+        for move in self.moves:
+            if move.staged:
+                tx.delete(move.old_name, expected=move.old)
+                tx.create(move.name, move.new)
+            elif move.rebased:
+                tx.update(move.name, move.new, expected=move.old)
+
+    def _write_state(self) -> None:
+        for version, staged in self._releases.items():
+            release_file = ReleaseFile(version, self._releases_dir)
+            for patch_id in staged:
+                release_file.move_to_candidate(patch_id)
+        path = os.path.join(self._repo.base_dir, '.hop', REWRITES)
+        records = {}
+        if os.path.exists(path):
+            with open(path, 'rb') as file_:
+                records = tomllib.load(file_)
+        when = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+        for move in self.moves:
+            if move.old_name == move.name and move.old == move.new:
+                continue
+            records[move.name] = {
+                'from': move.old_name, 'old': move.old, 'new': move.new,
+                'by': self._command, 'when': when}
+        with open(path, 'wb') as file_:
+            tomli_w.dump(records, file_)
+
+    # ── reporting ────────────────────────────────────────────────────────
+
+    def report(self) -> str:
+        "What was done, for the developers concerned."
+        lines = []
+        for version, staged in self._releases.items():
+            lines.append(f"Put back to candidates in {version}: {', '.join(staged)}")
+        rebased = [m.name for m in self.moves if m.rebased]
+        kept = [m.name for m in self.moves if not m.rebased]
+        if rebased:
+            lines.append(
+                f"Rebased, without the patches put back to candidates: {', '.join(rebased)}\n"
+                f"  Their developers update their branch (git fetch, then "
+                f"git reset --keep origin/<branch>), run `half_orm dev patch apply` "
+                f"and commit what it changes.")
+        if kept:
+            lines.append(f"Left as they were: {', '.join(kept)}")
+        lines.append("They are merged again once the new release is in production.")
+        return '\n'.join(lines)
+

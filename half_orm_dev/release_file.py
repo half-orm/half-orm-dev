@@ -201,6 +201,25 @@ class ReleaseFile:
         data["patches"] = patches
         self._write(data)
 
+    def move_to_candidate(self, patch_id: str) -> None:
+        """
+        Change patch status from staged back to candidate (#97): its merge
+        is taken out of the release branch, it is merged again later. Its
+        place in the file (the order of application) is kept.
+
+        Raises:
+            ReleaseFileError: If the patch is not found or not staged
+        """
+        data = self._read()
+        patches = data.get("patches", {})
+        if patch_id not in patches:
+            raise ReleaseFileError(f"Patch {patch_id} not found in {self.version}")
+        if patches[patch_id].get("status") != "staged":
+            raise ReleaseFileError(f"Patch {patch_id} is not staged")
+        patches[patch_id] = {"status": "candidate"}
+        data["patches"] = patches
+        self._write(data)
+
     def get_patches(self, status: Optional[str] = None) -> List[str]:
         """
         Get patches in order, optionally filtered by status.

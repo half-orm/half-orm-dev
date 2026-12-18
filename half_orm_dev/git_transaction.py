@@ -42,6 +42,21 @@ class GitTransactionError(Exception):
     """A git command of the transaction failed. Nothing was published."""
 
 
+class CherryPickConflictError(GitTransactionError):
+    """A commit cannot be replayed without conflicts (#97). Nothing was
+    published.
+
+    Attributes:
+        commit: the commit replayed.
+        paths: the conflicted paths.
+    """
+
+    def __init__(self, commit, paths):
+        super().__init__(f"{commit[:12]} conflicts in: {', '.join(paths)}")
+        self.commit = commit
+        self.paths = paths
+
+
 class LocalUpdateError(Exception):
     """Everything was published, but the clone could not follow (a local
     ref locked, a checkout refused...). Not a GitTransactionError: the
@@ -211,13 +226,20 @@ class GitTransaction:
         Returns:
             The new commit, or None if changes leave the tree of parent as it is.
         """
+        tree = self._tree_with(parent, changes)
+        if parent and tree == self._out('rev-parse', f'{parent}^{{tree}}'):
+            return None
+        return self.commit_tree(tree, parent, message)
+
+    def _tree_with(self, base: Optional[str], changes: Dict[str, Entry]) -> str:
+        "The tree of base (a commit or a tree; None: empty) with changes applied."
         handle, index = tempfile.mkstemp(prefix='hop-index-')
         os.close(handle)
         os.unlink(index)  # git creates it; an empty file is not a valid index
         env = {'GIT_INDEX_FILE': index}
         try:
-            if parent:
-                self._run('read-tree', parent, env=env)
+            if base:
+                self._run('read-tree', base, env=env)
             else:
                 self._run('read-tree', '--empty', env=env)
             lines = []
@@ -229,17 +251,15 @@ class GitTransaction:
             if lines:
                 self._run('update-index', '--index-info',
                           input='\n'.join(lines) + '\n', env=env)
-            tree = self._out('write-tree', env=env)
+            return self._out('write-tree', env=env)
         finally:
             if os.path.exists(index):
                 os.unlink(index)
-        if parent and tree == self._out('rev-parse', f'{parent}^{{tree}}'):
-            return None
-        return self.commit_tree(tree, parent, message)
 
     def commit_tree(self, tree: str, parent: Optional[str], message: str,
-                    *other_parents: str) -> str:
-        "A commit of tree on top of parent (None: a root commit), and of other_parents (a merge)."
+                    *other_parents: str, env: Optional[Dict[str, str]] = None) -> str:
+        """A commit of tree on top of parent (None: a root commit), and of
+        other_parents (a merge). env: GIT_AUTHOR_* to keep an author."""
         args = ['commit-tree', tree, '-m', message]
         for one in (parent, *other_parents):
             if one:
@@ -248,7 +268,57 @@ class GitTransaction:
             # commit-tree does not read commit.gpgSign: what `git commit`
             # would sign is signed.
             args.append('-S')
-        return self._out(*args)
+        return self._out(*args, env=env)
+
+    def is_ancestor(self, ancestor: str, commit: str) -> bool:
+        "Whether ancestor is commit or one of its ancestors."
+        return self._run('merge-base', '--is-ancestor', ancestor, commit,
+                         check=False).returncode == 0
+
+    def cherry_pick(self, commit: str, onto: str,
+                    resolve: Optional[Callable[[str, Dict[int, Tuple[str, str]]], Entry]] = None
+                    ) -> str:
+        """Replay commit (not a merge) on top of onto, as `git cherry-pick`
+        would, without touching the working tree nor the index (#97).
+
+        The author and the message of commit are kept. A conflicted path is
+        passed to resolve(path, {stage: (mode, object)}) -- stage 1 the
+        parent of commit, 2 onto, 3 commit, each present only if the path
+        exists there -- which returns the entry to keep, None to remove the
+        path, or raises to give up.
+
+        Returns:
+            The new commit, or onto if commit changes nothing on it.
+
+        Raises:
+            CherryPickConflictError: a conflict and no resolve.
+        """
+        parent = self._out('rev-parse', f'{commit}^1')
+        result = self._run('merge-tree', '--write-tree', '-z',
+                           f'--merge-base={parent}', onto, commit, check=False)
+        if result.returncode not in (0, 1):
+            raise GitTransactionError(f"git merge-tree failed: {result.stderr.strip()}")
+        fields = result.stdout.split('\0')
+        tree = fields[0]
+        if result.returncode == 1:
+            stages: Dict[str, Dict[int, Tuple[str, str]]] = {}
+            for field in fields[1:]:
+                if not field:
+                    break
+                meta, path = field.split('\t', 1)
+                mode, obj, stage = meta.split()
+                stages.setdefault(path, {})[int(stage)] = (mode, obj)
+            if resolve is None:
+                raise CherryPickConflictError(commit, sorted(stages))
+            tree = self._tree_with(tree, {path: resolve(path, found)
+                                          for path, found in stages.items()})
+        if tree == self._out('rev-parse', f'{onto}^{{tree}}'):
+            return onto
+        name, email, date, message = self._out(
+            'log', '-1', '--format=%an%x00%ae%x00%ad%x00%B', '--date=raw', commit
+        ).split('\0', 3)
+        return self.commit_tree(tree, onto, message.rstrip('\n'), env={
+            'GIT_AUTHOR_NAME': name, 'GIT_AUTHOR_EMAIL': email, 'GIT_AUTHOR_DATE': date})
 
     # ── ref updates ──────────────────────────────────────────────────────
 

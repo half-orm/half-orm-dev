@@ -57,10 +57,18 @@ it into `ho-release/1.4.0` and regenerates the code there.
 
 Once 1.4.0 has a staged patch, which was validated without 1.3.6,
 `release create patch` is refused, and so is a [hotfix](hotfix.md) (`release
-hotfix`): either would reach production before it. With `--force-unstage`,
-the staged patches of 1.4.0 are put back to candidates instead, and their
-developers merge them again once 1.3.6 is in production. Not once 1.4.0 has
-a release candidate: promote it first.
+hotfix`): either would reach production before it. `release create patch
+--force-unstage` puts the staged patches of 1.4.0 back to candidates
+instead, in the same push: `ho-release/1.4.0` goes back to where it was
+before its first staging, and their developers merge them again once 1.3.6
+is in production. A patch branch of 1.4.0 that holds another patch put
+back to candidates (created after it was staged, or after a merge of the
+release branch) is rebased without it; the others are left as they are. A
+rebased branch is updated with `git fetch` then `git reset --keep
+origin/<branch>`, followed by `patch apply`. If a commit of such a branch
+conflicts without the other patch in code you wrote, nothing is done.
+Not once 1.4.0 has a release candidate: promote it first. (`release hotfix`
+does not take `--force-unstage` yet.)
 
 ## Putting a patch aside
 

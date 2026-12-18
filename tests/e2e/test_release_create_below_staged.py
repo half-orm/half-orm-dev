@@ -8,9 +8,9 @@ at its merge. Two rules keep it so:
   empty one: it could take merges under the staged patch;
 - no release opened below a release that has staged patches: `release
   create` of a lower level, and `release hotfix` (the production version
-  reopened is below every release in preparation). `--force-unstage` would
-  put them back to candidates (not available yet: refused, nothing
-  published); never for a release with a release candidate.
+  reopened is below every release in preparation). `--force-unstage` puts
+  them back to candidates (tests/e2e/test_unstage.py; not yet with a
+  hotfix); never for a release with a release candidate.
 """
 
 import pytest
@@ -86,17 +86,6 @@ def test_release_create_refused_below_a_staged_patch(staged_in_minor):
     assert _origin_sha(env, 'refs/heads/ho-state') == env['state_before']
 
 
-def test_force_unstage_not_available_yet(staged_in_minor):
-    env = staged_in_minor
-
-    refused = env['run'](['half_orm', 'dev', 'release', 'create', 'patch', '--force-unstage'],
-                         check=False)
-
-    _refused(refused, 'Release 0.0.1 cannot be opened', 'not available yet (#97)')
-    _assert_nothing_opened(env, '0.0.1')
-    assert _origin_sha(env, 'refs/heads/ho-state') == env['state_before']
-
-
 def test_refused_even_with_force_unstage_at_release_candidate(staged_in_minor):
     env = staged_in_minor
     run = env['run']
@@ -157,4 +146,10 @@ def test_a_hotfix_is_refused_below_a_staged_patch(initialized_project):
 
     _refused(refused, 'Release 0.1.0 cannot be opened', '0.2.0: 2-next',
              'half_orm dev release hotfix --force-unstage')
+    assert not (env['project_dir'] / '.hop' / 'releases' / '0.1.0-patches.toml').exists()
+
+    # Un-staging with a hotfix comes with its transaction (#97, step 2).
+    refused = run(['half_orm', 'dev', 'release', 'hotfix', '--force-unstage'], check=False)
+
+    _refused(refused, 'not available yet for this command (#97)')
     assert not (env['project_dir'] / '.hop' / 'releases' / '0.1.0-patches.toml').exists()

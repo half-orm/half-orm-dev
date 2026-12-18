@@ -19,7 +19,8 @@ validated on top of the releases below it, which must not change
 afterwards: a patch cannot be merged into a release while a smaller one is
 in preparation, even an empty one, and a release cannot be opened below a
 release that already has staged patches (`release create`, `release
-hotfix`), unless `--force-unstage` puts them back to candidates. When a
+hotfix`), unless `release create --force-unstage` puts them back to
+candidates (not yet for `release hotfix`). When a
 release reaches production, the promotion merges `ho-prod` into the
 branches of the releases still in preparation, which start from it, and
 regenerates their code. If the promoted code conflicts with the code of a

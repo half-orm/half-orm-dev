@@ -12,7 +12,7 @@ import pytest
 
 from half_orm_dev import git_transaction
 from half_orm_dev.git_transaction import (
-    GitTooOldError, GitTransaction, GitTransactionError, LocalUpdateError, PushRefusedError)
+    CherryPickConflictError, GitTooOldError, GitTransaction, GitTransactionError, LocalUpdateError, PushRefusedError)
 
 
 def _git(cwd, *args):
@@ -321,3 +321,61 @@ def test_a_local_failure_after_the_push_is_no_transaction_error(two_clones):
     # The clone is as it was: on main, behind the origin.
     assert _git(a, 'symbolic-ref', '--short', 'HEAD') == 'main'
     assert _sha(a, 'main') == main
+
+
+# ── cherry_pick (#97) ────────────────────────────────────────────────────
+
+def _cherry_setup(two_clones):
+    """main: README. base: + F=a. side (from base): G added by 'Someone',
+    then F=c. onto (from main): F=b."""
+    _, clones = two_clones
+    a = clones['a']
+    tx = GitTransaction(str(a))
+    main = tx.local_sha('main')
+    base = tx.commit(main, 'base', {'F': tx.blob('a\n')})
+    g = tx.commit_tree(tx._tree_with(base, {'G': tx.blob('g\n')}), base, 'add G', env={
+        'GIT_AUTHOR_NAME': 'Someone', 'GIT_AUTHOR_EMAIL': 'someone@example.org',
+        'GIT_AUTHOR_DATE': '1700000000 +0100'})
+    f = tx.commit(g, 'F is c', {'F': tx.blob('c\n')})
+    onto = tx.commit(main, 'F is b', {'F': tx.blob('b\n')})
+    return a, tx, g, f, onto
+
+
+def test_cherry_pick_replays_a_commit_and_keeps_its_author(two_clones):
+    a, tx, g, _, onto = _cherry_setup(two_clones)
+    new = tx.cherry_pick(g, onto)
+    assert _git(a, 'rev-parse', f'{new}^') == onto
+    assert _git(a, 'show', f'{new}:G') == 'g'
+    assert _git(a, 'show', f'{new}:F') == 'b'
+    assert _git(a, 'log', '-1', '--format=%an <%ae> %ad %s', '--date=raw', new) == \
+        'Someone <someone@example.org> 1700000000 +0100 add G'
+    # The working tree and the index are untouched.
+    assert _git(a, 'status', '--porcelain') == ''
+
+
+def test_cherry_pick_of_a_change_already_there_gives_onto(two_clones):
+    a, tx, g, _, onto = _cherry_setup(two_clones)
+    once = tx.cherry_pick(g, onto)
+    assert tx.cherry_pick(g, once) == once
+
+
+def test_cherry_pick_conflict_without_resolve_raises(two_clones):
+    a, tx, _, f, onto = _cherry_setup(two_clones)
+    with pytest.raises(CherryPickConflictError) as conflict:
+        tx.cherry_pick(f, onto)
+    assert conflict.value.paths == ['F']
+    assert isinstance(conflict.value, GitTransactionError)
+
+
+def test_cherry_pick_conflict_is_resolved(two_clones):
+    a, tx, _, f, onto = _cherry_setup(two_clones)
+    seen = {}
+
+    def resolve(path, stages):
+        seen[path] = sorted(stages)
+        return stages[3]  # the side of the commit replayed
+
+    new = tx.cherry_pick(f, onto, resolve)
+    assert seen == {'F': [1, 2, 3]}
+    assert _git(a, 'show', f'{new}:F') == 'c'
+    assert _git(a, 'rev-parse', f'{new}^') == onto

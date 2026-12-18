@@ -82,9 +82,11 @@ def release_create(level: str, force_unstage: bool) -> None:
     one release in preparation per level; a level that already has its
     release is refused. So is a release below one that already has staged
     patches: they were validated without it. With --force-unstage, they
-    are put back to candidates instead, to be merged again once the new
-    release is in production; not if that release has a release
-    candidate.
+    are put back to candidates instead, in the same push, to be merged
+    again once the new release is in production: their release branch
+    goes back to where it was before its first staging, and a patch
+    branch that holds one of them is rebased without it. Not if that
+    release has a release candidate.
 
     Run from any branch. On ho-prod, it commits an empty
     .hop/releases/X.Y.Z-patches.toml, creates and pushes ho-release/X.Y.Z,
@@ -281,8 +283,8 @@ def release_hotfix(version: Optional[str] = None, force_unstage: bool = False) -
 
     Refused while a release in preparation has staged patches: they were
     validated without the hotfix, which reaches production before them.
-    With --force-unstage, they are put back to candidates instead; not if
-    that release has a release candidate.
+    --force-unstage, to put them back to candidates instead, is not
+    available yet with a hotfix.
 
     \b
     Example:
