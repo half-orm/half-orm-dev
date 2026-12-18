@@ -203,7 +203,6 @@ halfORM's own breaking changes are linked when its major version changes.
 tests/
 ├── <module>/        # unit tests, mirroring half_orm_dev/ (patch_manager/, repo/...)
 ├── cli/             # command modules, with mocks
-├── cli_integration/ # commands against a database
 └── e2e/             # whole workflows: the installed CLI, a bare origin, PostgreSQL
 ```
 

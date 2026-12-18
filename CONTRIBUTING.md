@@ -28,7 +28,7 @@ The code is described in
 ## Tests
 
 ```bash
-pytest                       # unit tests (tests/, cli_integration/ and e2e/ excluded)
+pytest                       # unit tests (tests/, e2e/ excluded)
 pytest tests/patch_manager   # one directory
 make test                    # installs the working tree, then unit and e2e tests
 ```
