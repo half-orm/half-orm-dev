@@ -1167,7 +1167,17 @@ agree: a release reaches production with its staged patches only.</p>
 </code></pre></div>
 <p>The patch becomes a candidate of 1.5.0, its directory moves back to
 <code>Patches/9-later/</code>, its branch is renamed <code>ho-patch/9-later</code> and the release
-branch is merged into it, so that it starts from the release as it stands.</p>
+branch is merged into it, so that it starts from the release as it stands.
+All of it is published in one push, or nothing is.</p>
+<p>A detached branch can hold another patch that was merged into a release but
+that 1.5.0 does not hold: one put back to candidates by <code>--force-unstage</code>
+while it was detached (see <a href="../team/">Team collaboration</a>), or one staged in
+the release it was detached from. Merged as it is, it would bring that patch
+into 1.5.0 without it ever being merged there: the branch is first rebased
+without it (its own commits replayed, without the merges of the release
+branch), and its owner's clone follows at its next <code>half_orm dev</code> command
+that changes the origin; then <code>patch apply</code> on it. If a commit of the branch
+conflicts without the other patch in code you wrote, nothing is done.</p>
 <p><code>release create</code> lists the detached patches, but never attaches them by
 itself.</p>
 
