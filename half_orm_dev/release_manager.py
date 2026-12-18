@@ -2150,8 +2150,8 @@ class ReleaseManager:
         patches cannot be un-staged (the RC files are immutable)."""
         return [other for other in staged if self._get_label_files(other, 'rc')]
 
-    def _ensure_no_staged_above(self, version: str, force_unstage: bool, command: str,
-                                unstage_available: bool = True) -> Dict[str, List[str]]:
+    def _ensure_no_staged_above(self, version: str, force_unstage: bool,
+                                command: str) -> Dict[str, List[str]]:
         """
         Refuse to open a release below releases that have staged patches
         (#97): `release create` of a lower level, or `release hotfix`.
@@ -2185,10 +2185,6 @@ class ReleaseManager:
                 f"{reason}\nTo open it anyway, putting them back to candidates "
                 f"(their developers merge them again once {version} is in "
                 f"production):\n  half_orm dev {command} --force-unstage")
-        if not unstage_available:
-            raise ReleaseManagerError(
-                f"{reason}\n--force-unstage: putting staged patches back to "
-                f"candidates is not available yet for this command (#97).")
         return staged
 
     def _detect_version_to_promote(self, target: str) -> str:
@@ -3265,6 +3261,57 @@ class ReleaseManager:
 
         raise Exception("Unable to determine next release number")
 
+    def _reopen_for_hotfix_atomically(self, version: str, prod_tag: str,
+                                      release_branch: str,
+                                      staged: Dict[str, List[str]]) -> dict:
+        """2.1 (#92, #97): one atomic push -- ho-release/X.Y.Z (re)made from
+        the production tag, the release file in ho-state and, with
+        --force-unstage, the staged patches of the releases above put back
+        to candidates. Built off the working tree: nothing changes, here or
+        on the origin, until the origin has accepted all of it."""
+        from half_orm_dev.git_transaction import GitTransactionError, LocalUpdateError
+        from half_orm_dev.hop_state import code_commit_without_hop
+        from half_orm_dev.unstaging import Unstaging, UnstageError
+        release_file = ReleaseFile(version, self._releases_dir)
+        path = os.path.relpath(release_file.file_path, self._repo.base_dir)
+        unstaging = None
+        try:
+            tx = self._repo.transaction()
+            # A tag of before 2.1 tracks .hop/, ho-state's worktree now:
+            # the branch starts from it, without .hop/.
+            start = code_commit_without_hop(
+                tx, tx._out('rev-parse', f'{prod_tag}^{{commit}}'),
+                f"[HOP] {prod_tag} without .hop/ (ho-state since 2.1)")
+            # The branch of an earlier reopening is replaced (lease on what
+            # this clone knows of it); none: created.
+            tx.update(release_branch, start)
+            try:
+                release_file.create_empty()
+                message = f"release hotfix {version}"
+                if staged:
+                    unstaging = Unstaging(self._repo, tx, staged,
+                                          "release hotfix --force-unstage",
+                                          self._releases_dir)
+                    unstaging.apply()
+                    message += " --force-unstage"
+                self._repo.hop_state.add_to(tx, message)
+                tx.publish(end_on=release_branch)
+            except (UnstageError, GitTransactionError):
+                self._repo.hop_state.refresh()
+                raise
+        except LocalUpdateError as e:
+            # Published: nothing to roll back. .hop/ follows what this
+            # clone knows of the origin, so that nothing is published again.
+            self._repo.hop_state.refresh()
+            click.echo(f"⚠️  Warning: {e}")
+        except UnstageError as e:
+            raise ReleaseManagerError(f"Release {version} not reopened: {e}") from e
+        except GitTransactionError as e:
+            raise ReleaseManagerError(f"Release {version} not reopened: {e}") from e
+        if unstaging:
+            click.echo(unstaging.report())
+        return {'version': version, 'branch': release_branch, 'patches_file': path}
+
     @with_dynamic_branch_lock(lambda self, force_unstage=False: "ho-prod")
     def reopen_for_hotfix(self, force_unstage: bool = False) -> dict:
         """
@@ -3323,8 +3370,7 @@ class ReleaseManager:
 
             # Below every release in preparation: none may have staged
             # patches (#97).
-            self._ensure_no_staged_above(version, force_unstage, "release hotfix",
-                                         unstage_available=False)
+            staged = self._ensure_no_staged_above(version, force_unstage, "release hotfix")
 
             # 2. Verify production tag exists
             prod_tag = f"v{production}"
@@ -3335,19 +3381,24 @@ class ReleaseManager:
                     f"Available tags: {', '.join(self._repo.hgit.list_tags())}"
                 )
 
-            # 3. Check if branch already exists
             release_branch = f"ho-release/{version}"
+            if self._repo.hgit.branch == release_branch:
+                raise ReleaseManagerError(
+                    f"Cannot reopen: Already on {release_branch}\n"
+                    f"Switch to another branch first: git checkout ho-prod"
+                )
+            if self._repo.state_is_shared:
+                return self._reopen_for_hotfix_atomically(
+                    version, prod_tag, release_branch, staged)
+            if staged:
+                raise ReleaseManagerError(
+                    "--force-unstage needs the state of half-orm-dev 2.1 (ho-state): "
+                    "run half_orm dev migrate first.")
+
+            # 3. Check if branch already exists
             branch_exists = self._repo.hgit.branch_exists(release_branch)
 
             if branch_exists:
-                # Verify branch is clean before recreating
-                current_branch = self._repo.hgit.branch
-                if current_branch == release_branch:
-                    raise ReleaseManagerError(
-                        f"Cannot reopen: Already on {release_branch}\n"
-                        f"Switch to another branch first: git checkout ho-prod"
-                    )
-
                 # Delete existing branch (local and remote)
                 try:
                     self._repo.hgit.delete_branch(release_branch, force=True)
@@ -3363,17 +3414,7 @@ class ReleaseManager:
                     pass
 
             # 4. Create branch from production tag
-            if self._repo.state_is_shared:
-                # A tag of before 2.1 tracks .hop/, ho-state's worktree
-                # now (#92): the branch starts from it, without .hop/.
-                from half_orm_dev.hop_state import code_commit_without_hop
-                tx = self._repo.transaction()
-                start = code_commit_without_hop(
-                    tx, tx._out('rev-parse', f'{prod_tag}^{{commit}}'),
-                    f"[HOP] {prod_tag} without .hop/ (ho-state since 2.1)")
-                self._repo.hgit._HGit__git_repo.git.branch(release_branch, start)
-            else:
-                self._repo.hgit.create_branch_from_tag(release_branch, prod_tag)
+            self._repo.hgit.create_branch_from_tag(release_branch, prod_tag)
             self._repo.hgit.push_branch(release_branch, set_upstream=True)
             self._repo.hgit.checkout(release_branch)
 

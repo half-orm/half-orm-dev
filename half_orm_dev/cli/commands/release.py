@@ -283,8 +283,9 @@ def release_hotfix(version: Optional[str] = None, force_unstage: bool = False) -
 
     Refused while a release in preparation has staged patches: they were
     validated without the hotfix, which reaches production before them.
-    --force-unstage, to put them back to candidates instead, is not
-    available yet with a hotfix.
+    With --force-unstage, they are put back to candidates instead, in the
+    same push (see release create); not if that release has a release
+    candidate.
 
     \b
     Example:

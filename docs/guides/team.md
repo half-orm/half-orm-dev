@@ -67,8 +67,8 @@ release branch) is rebased without it; the others are left as they are. A
 rebased branch is updated with `git fetch` then `git reset --keep
 origin/<branch>`, followed by `patch apply`. If a commit of such a branch
 conflicts without the other patch in code you wrote, nothing is done.
-Not once 1.4.0 has a release candidate: promote it first. (`release hotfix`
-does not take `--force-unstage` yet.)
+`release hotfix --force-unstage` does the same. Not once 1.4.0 has a
+release candidate: promote it first.
 
 ## Putting a patch aside
 

@@ -9,9 +9,11 @@ at its merge. Two rules keep it so:
 - no release opened below a release that has staged patches: `release
   create` of a lower level, and `release hotfix` (the production version
   reopened is below every release in preparation). `--force-unstage` puts
-  them back to candidates (tests/e2e/test_unstage.py; not yet with a
+  them back to candidates (tests/e2e/test_unstage.py; here with a
   hotfix); never for a release with a release candidate.
 """
+
+import tomllib
 
 import pytest
 
@@ -148,8 +150,21 @@ def test_a_hotfix_is_refused_below_a_staged_patch(initialized_project):
              'half_orm dev release hotfix --force-unstage')
     assert not (env['project_dir'] / '.hop' / 'releases' / '0.1.0-patches.toml').exists()
 
-    # Un-staging with a hotfix comes with its transaction (#97, step 2).
-    refused = run(['half_orm', 'dev', 'release', 'hotfix', '--force-unstage'], check=False)
+    # With --force-unstage, 2-next goes back to candidates, in the same
+    # push as the reopening of 0.1.0.
+    staged = _origin_sha(env, 'refs/heads/ho-staged/2-next')
+    state = _origin_sha(env, 'refs/heads/ho-state')
 
-    _refused(refused, 'not available yet for this command (#97)')
-    assert not (env['project_dir'] / '.hop' / 'releases' / '0.1.0-patches.toml').exists()
+    result = run(['half_orm', 'dev', 'release', 'hotfix', '--force-unstage'], check=False)
+
+    assert result.returncode == 0, _output(result)
+    assert 'Put back to candidates in 0.2.0: 2-next' in _output(result)
+    assert _origin_sha(env, 'refs/heads/ho-release/0.1.0') is not None
+    assert _origin_sha(env, 'refs/heads/ho-staged/2-next') is None
+    assert _origin_sha(env, 'refs/heads/ho-patch/2-next') == staged
+    # One commit on ho-state for all of it.
+    assert run_cmd(['git', 'rev-parse', 'ho-state^'], cwd=env['git_origin']).stdout.strip() == state
+    text = run(['git', 'show', 'origin/ho-state:releases/0.2.0-patches.toml']).stdout
+    assert tomllib.loads(text)['patches']['2-next'] == {'status': 'candidate'}
+    assert run(['git', 'symbolic-ref', '--short', 'HEAD']).stdout.strip() == 'ho-release/0.1.0'
+    assert run(['git', 'status', '--porcelain']).stdout.strip() == ''
