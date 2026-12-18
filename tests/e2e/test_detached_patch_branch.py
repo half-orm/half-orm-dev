@@ -140,6 +140,55 @@ class TestAttachThawsTheBranch:
                    ).stdout == ''
         assert run(['git', 'status', '--porcelain']).stdout == ''
 
+    def test_attach_is_one_atomic_push(self, project_with_release):
+        """The release branch, ho-state and the rename of the patch's branch
+        are published together (#97): refused, nothing is."""
+        env = project_with_release
+        run, project_dir = env['run'], env['project_dir']
+        _detach(run, project_dir, '9-atomic')
+        origin = env['git_origin']
+
+        def origin_refs():
+            return run(['git', 'ls-remote', str(origin)]).stdout
+
+        before = origin_refs()
+        release, state = _sha(run, 'ho-release/0.1.0'), _sha(run, 'ho-state')
+        toml = (project_dir / '.hop' / 'releases' / '0.1.0-patches.toml').read_text()
+        # The origin refuses any update of ho-state (the lock tags still pass).
+        hook = origin / 'hooks' / 'pre-receive'
+        hook.write_text('#!/bin/sh\ngrep -q " refs/heads/ho-state$" && exit 1\nexit 0\n')
+        hook.chmod(0o755)
+
+        result = run(['half_orm', 'dev', 'release', 'attach-patch', '9-atomic', '--force'],
+                     check=False)
+
+        assert result.returncode != 0
+        assert 'not attached (nothing was published)' in result.stdout + result.stderr
+        assert 'Traceback' not in result.stderr
+        assert origin_refs() == before
+        assert (_sha(run, 'ho-release/0.1.0'), _sha(run, 'ho-state')) == (release, state)
+        assert (project_dir / '.hop' / 'releases' / '0.1.0-patches.toml').read_text() == toml
+        assert run(['git', 'branch', '--list', 'ho-patch/9-atomic']).stdout == ''
+        assert run(['git', 'status', '--porcelain']).stdout == ''
+
+        hook.unlink()
+        result = run(['half_orm', 'dev', 'release', 'attach-patch', '9-atomic', '--force'],
+                     check=False)
+
+        assert result.returncode == 0, result.stdout + result.stderr
+        # One commit on each: the release branch, ho-state.
+        assert _sha(run, 'origin/ho-release/0.1.0^') == release
+        assert _sha(run, 'origin/ho-state^') == state
+        heads = _remote_heads(run)
+        assert 'refs/heads/ho-patch/9-atomic' in heads
+        assert 'refs/heads/ho-detached/9-atomic' not in heads
+        assert _tree(run, 'origin/ho-release/0.1.0', 'Patches/9-atomic') == [
+            'Patches/9-atomic/01_t.sql', 'Patches/9-atomic/README.md']
+        assert _tree(run, 'origin/ho-release/0.1.0', 'Patches/detached/9-atomic') == []
+        # The branch tracks its origin.
+        assert run(['git', 'rev-parse', '--abbrev-ref', 'ho-patch/9-atomic@{upstream}']
+                   ).stdout.strip() == 'origin/ho-patch/9-atomic'
+
     def test_attached_patch_can_be_applied(self, project_with_release):
         env = project_with_release
         run, project_dir = env['run'], env['project_dir']

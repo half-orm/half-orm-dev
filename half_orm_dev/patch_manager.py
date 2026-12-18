@@ -3100,6 +3100,10 @@ class PatchManager:
             raise self._two_copies_error(
                 patch_id, [self._relative(new_path), self._relative(detached_path)])
 
+        if self._repo.state_is_shared:
+            return self._attach_patch_atomically(
+                patch_id, version, release_file, detached_branch or patch_branch)
+
         release_file.add_patch(patch_id)
         self._repo.hgit.add(str(release_file.file_path))
 
@@ -3152,6 +3156,145 @@ class PatchManager:
             'branch': patch_branch,
             'merge': merge,
         }
+
+    def _attach_patch_atomically(self, patch_id: str, version: str,
+                                 release_file: ReleaseFile, branch: str) -> dict:
+        """Attach a detached patch in one atomic push (2.1, #97).
+
+        Built off the working tree, published together or not at all:
+        - ho-release/<version>: the patch directory moved back to
+          Patches/<id> (from Patches/detached/<id>, or taken from the
+          patch's branch when the release never had it: compat #61);
+        - ho-state: the patch a candidate of the release;
+        - the patch's branch: ho-detached/<id> renamed ho-patch/<id>, with
+          the release merged into it. Its own copy of the patch directory
+          (Patches/detached/<id>) is the patch's work: it replaces the
+          release's at Patches/<id>. A conflict leaves the merge to the
+          developer: the branch is renamed as it is, and the patch attached.
+
+        Refused (someone pushed meanwhile): .hop/ is brought back to
+        origin/ho-state; nothing was published, nothing changed locally.
+        """
+        from half_orm_dev.git_transaction import GitTransactionError, LocalUpdateError
+        release_branch = f"ho-release/{version}"
+        patch_branch = f"{PATCH_BRANCH_PREFIX}{patch_id}"
+        tx = self._repo.transaction()
+        release_head = tx.local_sha(release_branch)
+        if release_head is None:
+            raise PatchManagerError(f"{release_branch} does not exist in this clone.")
+        tip = tx.local_sha(branch) or tx.remote_sha(branch)
+        root = f"Patches/{patch_id}"
+        # compat(2.0.0a7, #66): Patches/orphaned/<id> on a branch frozen
+        # before 2.0.0a7.
+        sources = [f"Patches/{DETACHED_DIR}/{patch_id}",
+                   f"Patches/{LEGACY_DETACHED_DIR}/{patch_id}"]
+
+        # The release: its copy of the patch directory back at Patches/<id>.
+        changes = self._directory_back_to_root(tx, release_head, root, sources)
+        if not changes and not tx.entries(release_head, root):
+            # compat(2.0.0a5, #61): never recorded on the release, taken
+            # from the patch's own branch.
+            for path in sources + [root]:
+                found = tx.entries(tip, path)
+                if found:
+                    changes = {root + p[len(path):]: e for p, e in found.items()}
+                    break
+        release_commit = tx.commit(
+            release_head, f"[HOP] attach patch #{patch_id} to release %{version}",
+            changes) or release_head
+
+        new_tip, merge = self._merge_release_into_attached(
+            tx, tip, release_commit, patch_id, version, root, sources)
+
+        release_file.add_patch(patch_id)
+        try:
+            if release_commit != release_head:
+                tx.update(release_branch, release_commit)
+            self._repo.hop_state.add_to(tx, f"release attach-patch {patch_id} → {version}")
+            if branch != patch_branch:
+                if tx.remote_sha(branch):
+                    tx.delete(branch)
+                tx.create(patch_branch, new_tip)
+            elif new_tip != tip:
+                tx.update(patch_branch, new_tip)
+            tx.publish(end_on=release_branch)
+        except LocalUpdateError as e:
+            # Attached on the origin: nothing to roll back. .hop/ follows
+            # what this clone knows of the origin, so that nothing is published again.
+            self._repo.hop_state.refresh()
+            click.echo(f"⚠️  Warning: {e}")
+        except GitTransactionError as e:
+            self._repo.hop_state.refresh()
+            raise PatchManagerError(
+                f"Patch {patch_id} not attached (nothing was published): {e}") from e
+
+        git = self._repo.hgit._HGit__git_repo.git
+        try:
+            git.branch(f'--set-upstream-to=origin/{patch_branch}', patch_branch)
+        except GitCommandError:
+            pass  # only the tracking of the local branch: git push -u sets it
+        self._update_patch_status_cache(patch_id, "candidate")
+        return {
+            'patch_id': patch_id,
+            'version': version,
+            'patch_path': str(self._schema_patches_dir / patch_id),
+            'branch': patch_branch,
+            'merge': merge,
+        }
+
+    @staticmethod
+    def _directory_back_to_root(tx, commit: str, root: str, sources: List[str]) -> dict:
+        """The changes that move the first of sources commit has to root
+        (replacing what root holds there); {} if it has none of them."""
+        for source in sources:
+            found = tx.entries(commit, source)
+            if found:
+                changes = {path: None for path in tx.entries(commit, root)}
+                changes.update({path: None for path in found})
+                changes.update({root + p[len(source):]: e for p, e in found.items()})
+                return changes
+        return {}
+
+    def _merge_release_into_attached(self, tx, tip: str, release_commit: str,
+                                     patch_id: str, version: str, root: str,
+                                     sources: List[str]) -> tuple:
+        """The merge of release_commit into the branch of an attached patch
+        (at tip), built with git merge-tree (cf. _update_attached_patch_branch).
+
+        Returns:
+            (new tip, {'status': 'merged' | 'up-to-date' | 'conflict'[, 'message']})
+        """
+        if tx.is_ancestor(release_commit, tip):
+            return tip, {'status': 'up-to-date'}
+        release_branch = f"ho-release/{version}"
+        patch_branch = f"{PATCH_BRANCH_PREFIX}{patch_id}"
+        result = tx._run('merge-tree', '--write-tree', '-z', '--name-only',
+                         tip, release_commit, check=False)
+        if result.returncode != 0:
+            fields = result.stdout.split('\0')
+            unmerged = []
+            for field in fields[1:]:
+                if not field:
+                    break
+                unmerged.append(field)
+            return tip, {
+                'status': 'conflict',
+                'message': (
+                    f"{patch_branch} conflicts with {release_branch}"
+                    f" ({', '.join(dict.fromkeys(unmerged)) or 'merge failed'}).\n"
+                    f"The patch is attached; merge the release into it by hand:\n"
+                    f"  git checkout {patch_branch}\n"
+                    f"  git merge {release_branch}\n"
+                    f"  # resolve, commit, push"
+                ),
+            }
+        tree = result.stdout.split('\0')[0]
+        changes = self._directory_back_to_root(tx, tree, root, sources)
+        if changes:
+            tree = tx._tree_with(tree, changes)
+        merge = tx.commit_tree(
+            tree, tip, f"[HOP] Merge %{version} into #{patch_id} (attach)", release_commit)
+        return merge, {'status': 'merged'}
 
     # ------------------------------------------------------------------
     # Patch branch moves (detach / attach)

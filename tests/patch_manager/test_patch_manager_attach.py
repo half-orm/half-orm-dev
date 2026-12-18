@@ -62,6 +62,9 @@ def patch_manager_for_attach(tmp_path):
     repo = Mock(spec=Repo)
     repo.base_dir = str(base_dir)
     repo.releases_dir = str(releases_dir)
+    # The state of before 2.1 (.hop/ on the branches): attach-patch in 2.1
+    # is atomic, tested end to end.
+    repo.state_is_shared = False
 
     # Mock HGit
     repo.hgit = Mock()
