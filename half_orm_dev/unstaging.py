@@ -9,7 +9,9 @@ it goes in the transaction of the command, published in one push:
 
 - ho-release/X goes back to its commit just before its first staging: with
   the ordering rule of patch merge, ho-prod was only merged into it before,
-  so that commit holds the current production;
+  so that commit holds the current production. What reached its Patches/
+  since, but for the directories of the patches put back (a patch detached
+  or attached), is kept, in one more commit;
 - each staged patch: ho-staged/<id> → ho-patch/<id>, candidate again in the
   release file;
 - a patch branch of X (put back to candidate, or candidate already) that
@@ -108,7 +110,7 @@ class Unstaging:
             tips[patch_id] = tip
             firsts[patch_id] = self._own_commits(patch_id, f'ho-staged/{patch_id}', tip)[0]
         reset = self._reset_point(release_branch, head, list(firsts.values()))
-        self.resets[version] = (head, reset)
+        self.resets[version] = (head, self._keep_patches(version, head, reset, staged))
 
         branches = [(patch_id, f'ho-staged/{patch_id}', tips[patch_id], True)
                     for patch_id in staged]
@@ -145,6 +147,24 @@ class Unstaging:
         raise UnstageError(
             f"{release_branch} holds none of its staged patches: cannot find "
             f"where it was before its first staging.")
+
+    def _keep_patches(self, version: str, head: str, reset: str, staged: List[str]) -> str:
+        """The new head of the release branch: reset, with Patches/ as head
+        has it, but for the directories of the patches put back to
+        candidates (Patches/staged/<id>). What else reached Patches/ since
+        the first staging stays: a patch detached (Patches/detached/<id>,
+        how it is known to be detached) or attached (Patches/<id>)."""
+        tx = self._tx
+        dropped = tuple(f'Patches/staged/{patch_id}/' for patch_id in staged)
+        kept = {path: entry for path, entry in tx.entries(head, 'Patches').items()
+                if not path.startswith(dropped)}
+        at_reset = tx.entries(reset, 'Patches')
+        changes = {path: None for path in at_reset if path not in kept}
+        changes.update({path: entry for path, entry in kept.items()
+                        if at_reset.get(path) != entry})
+        return tx.commit(
+            reset, f"[HOP] Un-stage {', '.join(staged)} from %{version}: "
+                   f"keep the detached and attached patches", changes) or reset
 
     def _own_commits(self, patch_id: str, name: str, tip: str) -> List[str]:
         """The own commits of a patch branch, oldest first: its first-parent

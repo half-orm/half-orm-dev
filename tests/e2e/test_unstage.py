@@ -177,6 +177,30 @@ def test_a_candidate_that_merged_the_release_is_rebased(project_with_release):
     assert not _origin_has(env, before, 'Patches/staged/1-first/01_table.sql')
 
 
+
+def test_a_patch_detached_after_the_staging_stays_detached(project_with_release):
+    """5-detached is created and detached after 1-first was staged: the
+    reset of the release branch keeps Patches/detached/5-detached, how it
+    is known to be detached, and drops only 1-first."""
+    env = _setup(project_with_release)
+    run = env['run']
+    _patch(env, '5-detached')
+    detached = run(['half_orm', 'dev', 'patch', 'detach', '--force'], check=False)
+    assert detached.returncode == 0, detached.stdout + detached.stderr
+    run(['git', 'checkout', 'ho-prod'])
+    head = _origin_sha(env, 'refs/heads/ho-release/0.1.0')
+    assert _origin_has(env, head, 'Patches/detached/5-detached/01_table.sql')
+
+    result = _force_unstage(env)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    release = _origin_sha(env, 'refs/heads/ho-release/0.1.0')
+    assert _origin_has(env, release, 'Patches/detached/5-detached/01_table.sql')
+    assert not _origin_has(env, release, 'Patches/staged/1-first/01_table.sql')
+    assert not _is_ancestor(env, env['tips']['ho-staged/1-first'], release)
+    assert run_cmd(['git', 'rev-parse', f'{release}^'],
+                   cwd=env['git_origin']).stdout.strip() == env['reset_point']
+
 def test_a_conflict_in_written_code_publishes_nothing(project_with_release):
     env = project_with_release
     shared = f"{env['db_name']}/shared.py"
