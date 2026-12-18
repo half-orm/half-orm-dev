@@ -46,6 +46,22 @@ git add -A && git commit
 validation branch changes a file, the merge is refused, and the message gives
 these commands.
 
+## Reworking a merged patch
+
+A staged patch that needs more work goes back to candidates:
+
+```bash
+half_orm dev patch unstage 456-user-auth
+```
+
+The patches staged after it were validated with it: they go back to
+candidates too, and are merged again after it, which validates them again;
+the ones staged before it stay. `ho-release/1.4.0` goes back to just before
+the staging of `456-user-auth`, its branch is `ho-patch/456-user-auth` again
+(checked out), and a patch branch that holds a patch put back is rebased
+without it, as in an un-staging (see below). Not once the release has a
+release candidate: a fix then goes in a new patch.
+
 ## Several releases at once
 
 A patch release (1.3.6) and a minor one (1.4.0) can be prepared together,

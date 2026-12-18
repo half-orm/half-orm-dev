@@ -448,3 +448,66 @@ def patch_detach(patch_id: Optional[str], force: bool) -> None:
     except PatchManagerError as e:
         click.echo(utils.Color.red(f"Error: {e}"), err=True)
         raise click.Abort()
+
+
+@patch.command('unstage')
+@click.argument('patch_id', type=str, required=False)
+@click.option('--force', '-f', is_flag=True, help='Skip confirmation prompt')
+def patch_unstage(patch_id: Optional[str], force: bool) -> None:
+    """
+    Put a staged patch back to candidates, to rework it.
+
+    The patches staged after PATCH_ID were validated with it: they go back
+    to candidates too, and are merged again (and validated again) after it.
+    The release branch goes back to just before the staging of PATCH_ID;
+    the patches staged before it stay. Their branches are ho-patch/<id>
+    again; a patch branch that holds a patch put back is rebased without
+    it, and the clones of its owner follow at their next command. All of it
+    is published in one push, or nothing is. Not once the release has a
+    release candidate.
+
+    Without PATCH_ID, the patch of the current branch (ho-staged/<id> or
+    ho-patch/<id>).
+
+    \b
+    Examples:
+        $ half_orm dev patch unstage 123-feature
+        $ half_orm dev patch unstage 123-feature --force
+    """
+    try:
+        repo = Repo()
+        if not patch_id:
+            branch = repo.hgit.branch
+            for prefix in ('ho-staged/', 'ho-patch/'):
+                if branch.startswith(prefix):
+                    patch_id = branch[len(prefix):]
+            if not patch_id:
+                raise click.UsageError(
+                    "Not on a patch branch. Provide PATCH_ID or checkout ho-staged/<id>.")
+        for prefix in ('ho-staged/', 'ho-patch/'):
+            if patch_id.startswith(prefix):
+                patch_id = patch_id[len(prefix):]
+
+        version, patches = repo.patch_manager.unstage_plan(patch_id)
+        if not force:
+            click.echo(f"Putting back to candidates in {utils.Color.bold(version)}:")
+            for unstaged in patches:
+                click.echo(f"  • {unstaged}")
+            if len(patches) > 1:
+                click.echo(f"The patches after {patch_id} were validated with it: "
+                           f"each one is merged again after it (half_orm dev patch merge).")
+            click.echo(f"ho-release/{version} goes back to just before the staging "
+                       f"of {patch_id}.")
+            if not click.confirm("Continue?", default=True):
+                click.echo("Cancelled.")
+                return
+
+        result = repo.patch_manager.unstage_patch(patch_id)
+
+        click.echo(utils.Color.green(
+            f"✓ Put back to candidates in {result['version']}: {', '.join(result['patches'])}"))
+        click.echo(result['report'])
+
+    except PatchManagerError as e:
+        click.echo(utils.Color.red(f"Error: {e}"), err=True)
+        sys.exit(1)

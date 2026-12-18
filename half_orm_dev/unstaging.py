@@ -70,12 +70,14 @@ class Unstaging:
     to candidates, in the transaction tx (see the module)."""
 
     def __init__(self, repo, tx, releases: Dict[str, List[str]], command: str,
-                 releases_dir):
+                 releases_dir,
+                 closing: str = "They are merged again once the new release is in production."):
         self._repo = repo
         self._releases_dir = releases_dir
         self._tx = tx
         self._releases = releases
         self._command = command
+        self._closing = closing
         self.moves: List[BranchMove] = []
         self.resets: Dict[str, tuple] = {}
 
@@ -132,21 +134,7 @@ class Unstaging:
                 staged=is_staged))
 
     def _reset_point(self, release_branch: str, head: str, marks: List[str]) -> str:
-        """The commit of the release branch just before its first staging:
-        the first parent of the oldest commit of its first-parent line that
-        holds the mark of a staged patch (see staging_mark): M(P)^1 for a
-        patch merged with a merge commit (#99)."""
-        tx = self._tx
-        prod = tx.remote_sha('ho-prod')
-        args = ['rev-list', '--first-parent', '--reverse', head]
-        if prod:
-            args.append(f'^{prod}')
-        for commit in tx._out(*args).split():
-            if any(tx.is_ancestor(mark, commit) for mark in marks):
-                return tx._out('rev-parse', f'{commit}^1')
-        raise UnstageError(
-            f"{release_branch} holds none of its staged patches: cannot find "
-            f"where it was before its first staging.")
+        return reset_point(self._tx, release_branch, head, marks)
 
     def _keep_patches(self, version: str, head: str, reset: str, staged: List[str]) -> str:
         """The new head of the release branch: reset, with Patches/ as head
@@ -237,7 +225,7 @@ class Unstaging:
                 f"what it changes.")
         if kept:
             lines.append(f"Left as they were: {', '.join(kept)}")
-        lines.append("They are merged again once the new release is in production.")
+        lines.append(self._closing)
         return '\n'.join(lines)
 
 
@@ -263,6 +251,27 @@ def own_commits(tx, patch_id: str, name: str, tip: str) -> List[str]:
     if not own:
         raise UnstageError(f"{name} has no commit of its own above its tag ho-patch/{number}.")
     return own
+
+
+def reset_point(tx, release_branch: str, head: str, marks: List[str]) -> str:
+    """The commit of the release branch (at head) just before the first of
+    the stagings marked by marks (see staging_mark): the first parent of the
+    oldest commit of its first-parent line that holds one of them -- M(P)^1
+    for a patch merged with a merge commit (#99).
+
+    Raises:
+        UnstageError: the release branch holds none of them.
+    """
+    prod = tx.remote_sha('ho-prod')
+    args = ['rev-list', '--first-parent', '--reverse', head]
+    if prod:
+        args.append(f'^{prod}')
+    for commit in tx._out(*args).split():
+        if any(tx.is_ancestor(mark, commit) for mark in marks):
+            return tx._out('rev-parse', f'{commit}^1')
+    raise UnstageError(
+        f"{release_branch} holds none of its staged patches: cannot find "
+        f"where it was before their staging.")
 
 
 def staging_mark(tx, patch_id: str, tip: str, merge_commit) -> str:

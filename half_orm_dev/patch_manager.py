@@ -3019,6 +3019,102 @@ class PatchManager:
             'branch': detached_branch,
         }
 
+    def unstage_plan(self, patch_id: str) -> Tuple[str, List[str]]:
+        """
+        What `patch unstage patch_id` puts back to candidates (#97).
+
+        A patch staged after patch_id was validated on a release that held
+        it: without it, it is no longer validated. So the release branch
+        goes back to just before the staging of patch_id (M(P)^1, #99), and
+        patch_id and every patch staged after it go back to candidates; the
+        patches staged before it stay.
+
+        Returns:
+            (version, [patch_id, the patches staged after it...]), in the
+            order of the release file.
+
+        Raises:
+            PatchManagerError: the patch is not staged in a release in
+                preparation, the release has a release candidate, or the
+                state is older than 2.1.
+        """
+        from half_orm_dev.unstaging import UnstageError, reset_point, staging_mark
+        if not self._repo.state_is_shared:
+            raise PatchManagerError(
+                "patch unstage needs the state of half-orm-dev 2.1 (ho-state): "
+                "run half_orm dev migrate first.")
+        info = self.get_patch_status_map().get(patch_id)
+        if info is None:
+            raise PatchManagerError(f"Patch '{patch_id}' not found.")
+        version = info.get('version')
+        release_file = ReleaseFile(version, self._releases_dir) if version else None
+        if info.get('status') != 'staged' or not release_file or not release_file.exists():
+            raise PatchManagerError(
+                f"Patch '{patch_id}' is not staged in a release in preparation "
+                f"(status: {info.get('status')}): only a staged patch is put back "
+                f"to candidates.")
+        if self._repo.release_manager._get_label_files(version, 'rc'):
+            raise PatchManagerError(
+                f"Patch '{patch_id}' cannot be put back to candidates: {version} has "
+                f"a release candidate, whose files are immutable. A fix goes in a "
+                f"new patch, for the next release candidate.")
+        tx = self._repo.transaction()
+        release_branch = f"ho-release/{version}"
+        head = tx.remote_sha(release_branch)
+        if head is None:
+            raise PatchManagerError(f"{release_branch} is not on the origin.")
+        try:
+            marks = {}
+            for staged in release_file.get_patches(status='staged'):
+                tip = tx.remote_sha(f'ho-staged/{staged}')
+                if tip is None:
+                    raise UnstageError(f"ho-staged/{staged} is not on the origin.")
+                marks[staged] = staging_mark(
+                    tx, staged, tip, release_file.get_merge_commit(staged))
+            reset = reset_point(tx, release_branch, head, [marks[patch_id]])
+        except UnstageError as e:
+            raise PatchManagerError(f"Patch '{patch_id}' cannot be put back to candidates: {e}") from e
+        return version, [staged for staged, mark in marks.items()
+                         if not tx.is_ancestor(mark, reset)]
+
+    @with_dynamic_branch_lock(lambda self, patch_id: "ho-prod")
+    def unstage_patch(self, patch_id: str) -> dict:
+        """
+        Put a staged patch back to candidates, with the patches staged after
+        it (see unstage_plan), in one atomic push (#97): the machinery of
+        `release create --force-unstage` (half_orm_dev.unstaging), with the
+        release branch reset to just before its staging.
+
+        Returns:
+            dict with 'version', 'patches' (put back to candidates), 'report'.
+        """
+        from half_orm_dev.git_transaction import GitTransactionError, LocalUpdateError
+        from half_orm_dev.unstaging import Unstaging, UnstageError
+        version, patches = self.unstage_plan(patch_id)
+        tx = self._repo.transaction()
+        unstaging = Unstaging(
+            self._repo, tx, {version: patches}, f"patch unstage {patch_id}",
+            self._releases_dir,
+            closing="Rework them on their branches, then merge them again: "
+                    "half_orm dev patch merge.")
+        try:
+            unstaging.apply()
+            self._repo.hop_state.add_to(tx, f"patch unstage {patch_id}: {', '.join(patches)}")
+            tx.publish(end_on=f"{PATCH_BRANCH_PREFIX}{patch_id}")
+        except LocalUpdateError as e:
+            # Published: nothing to roll back. .hop/ follows what this clone
+            # knows of the origin, so that nothing is published again.
+            self._repo.hop_state.refresh()
+            click.echo(f"⚠️  Warning: {e}")
+        except (UnstageError, GitTransactionError) as e:
+            self._repo.hop_state.refresh()
+            raise PatchManagerError(
+                f"Patch '{patch_id}' not put back to candidates (nothing was "
+                f"published): {e}") from e
+        for unstaged in patches:
+            self._update_patch_status_cache(unstaged, "candidate")
+        return {'version': version, 'patches': patches, 'report': unstaging.report()}
+
     @with_dynamic_branch_lock(lambda self, patch_id, version: "ho-prod")
     def attach_patch(self, patch_id: str, version: str) -> dict:
         """
