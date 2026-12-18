@@ -7,10 +7,9 @@ Tests the integration testing workflow that applies ALL patches
 
 import pytest
 from pathlib import Path
-from unittest.mock import Mock, patch, MagicMock
+from unittest.mock import Mock, patch
 from half_orm_dev.release_manager import ReleaseManager, ReleaseManagerError
 from half_orm_dev.release_file import ReleaseFile
-from half_orm_dev import modules  # Import for patching
 
 
 @pytest.fixture
@@ -448,27 +447,3 @@ class TestApplyReleaseCandidateMerge:
         ]
         assert result['candidates_merged'] == ["001-first", "002-second", "003-third"]
 
-
-class TestApplyReleaseVsPatchApply:
-    """Test the difference between release apply and patch apply context."""
-
-    def test_release_apply_includes_candidates(self, release_manager_for_apply):
-        """Verify release apply includes candidates that patch apply excludes."""
-        rel_mgr, mock_repo, tmp_path, releases_dir, patches_dir = release_manager_for_apply
-
-        # Create TOML with both statuses
-        release_file = ReleaseFile("1.1.0", releases_dir)
-        release_file.create_empty()
-        release_file.add_patch("123-candidate")
-        release_file.add_patch("456-staged")
-        release_file.move_to_staged("456-staged", "commit456")
-
-        # get_all_release_context_patches (used by patch apply) - only staged
-        context_patches = rel_mgr.get_all_release_context_patches()
-        assert "123-candidate" not in context_patches
-        assert "456-staged" in context_patches
-
-        # get_all_release_patches_for_testing (used by release apply) - all
-        testing_patches = rel_mgr.get_all_release_patches_for_testing()
-        assert "123-candidate" in testing_patches
-        assert "456-staged" in testing_patches

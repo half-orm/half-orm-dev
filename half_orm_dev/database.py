@@ -18,9 +18,6 @@ from .utils import HOP_PATH
 # Updates of half_orm_meta, idempotent (#68): see the file.
 HALF_ORM_META_UPDATES = os.path.join(HOP_PATH, 'patches', 'sql', 'half_orm_meta-updates.sql')
 
-class DatabaseError(Exception):
-    pass
-
 class DockerNotAvailableError(Exception):
     """
     Raised when Docker is not installed or not running.
@@ -257,7 +254,7 @@ class Database:
             Path to generated schema file (model/schema-{version}.sql)
 
         Raises:
-            DatabaseError: If pg_dump command fails
+            subprocess.CalledProcessError: If pg_dump fails
             FileNotFoundError: If model_dir does not exist
             PermissionError: If cannot write to model_dir or create symlink
             ValueError: If version format is invalid
@@ -1428,42 +1425,3 @@ class Database:
             database_name='postgres'
         )
         return [line.strip() for line in result.stdout.splitlines() if line.strip()]
-
-    def get_postgres_version(self) -> tuple:
-        """
-        Get PostgreSQL server version.
-
-        Returns:
-            tuple: (major, minor) version numbers
-                Examples: (13, 4), (16, 1), (17, 0)
-
-        Raises:
-            DatabaseError: If version cannot be determined
-
-        Examples:
-            version = db.get_postgres_version()
-            if version >= (13, 0):
-                # Use --force flag for dropdb
-                pass
-        """
-        try:
-            # Use existing database connection via half_orm Model API
-            # Query returns: "PostgreSQL 16.1 (Ubuntu 16.1-1.pgdg22.04+1) on ..."
-            result = self.__model.execute_query('SELECT version()')
-            version_str = result[0]['version']
-
-            # Extract version number: split on space, take 2nd element (e.g., "16.1")
-            # Then split on dot to get [major, minor, patch]
-            version_parts = [int(part) for part in version_str.split(' ')[1].split('.')]
-
-            # Return (major, minor) tuple
-            major = version_parts[0]
-            minor = version_parts[1] if len(version_parts) > 1 else 0
-
-            return (major, minor)
-
-        except Exception as e:
-            raise DatabaseError(
-                f"Failed to get PostgreSQL version: {e}\n"
-                f"Ensure database connection is available."
-            )

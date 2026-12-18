@@ -8,11 +8,10 @@ Module de test focalisé uniquement sur TestHGitUtilities :
 """
 
 import pytest
-import os
 import tempfile
 import shutil
 from pathlib import Path
-from unittest.mock import Mock, patch, MagicMock
+from unittest.mock import Mock, patch
 import git
 from git.exc import GitCommandError
 
@@ -324,15 +323,6 @@ class TestHGitUtilities:
 
         # Should call git.rebase with same arguments
         mock_git_repo.git.rebase.assert_called_once_with("ho-prod")
-
-    def test_checkout_to_hop_main_legacy_compatibility(self, hgit_mock_only):
-        """Test checkout_to_hop_main method (legacy compatibility)."""
-        hgit, mock_git_repo = hgit_mock_only
-
-        hgit.checkout_to_hop_main()
-
-        # Should still call git.checkout with hop_main for legacy compatibility
-        mock_git_repo.git.checkout.assert_called_once_with('hop_main')
 
     def test_git_proxy_methods_with_kwargs(self, hgit_mock_only):
         """Test git proxy methods support kwargs."""

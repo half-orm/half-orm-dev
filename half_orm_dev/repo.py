@@ -11,7 +11,6 @@ import filecmp
 import json
 import urllib.parse
 import urllib.request
-import time
 import keyword
 import re
 import warnings
@@ -19,7 +18,6 @@ import warnings
 from typing import Optional, Tuple
 from pathlib import Path
 from configparser import ConfigParser
-from psycopg import OperationalError
 from packaging import version
 
 import half_orm
@@ -1911,40 +1909,6 @@ class Repo:
 
         return self._patch_directory
 
-    def clear_patch_directory_cache(self) -> None:
-        """
-        Clear cached PatchManager instance.
-
-        Forces re-initialization of PatchManager on next access.
-        Useful for testing or when repository configuration changes.
-
-        Examples:
-            # Clear cache after configuration change
-            repo.clear_patch_directory_cache()
-
-            # Next access will create fresh instance
-            new_patch_dir = repo.patch_manager
-        """
-        self._patch_directory = None
-
-    def has_patch_directory_support(self) -> bool:
-        """
-        Check if repository supports PatchManager operations.
-
-        Validates that repository is in development mode and properly
-        initialized without actually creating PatchManager instance.
-
-        Returns:
-            bool: True if PatchManager operations are supported
-
-        Examples:
-            if repo.has_patch_directory_support():
-                patches = repo.patch_manager.list_all_patches()
-            else:
-                print("Repository not in development mode")
-        """
-        return self.__checked and self.devel
-
     @property
     def release_manager(self) -> ReleaseManager:
         """
@@ -1987,22 +1951,6 @@ class Repo:
             self._release_manager = ReleaseManager(self)
 
         return self._release_manager
-
-    def clear_release_manager_cache(self) -> None:
-        """
-        Clear cached ReleaseManager instance.
-
-        Forces re-initialization of ReleaseManager on next access.
-        Useful for testing or when repository configuration changes.
-
-        Examples:
-            # Clear cache after configuration change
-            repo.clear_release_manager_cache()
-
-            # Next access will create fresh instance
-            new_release_mgr = repo.release_manager
-        """
-        self._release_manager = None
 
     def init_git_centric_project(self, package_name, git_origin, with_half_orm_meta=False):
         """
@@ -2125,20 +2073,6 @@ class Repo:
             self.hgit.git_repo.index.add([relative_path])
             if relative_path not in self._maintenance_files:
                 self._maintenance_files.append(relative_path)
-
-    def commit_maintenance_files(self, message: str = 'update maintenance files') -> bool:
-        """Commit all staged maintenance files in a single [HOP] commit (skip hooks)."""
-        if not getattr(self, '_maintenance_files', None):
-            return False
-        try:
-            self.hgit.git_repo.index.commit(
-                f'[HOP] {message}',
-                skip_hooks=True,
-            )
-            self._maintenance_files = []
-            return True
-        except Exception:
-            return False
 
     def install_git_hooks(self, force: bool = False) -> dict:
         """

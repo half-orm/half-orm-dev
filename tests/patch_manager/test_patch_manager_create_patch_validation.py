@@ -9,51 +9,13 @@ Focused on testing validation helpers:
 
 import pytest
 from pathlib import Path
-from unittest.mock import Mock, patch, PropertyMock
+from unittest.mock import Mock, patch
 
 from half_orm_dev.patch_manager import PatchManager, PatchManagerError
 
 
 class TestCreatePatchValidation:
     """Test validation logic for create_patch operation."""
-
-    def test_validate_on_ho_prod_success(self, patch_manager):
-        """Test validation passes when on ho-prod branch."""
-        patch_mgr, repo, temp_dir, patches_dir = patch_manager
-
-        # Mock HGit to return ho-prod branch
-        mock_hgit = Mock()
-        mock_hgit.branch = "ho-prod"
-        repo.hgit = mock_hgit
-
-        # Should not raise any exception
-        patch_mgr._validate_on_ho_prod()
-
-    def test_validate_on_ho_prod_wrong_branch(self, patch_manager):
-        """Test validation fails when not on ho-prod branch."""
-        patch_mgr, repo, temp_dir, patches_dir = patch_manager
-
-        # Mock HGit to return different branch
-        mock_hgit = Mock()
-        mock_hgit.branch = "ho-patch/123-existing"
-        repo.hgit = mock_hgit
-
-        # Should raise PatchManagerError
-        with pytest.raises(PatchManagerError, match="Must be on ho-prod branch"):
-            patch_mgr._validate_on_ho_prod()
-
-    def test_validate_on_ho_prod_main_branch(self, patch_manager):
-        """Test validation fails when on main/master branch."""
-        patch_mgr, repo, temp_dir, patches_dir = patch_manager
-
-        # Mock HGit to return main branch
-        mock_hgit = Mock()
-        mock_hgit.branch = "main"
-        repo.hgit = mock_hgit
-
-        # Should raise PatchManagerError
-        with pytest.raises(PatchManagerError, match="Must be on ho-prod branch"):
-            patch_mgr._validate_on_ho_prod()
 
     def test_validate_repo_clean_success(self, patch_manager):
         """Test validation passes when repo is clean."""

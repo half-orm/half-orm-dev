@@ -51,38 +51,6 @@ class TestPatchManagerRemoteValidation:
         with pytest.raises(PatchManagerError, match="git remote add origin"):
             patch_mgr._validate_has_remote()
 
-    def test_push_branch_to_reserve_id_success(self, patch_manager):
-        """Test successful branch push for ID reservation."""
-        patch_mgr, repo, temp_dir, patches_dir = patch_manager
-
-        # Mock HGit
-        mock_hgit = Mock()
-        mock_hgit.push_branch = Mock()
-        repo.hgit = mock_hgit
-
-        # Should push branch with upstream tracking
-        patch_mgr._push_branch_to_reserve_id("ho-patch/456-user-auth")
-
-        # Should have called push_branch
-        mock_hgit.push_branch.assert_called_once_with("ho-patch/456-user-auth", set_upstream=True)
-
-    def test_push_branch_to_reserve_id_push_failure(self, patch_manager):
-        """Test error handling when push fails."""
-        patch_mgr, repo, temp_dir, patches_dir = patch_manager
-
-        # Mock HGit to raise error on push
-        mock_hgit = Mock()
-        mock_hgit.push_branch.side_effect = GitCommandError("git push", 1, stderr="Authentication failed")
-        repo.hgit = mock_hgit
-
-        # Should raise PatchManagerError with helpful message
-        with pytest.raises(PatchManagerError, match="Failed to push branch"):
-            patch_mgr._push_branch_to_reserve_id("ho-patch/456-user-auth")
-
-        # Error message should mention patch ID reservation
-        with pytest.raises(PatchManagerError, match="Patch ID reservation"):
-            patch_mgr._push_branch_to_reserve_id("ho-patch/456-user-auth")
-
     def test_create_patch_validates_remote_before_branch_creation(self, patch_manager, mock_hgit_complete):
         """Test that remote validation happens before branch creation."""
         patch_mgr, repo, temp_dir, patches_dir = patch_manager

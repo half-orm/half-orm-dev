@@ -62,20 +62,6 @@ class TestMigrationManagerBasic:
         assert mgr._repo == mock_repo
         assert mgr._migrations_root.name == 'migrations'
 
-    def test_version_to_path(self, mock_repo_for_migration):
-        """Test version string to path conversion."""
-        mock_repo, tmp_path = mock_repo_for_migration
-        mgr = MigrationManager(mock_repo)
-
-        path = mgr._version_to_path('0.17.1')
-        assert path.parts[-3:] == ('0', '17', '1')
-
-        path_pre = mgr._version_to_path('1.0.0a20')
-        assert path_pre.parts[-4:] == ('1', '0', '0', 'a20')
-
-        path_pre_dash = mgr._version_to_path('1.0.0-a20')
-        assert path_pre_dash.parts[-4:] == ('1', '0', '0', 'a20')
-
     def test_check_migration_needed_yes(self, mock_repo_for_migration):
         """Test check_migration_needed() when migration is needed."""
         mock_repo, tmp_path = mock_repo_for_migration

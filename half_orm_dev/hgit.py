@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import os
 import sys
-import subprocess
 import fnmatch
 import git
 from contextlib import contextmanager
@@ -12,7 +11,7 @@ from git.exc import GitCommandError
 from typing import List, Optional
 import time
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 
 from urllib.parse import urlparse, unquote
@@ -292,69 +291,6 @@ class HGit:
         "Returns True if branch is in branches"
         return branch in self.__git_repo.heads
 
-    def set_branch(self, release_s):
-        """
-        LEGACY METHOD - No longer supported
-
-        Branch management for releases removed in v0.16.0.
-        Use new patch-centric workflow with PatchManager.
-        """
-        raise NotImplementedError(
-            "Legacy branch-per-release system removed in v0.16.0. "
-            "Use new patch-centric workflow via repo.patch_manager"
-        )
-
-    def cherry_pick_changelog(self, release_s):
-        "Sync CHANGELOG on all hop_x.y.z branches in devel different from release_s"
-        raise Exception("Deprecated legacy cherry_pick_changelog")
-        branch = self.__git_repo.active_branch
-        self.__git_repo.git.checkout('hop_main')
-        commit_sha = self.__git_repo.head.commit.hexsha[0:8]
-        for release in self.__repo.changelog.releases_in_dev:
-            if release != release_s:
-                self.__git_repo.git.checkout(f'hop_{release}')
-                self.__git_repo.git.cherry_pick(commit_sha)
-                # self.__git_repo.git.commit('--amend', '-m', f'[hop][{release_s}] CHANGELOG')
-        self.__git_repo.git.checkout(branch)
-
-    def rebase_devel_branches(self, release_s):
-        "Rebase all hop_x.y.z branches in devel different from release_s on hop_main:HEAD"
-        raise Exception("Deprecated legacy rebase_devel_branches")
-        for release in self.__repo.changelog.releases_in_dev:
-            if release != release_s:
-                self.__git_repo.git.checkout(f'hop_{release}')
-                self.__git_repo.git.rebase('hop_main')
-
-    def check_rebase_hop_main(self, current_branch):
-        raise Exception("Deprecated legacy check_rebase_hop_main")
-        git = self.__git_repo.git
-        try:
-            git.branch("-D", "hop_temp")
-        except GitCommandError:
-            pass
-        for release in self.__repo.changelog.releases_in_dev:
-            git.checkout(f'hop_{release}')
-            git.checkout("HEAD", b="hop_temp")
-            try:
-                git.rebase('hop_main')
-            except GitCommandError as exc:
-                git.rebase('--abort')
-                git.checkout(current_branch)
-                utils.error(f"Can't rebase {release} on hop_main.\n{exc}\n", exit_code=1)
-            git.checkout(current_branch)
-            git.branch("-D", "hop_temp")
-
-    def rebase_to_hop_main(self, push=False):
-        """
-        LEGACY METHOD - No longer supported
-
-        Release rebasing removed in v0.16.0.
-        """
-        raise NotImplementedError(
-            "Legacy release rebasing removed in v0.16.0. "
-            "Use new patch-centric workflow"
-        )
-
     def _state_is_shared(self) -> bool:
         "Whether .hop/ is the worktree of ho-state (2.1, #92)."
         try:
@@ -525,32 +461,6 @@ class HGit:
 
         return result
 
-    def checkout_paths_from_branch(self, branch: str, paths: list) -> None:
-        """
-        Checkout specific paths from another branch into working directory.
-
-        This allows selective extraction of files/directories from a branch
-        without merging the entire branch. Used to sync metadata files
-        (like releases/*.txt) between branches.
-
-        Args:
-            branch: Source branch name (e.g., "ho-release/0.1.0")
-            paths: List of paths to checkout (e.g., ["releases/", "docs/"])
-
-        Examples:
-            # Copy only releases/ directory from release branch to current branch
-            hgit.checkout("ho-prod")
-            hgit.checkout_paths_from_branch("ho-release/0.1.0", ["releases/"])
-            # Now releases/ contains files from ho-release/0.1.0
-            hgit.commit("-m", "sync releases/ from ho-release/0.1.0")
-
-        Notes:
-            - Changes are staged automatically
-            - Current branch must be checked out first
-            - Paths are relative to repository root
-        """
-        self.__git_repo.git.checkout(branch, '--', *paths)
-
     def pull(self, *args, **kwargs):
         "Proxy to git.pull method"
         return self.__git_repo.git.pull(*args, **kwargs)
@@ -567,10 +477,6 @@ class HGit:
     def mv(self, *args, **kwargs):
         "Proxy to git.mv method"
         return self.__git_repo.git.mv(*args, **kwargs)
-
-    def checkout_to_hop_main(self):
-        "Checkout to hop_main branch"
-        self.__git_repo.git.checkout('hop_main')
 
     def has_remote(self) -> bool:
         """
@@ -887,20 +793,6 @@ class HGit:
             # Creates ho-release/1.3.5 from tag v1.3.5
         """
         self.__git_repo.git.branch(branch_name, tag_name)
-
-    def rename_branch(self, old_name: str, new_name: str) -> None:
-        """
-        Rename a branch (move).
-
-        Args:
-            old_name: Current branch name
-            new_name: New branch name
-
-        Examples:
-            hgit.rename_branch("ho-patch/001-first", "ho-release/0.1.0/001-first")
-            # Renames the branch
-        """
-        self.__git_repo.git.branch('-m', old_name, new_name)
 
     def rename_branch_with_remote(self, old_name: str, new_name: str, remote: str = 'origin') -> None:
         """
@@ -1321,28 +1213,6 @@ class HGit:
             print(f"⚠️  Warning: Failed to delete local lock tag {lock_tag}: {e}")
 
 
-    def is_branch_locked(self, branch_name: str, timeout_minutes: int = 30) -> bool:
-        """Return True if a valid (non-stale) lock tag for branch_name exists on origin."""
-        self.fetch_tags()
-        safe_branch_name = branch_name.replace('/', '-')
-        lock_pattern = f"lock-{safe_branch_name}-*"
-        existing_locks = self.list_tags(pattern=lock_pattern)
-        if not existing_locks:
-            return False
-        lock_name = existing_locks[0]
-        remote_ref = self.__git_repo.git.ls_remote(
-            '--tags', 'origin', f'refs/tags/{lock_name}'
-        ).strip()
-        if not remote_ref:
-            return False
-        match = re.search(r'-(\d+)$', lock_name)
-        if not match:
-            return True
-        lock_timestamp_ms = int(match.group(1))
-        lock_time = datetime.fromtimestamp(lock_timestamp_ms / 1000.0, tz=timezone.utc)
-        age_minutes = (datetime.now(timezone.utc) - lock_time).total_seconds() / 60
-        return age_minutes <= timeout_minutes
-
     def list_tags(self, pattern: Optional[str] = None) -> List[str]:
         """
         List tags matching glob pattern.
@@ -1366,152 +1236,6 @@ class HGit:
             return [tag for tag in all_tags if fnmatch.fnmatch(tag, pattern)]
 
         return all_tags
-
-    def rename_branch(
-        self,
-        old_name: str,
-        new_name: str,
-        delete_remote_old: bool = True
-    ) -> None:
-        """
-        Rename local and remote branch atomically.
-
-        Performs complete branch rename workflow: creates new branch from old,
-        pushes new to remote, deletes old from remote and local. Used by
-        ReleaseManager to archive patch branches after integration.
-
-        Workflow:
-        1. Fetch latest from origin (ensure we have latest state)
-        2. Create new local branch from old branch (preserves history)
-        3. Push new branch to remote with upstream tracking
-        4. Delete old branch from remote (if delete_remote_old=True)
-        5. Delete old local branch
-
-        Args:
-            old_name: Current branch name (e.g., "ho-patch/456-user-auth")
-            new_name: New branch name (e.g., "ho-release/1.3.6/456-user-auth")
-            delete_remote_old: If True, delete old branch on remote
-                            If False, keep old branch on remote (for backup)
-
-        Raises:
-            GitCommandError: If branch operations fail:
-                - Old branch doesn't exist
-                - New branch already exists
-                - Push/delete operations fail
-                - Remote access issues
-
-        Examples:
-            # Archive patch branch after integration
-            hgit.rename_branch(
-                "ho-patch/456-user-auth",
-                "ho-release/1.3.6/456-user-auth"
-            )
-            # Result:
-            # - Local: ho-patch/456 deleted, ho-release/1.3.6/456 created
-            # - Remote: ho-patch/456 deleted, ho-release/1.3.6/456 created
-
-            # Restore patch branch from archive
-            hgit.rename_branch(
-                "ho-release/1.3.6/456-user-auth",
-                "ho-patch/456-user-auth"
-            )
-            # Result: Branch restored to active development namespace
-
-            # Rename without deleting old remote (keep backup)
-            hgit.rename_branch(
-                "ho-patch/456-user-auth",
-                "ho-release/1.3.6/456-user-auth",
-                delete_remote_old=False
-            )
-            # Result: Both branches exist on remote (old + new)
-
-        Notes:
-            - Complete Git history is preserved (new branch points to same commits)
-            - If old branch is currently checked out, operation fails
-            - Upstream tracking is automatically set for new branch
-            - Remote operations may fail due to network or permissions
-        """
-        # 1. Fetch latest from origin to ensure we have up-to-date refs
-        self.fetch_from_origin()
-
-        # 2. Check if old branch exists (local or remote)
-        origin = self.__git_repo.remote('origin')
-        old_branch_exists_local = old_name in self.__git_repo.heads
-        old_branch_exists_remote = old_name in [
-            ref.name.replace('origin/', '', 1) for ref in origin.refs
-        ]
-
-        if not old_branch_exists_local and not old_branch_exists_remote:
-            raise GitCommandError(
-                f"Branch '{old_name}' does not exist locally or on remote",
-                status=1
-            )
-
-        # 3. Check if new branch already exists
-        new_branch_exists_local = new_name in self.__git_repo.heads
-        new_branch_exists_remote = new_name in [
-            ref.name.replace('origin/', '', 1) for ref in origin.refs
-        ]
-
-        if new_branch_exists_local or new_branch_exists_remote:
-            raise GitCommandError(
-                f"Branch '{new_name}' already exists. Cannot rename.",
-                status=1
-            )
-
-        # 4. Create new local branch from old branch
-        # If old branch only exists on remote, create from remote ref
-        if not old_branch_exists_local and old_branch_exists_remote:
-            self.__git_repo.git.branch(new_name, f"origin/{old_name}")
-        else:
-            self.__git_repo.git.branch(new_name, old_name)
-
-        # 5. Push new branch to remote with upstream tracking
-        try:
-            self._push(f"{new_name}:{new_name}", set_upstream=True)
-        except GitCommandError:
-            # Rollback: delete local new branch
-            try:
-                self.__git_repo.git.branch("-D", new_name)
-            except GitCommandError:
-                pass  # Best effort
-
-            raise
-
-        # 6. Delete old branch from remote (if requested)
-        if delete_remote_old and old_branch_exists_remote:
-            try:
-                self._push(refspec=f":{old_name}")  # Delete remote branch
-            except GitCommandError as e:
-                # Non-fatal: log warning but continue
-                # New branch is already on remote, which is the main goal
-                print(
-                    f"Warning: Failed to delete old remote branch '{old_name}': {e}",
-                    file=sys.stderr
-                )
-
-        # 7. Delete old local branch (if exists and not currently checked out)
-        if old_branch_exists_local:
-            # Check if old branch is currently checked out
-            current_branch = str(self.__git_repo.active_branch)
-
-            if current_branch == old_name:
-                # Cannot delete currently checked out branch
-                # This is expected behavior - caller should checkout another branch first
-                raise GitCommandError(
-                    f"Cannot delete branch '{old_name}' while it is checked out. "
-                    f"Checkout another branch first.",
-                    status=1
-                )
-
-            try:
-                self.__git_repo.git.branch("-D", old_name)
-            except GitCommandError as e:
-                # Non-fatal: new branch exists, which is the main goal
-                print(
-                    f"Warning: Failed to delete old local branch '{old_name}': {e}",
-                    file=sys.stderr
-                )
 
     def get_remote_branches(self) -> List[str]:
         """

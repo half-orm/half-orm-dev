@@ -21,17 +21,13 @@ Each migration file must define:
     - get_description(): Return migration description
 """
 
-import os
 import re
 import subprocess
 import sys
 import importlib.util
-from configparser import ConfigParser
 from packaging import version
-import click
 from pathlib import Path
 from typing import List, Dict, Optional, Tuple
-from half_orm import utils
 from half_orm_dev.decorators import with_dynamic_branch_lock
 
 # Where half-orm documents what a major release requires of the code.
@@ -65,28 +61,6 @@ class MigrationManager:
 
         # Path to migrations directory (in half_orm_dev package)
         self._migrations_root = Path(__file__).parent / 'migrations'
-
-    def _version_to_path(self, version_str: str) -> Path:
-        """
-        Convert a version string to its migration directory path.
-
-        For stable versions (e.g., "0.17.5") returns major/minor/patch/.
-        For pre-release versions (e.g., "1.0.0a20") returns major/minor/patch/pre/
-        where pre is the pre-release segment (e.g., "a20").
-
-        Args:
-            version_str: PEP 440 version string
-
-        Returns:
-            Path to migration directory
-        """
-        v = version.parse(version_str)
-        major, minor, patch = v.release[:3]
-        base = self._migrations_root / str(major) / str(minor) / str(patch)
-        if v.pre:
-            pre_str = ''.join(str(p) for p in v.pre)
-            return base / pre_str
-        return base
 
     def get_pending_migrations(self, current_version: str, target_version: str) -> List[Tuple[str, Path]]:
         """
@@ -470,79 +444,6 @@ class MigrationManager:
             self._repo.hgit.delete_remote_tag(tag.name)
         except Exception:
             pass  # remote tag may already be gone
-
-    def _ensure_active_branches_synced(self) -> None:
-        """Verify all active branches are in sync with origin before migration.
-
-        Branches that are behind are fast-forwarded automatically (no local commits
-        at risk).  Branches that are ahead or diverged block the migration — the
-        developer must push or resolve before proceeding.
-
-        Raises:
-            MigrationManagerError: if any active branch is ahead or diverged.
-        """
-        repo = self._repo
-        git_repo = repo.hgit._HGit__git_repo
-        current_branch = git_repo.active_branch.name
-
-        try:
-            branches_status = repo.hgit.get_active_branches_status()
-        except Exception as e:
-            # This check exists specifically to block migration when branches
-            # are out of sync - failing to even determine their status must
-            # block too, not silently let the migration through.
-            raise MigrationManagerError(
-                f"Cannot verify active branches are in sync with origin: {e}"
-            ) from e
-
-        prod_info = branches_status.get('prod_branch')
-        prod_branches = [prod_info['name']] if prod_info else []
-        patch_branches = [b['name'] for b in branches_status.get('patch_branches', [])]
-        release_branches = [b['name'] for b in branches_status.get('release_branches', [])]
-        # ho-staged/* branches are frozen after merge — excluded from sync checks
-        active_branches = prod_branches + release_branches + patch_branches
-
-        blocked = []
-        for branch in active_branches:
-            try:
-                synced, status = repo.hgit.is_branch_synced(branch)
-                if synced:
-                    continue
-                if status == 'behind':
-                    # Fast-forward: no local commits at risk
-                    repo.hgit.checkout(branch)
-                    git_repo.git.merge('--ff-only', f'origin/{branch}')
-                elif status in ('ahead', 'diverged'):
-                    blocked.append((branch, status))
-            except Exception:
-                pass  # branch may not exist locally, skip
-
-        # Return to original branch
-        try:
-            repo.hgit.checkout(current_branch)
-        except Exception:
-            pass
-
-        if blocked:
-            ahead = [(b, s) for b, s in blocked if s == 'ahead']
-            diverged = [(b, s) for b, s in blocked if s == 'diverged']
-            parts = []
-            if ahead:
-                branch_list = ', '.join(b for b, _ in ahead)
-                parts.append(
-                    f"  Branches ahead of origin (unpushed commits) — push first:\n"
-                    + '\n'.join(f"    git push origin {b}" for b, _ in ahead)
-                )
-            if diverged:
-                parts.append(
-                    f"  Branches diverged from origin (local and remote have diverged) "
-                    f"— rebase or merge to resolve:\n"
-                    + '\n'.join(f"    {b}" for b, _ in diverged)
-                )
-            raise MigrationManagerError(
-                f"Migration blocked: active branches are not in sync with origin.\n"
-                + '\n'.join(parts)
-            )
 
     def _regenerate_modules_after_migration(
         self, from_version: str, to_version: str

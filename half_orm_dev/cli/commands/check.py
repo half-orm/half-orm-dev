@@ -353,33 +353,6 @@ def _offer_to_delete_dead_patch_branches(repo, result: dict, dry_run: bool):
         click.echo(utils.Color.red(f"  ⚠ {branch}: {error}"), err=True)
 
 
-def _display_release_branches_grouped(branches: list, verbose: bool):
-    """Display release branches grouped by version and sorted by order."""
-    from collections import defaultdict
-
-    # Group branches by version
-    by_version = defaultdict(list)
-    for branch_info in branches:
-        name = branch_info['name']
-        # Extract version from ho-release/{version}/{patch_id}
-        parts = name.split('/')
-        if len(parts) >= 3 and parts[0] == 'ho-release':
-            version = parts[1]
-            patch_id = '/'.join(parts[2:])  # Handle patch IDs with slashes
-            by_version[version].append((patch_id, branch_info))
-
-    # Display each version group
-    for version in sorted(by_version.keys()):
-        patches = by_version[version]
-
-        # Sort patches by their order in the stage file
-        patches_sorted = sorted(patches, key=lambda x: x[1].get('order', 999))
-
-        click.echo(f"\n  {utils.Color.bold(f'Release {version}')} ({len(patches)} patch{'es' if len(patches) > 1 else ''}):")
-        for patch_id, branch_info in patches_sorted:
-            _display_branch_info(branch_info, verbose, indent="    ", show_patch_id_only=True)
-
-
 def _display_branch_info(branch_info: dict, verbose: bool, indent: str = "  ", show_patch_id_only: bool = False):
     """Display information about a single branch.
 

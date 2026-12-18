@@ -9,16 +9,15 @@ from __future__ import annotations
 
 import os
 import re
-import sys
 import shutil
 import subprocess
 import time
 from pathlib import Path
-from typing import List, Dict, Optional, Tuple, Any
+from typing import List, Dict, Optional, Tuple
 from dataclasses import dataclass
 import click
 from git.exc import GitCommandError
-from packaging.version import Version, InvalidVersion
+from packaging.version import Version
 
 from half_orm import utils
 from half_orm_dev import constraints, modules, undefined_names
@@ -28,7 +27,7 @@ from half_orm_dev.file_executor import (
     execute_sql_file, execute_sql_file_psql, execute_python_file,
     FileExecutionError
 )
-from .patch_validator import PatchValidator, PatchInfo
+from .patch_validator import PatchValidator
 from .decorators import with_dynamic_branch_lock
 
 
@@ -52,11 +51,6 @@ class PatchManagerError(Exception):
 
 class PatchStructureError(PatchManagerError):
     """Raised when patch directory structure is invalid."""
-    pass
-
-
-class PatchFileError(PatchManagerError):
-    """Raised when patch file operations fail."""
     pass
 
 
@@ -347,32 +341,6 @@ class PatchManager:
             validation_errors=validation_errors
         )
 
-    def list_patch_files(self, patch_id: str, file_type: Optional[str] = None) -> List[PatchFile]:
-        """
-        List all files in patch directory with ordering information.
-
-        Returns files in lexicographic order suitable for sequential application.
-        Supports filtering by file type (sql, python, or None for all).
-
-        Args:
-            patch_id: Patch identifier
-            file_type: Filter by 'sql', 'python', or None for all files
-
-        Returns:
-            List of PatchFile objects in application order
-
-        Examples:
-            # All files in order
-            files = patch_mgr.list_patch_files("456-user-auth")
-
-            # SQL files only
-            sql_files = patch_mgr.list_patch_files("456-user-auth", "sql")
-
-            # Files are returned in lexicographic order:
-            # 01_create_users.sql, 02_add_indexes.sql, 03_permissions.py
-        """
-        pass
-
     def validate_patch_structure(
         self, patch_id: str, status: Optional[str] = None
     ) -> Tuple[bool, List[str]]:
@@ -416,127 +384,6 @@ class PatchManager:
         # Return validation results
         is_valid = len(errors) == 0
         return is_valid, errors
-
-    def generate_readme_content(self, patch_info: PatchInfo, description_hint: Optional[str] = None) -> str:
-        """
-        Generate README.md content for patch directory.
-
-        Creates comprehensive README.md with:
-        - Patch identification and purpose
-        - File execution order documentation
-        - Integration instructions
-        - Template placeholders for manual completion
-
-        Args:
-            patch_info: Validated patch information
-            description_hint: Optional description for content generation
-
-        Returns:
-            Complete README.md content as string
-
-        Examples:
-            patch_info = validator.validate_patch_id("456-user-auth")
-            content = patch_mgr.generate_readme_content(
-                patch_info,
-                "User authentication and session management"
-            )
-
-            # Content includes:
-            # # Patch 456: User Authentication
-            # ## Purpose
-            # User authentication and session management
-            # ## Files
-            # - 01_create_users.sql: Create users table
-            # - 02_add_indexes.sql: Add performance indexes
-        """
-        pass
-
-    def create_readme_file(self, patch_id: str, description_hint: Optional[str] = None) -> Path:
-        """
-        Create README.md file in patch directory.
-
-        Generates and writes comprehensive README.md file for the patch
-        using templates and patch information.
-
-        Args:
-            patch_id: Patch identifier (validated)
-            description_hint: Optional description for README content
-
-        Returns:
-            Path to created README.md file
-
-        Raises:
-            PatchFileError: If README creation fails
-
-        Examples:
-            readme_path = patch_mgr.create_readme_file("456-user-auth")
-            # Creates: Patches/456-user-auth/README.md
-        """
-        pass
-
-    def add_patch_file(self, patch_id: str, filename: str, content: str = "") -> Path:
-        """
-        Add new file to patch directory.
-
-        Creates new SQL or Python file in patch directory with optional
-        initial content. Validates filename follows conventions.
-
-        Args:
-            patch_id: Patch identifier
-            filename: Name of file to create (must include .sql or .py extension)
-            content: Optional initial content for file
-
-        Returns:
-            Path to created file
-
-        Raises:
-            PatchFileError: If file creation fails or filename invalid
-
-        Examples:
-            # Add SQL file
-            sql_path = patch_mgr.add_patch_file(
-                "456-user-auth",
-                "01_create_users.sql",
-                "CREATE TABLE users (id SERIAL PRIMARY KEY);"
-            )
-
-            # Add Python file
-            py_path = patch_mgr.add_patch_file(
-                "456-user-auth",
-                "02_update_permissions.py",
-                "# Update user permissions"
-            )
-        """
-        pass
-
-    def remove_patch_file(self, patch_id: str, filename: str) -> bool:
-        """
-        Remove file from patch directory.
-
-        Safely removes specified file from patch directory with validation.
-        Does not remove README.md (protected file).
-
-        Args:
-            patch_id: Patch identifier
-            filename: Name of file to remove
-
-        Returns:
-            True if file was removed, False if file didn't exist
-
-        Raises:
-            PatchFileError: If removal fails or file is protected
-
-        Examples:
-            # Remove SQL file
-            removed = patch_mgr.remove_patch_file("456-user-auth", "old_script.sql")
-
-            # Cannot remove README.md
-            try:
-                patch_mgr.remove_patch_file("456-user-auth", "README.md")
-            except PatchFileError as e:
-                print(f"Cannot remove protected file: {e}")
-        """
-        pass
 
     def _commit_and_sync_merge(self, patch_id: str, version: str, message: str) -> None:
         """patch merge, before 2.1: the move to Patches/staged/ committed on
@@ -1027,160 +874,6 @@ class PatchManager:
         else:
             return candidate_path
 
-    def delete_patch_directory(self, patch_id: str, confirm: bool = False) -> bool:
-        """
-        Delete entire patch directory.
-
-        Removes Patches/patch-name/ directory and all contents.
-        Requires explicit confirmation to prevent accidental deletion.
-
-        Args:
-            patch_id: Patch identifier to delete
-            confirm: Must be True to actually delete (safety measure)
-
-        Returns:
-            True if directory was deleted, False if confirm=False
-
-        Raises:
-            PatchManagerError: If deletion fails
-
-        Examples:
-            # Safe call - returns False without deleting
-            deleted = patch_mgr.delete_patch_directory("456-user-auth")
-
-            # Actually delete
-            deleted = patch_mgr.delete_patch_directory("456-user-auth", confirm=True)
-            if deleted:
-                print("Patch directory deleted successfully")
-        """
-        # Safety check - require explicit confirmation
-        if not confirm:
-            return False
-
-        # Validate patch ID format - require full patch name for safety
-        if not patch_id or not patch_id.strip():
-            raise PatchManagerError("Invalid patch ID: cannot be empty")
-
-        patch_id = patch_id.strip()
-
-        # Validate patch ID using PatchValidator for complete validation
-        try:
-            patch_info = self._validator.validate_patch_id(patch_id)
-        except Exception as e:
-            raise PatchManagerError(f"Invalid patch ID format: {e}")
-
-        # For deletion safety, require full patch name (not just numeric ID)
-        if patch_info.is_numeric_only:
-            raise PatchManagerError(
-                f"For safety, deletion requires full patch name, not just ID '{patch_id}'. "
-                f"Use complete format like '{patch_id}-description'"
-            )
-
-        # Get patch directory path
-        patch_path = self.get_patch_directory_path(patch_id)
-
-        # Check if directory exists (handle permission errors)
-        try:
-            path_exists = patch_path.exists()
-        except PermissionError:
-            raise PatchManagerError(f"Permission denied: cannot access patch directory {patch_id}")
-
-        if not path_exists:
-            raise PatchManagerError(f"Patch directory does not exist: {patch_id}")
-
-        # Verify it's actually a directory, not a file (handle permission errors)
-        try:
-            is_directory = patch_path.is_dir()
-        except PermissionError:
-            raise PatchManagerError(f"Permission denied: cannot access patch directory {patch_id}")
-
-        if not is_directory:
-            raise PatchManagerError(f"Path exists but is not a directory: {patch_path}")
-
-        # Delete the directory and all contents
-        try:
-            shutil.rmtree(patch_path)
-            return True
-
-        except PermissionError as e:
-            raise PatchManagerError(f"Permission denied: cannot delete {patch_path}") from e
-        except OSError as e:
-            raise PatchManagerError(f"Failed to delete patch directory {patch_path}: {e}") from e
-
-    def _validate_filename(self, filename: str) -> Tuple[bool, str]:
-        """
-        Validate patch filename follows conventions.
-
-        Internal method to validate SQL/Python filenames follow naming
-        conventions for proper lexicographic ordering.
-
-        Args:
-            filename: Filename to validate
-
-        Returns:
-            Tuple of (is_valid, error_message_if_invalid)
-        """
-        pass
-
-    def _validate_data_file_idempotent(self, file_path: Path) -> Tuple[bool, List[str]]:
-        """
-        Validate that data file uses idempotent SQL patterns.
-
-        Data files must be replayable without errors. This checks for common
-        idempotent patterns like:
-        - INSERT ... ON CONFLICT DO NOTHING
-        - INSERT ... ON CONFLICT DO UPDATE
-        - DELETE before INSERT
-        - Conditional statements
-
-        Args:
-            file_path: Path to SQL file to validate
-
-        Returns:
-            Tuple of (is_valid, list_of_warnings)
-            - is_valid: True if file appears idempotent
-            - warnings: List of warning messages if patterns not detected
-
-        Examples:
-            is_valid, warnings = self._validate_data_file_idempotent(
-                Path("Patches/456/01_roles.sql")
-            )
-            if not is_valid:
-                for warning in warnings:
-                    print(f"Warning: {warning}")
-        """
-        warnings = []
-
-        try:
-            content = file_path.read_text(encoding='utf-8')
-            content_lower = content.lower()
-
-            # Check if file has INSERT statements
-            has_insert = 'insert' in content_lower and 'into' in content_lower
-
-            if has_insert:
-                # Check for idempotent patterns
-                has_on_conflict = 'on conflict' in content_lower
-                has_delete_before = 'delete' in content_lower and content_lower.find('delete') < content_lower.find('insert')
-                has_where_not_exists = 'where not exists' in content_lower
-
-                if not (has_on_conflict or has_delete_before or has_where_not_exists):
-                    warnings.append(
-                        f"{file_path.name}: Contains INSERT without idempotent pattern.\n"
-                        f"  Consider using:\n"
-                        f"  - INSERT ... ON CONFLICT DO NOTHING\n"
-                        f"  - INSERT ... ON CONFLICT DO UPDATE\n"
-                        f"  - DELETE before INSERT\n"
-                        f"  - INSERT ... WHERE NOT EXISTS"
-                    )
-
-            # Note: Empty or comment-only files are considered valid
-            return len(warnings) == 0, warnings
-
-        except Exception as e:
-            warnings.append(f"Failed to validate {file_path.name}: {e}")
-            return False, warnings
-
     def _fetch_from_remote(self) -> None:
         """
         Fetch all references from remote before patch creation.
@@ -1211,47 +904,6 @@ class PatchManager:
                 f"Failed to fetch from remote: {e}\n"
                 f"Cannot synchronize with remote repository.\n"
                 f"Check network connection and remote access."
-            )
-
-    def _commit_patch_directory(self, patch_id: str, description: Optional[str] = None) -> None:
-        """
-        Commit patch directory to git repository.
-
-        Creates a commit containing the Patches/patch-id/ directory and README.md.
-        This commit becomes the target for the reservation tag, ensuring the tag
-        points to a repository state that includes the patch directory structure.
-
-        Args:
-            patch_id: Patch identifier (e.g., "456-user-auth")
-            description: Optional description included in commit message
-
-        Raises:
-            PatchManagerError: If git operations fail
-
-        Examples:
-            self._commit_patch_directory("456-user-auth")
-            # Creates commit: "[HOP] Add Patches/456-user-auth directory"
-
-            self._commit_patch_directory("456-user-auth", "Add user authentication")
-            # Creates commit: "[HOP] Add Patches/456-user-auth directory - Add user authentication"
-        """
-        try:
-            # Add the patch directory to git
-            patch_path = self.get_patch_directory_path(patch_id)
-            self._repo.hgit.add(str(patch_path))
-
-            # Create commit message
-            if description:
-                commit_message = f"[HOP] Add Patches/{patch_id} directory - {description}"
-            else:
-                commit_message = f"[HOP] Add Patches/{patch_id} directory"
-
-            # Commit the changes
-            self._repo.hgit.commit('-m', commit_message)
-
-        except Exception as e:
-            raise PatchManagerError(
-                f"Failed to commit patch directory {patch_id}: {e}"
             )
 
     def _create_local_tag(self, patch_id: str, description: Optional[str] = None) -> None:
@@ -1923,27 +1575,6 @@ class PatchManager:
         except Exception:  # pylint: disable=broad-except
             return False
         return hgit.tag_exists(tag_name)
-
-    def _get_release_branch_for_patch(self, patch_id: str, *args, **kwargs) -> str:
-        """
-        Helper to determine release branch for merge_patch lock.
-
-        Args:
-            patch_id: Patch identifier
-
-        Returns:
-            Release branch name (e.g., "ho-release/0.17.0")
-
-        Raises:
-            PatchManagerError: If patch not found in candidates
-        """
-        version = self._find_version_for_candidate(patch_id)
-        if not version:
-            raise PatchManagerError(
-                f"Patch {patch_id} not found in any candidates file.\n"
-                f"Available candidates:\n{self._list_all_candidates()}"
-            )
-        return f"ho-release/{version}"
 
     def get_patch_close_info(self) -> dict:
         """
@@ -2844,27 +2475,6 @@ class PatchManager:
 
         return current_branch
 
-    def _validate_on_ho_prod(self) -> None:
-        """
-        Validate that current branch is ho-prod.
-
-        DEPRECATED: Legacy validation for old workflow.
-        New workflow uses _validate_on_ho_release() instead.
-
-        Raises:
-            PatchManagerError: If not on ho-prod branch
-
-        Examples:
-            self._validate_on_ho_prod()
-            # Passes if on ho-prod, raises otherwise
-        """
-        current_branch = self._repo.hgit.branch
-        if current_branch != "ho-prod":
-            raise PatchManagerError(
-                f"Must be on ho-prod branch to create patch. "
-                f"Current branch: {current_branch}"
-            )
-
     def _validate_repo_clean(self) -> None:
         """
         Validate that git repository has no uncommitted changes.
@@ -2914,29 +2524,6 @@ class PatchManager:
                 f"Failed to create branch {branch_name}: {e}"
             )
 
-    def _checkout_branch(self, branch_name: str) -> None:
-        """
-        Checkout to specified branch.
-
-        Switches the working directory to the specified branch.
-
-        Args:
-            branch_name: Branch name to checkout (e.g., "ho-patch/456-user-auth")
-
-        Raises:
-            PatchManagerError: If checkout fails
-
-        Examples:
-            self._checkout_branch("ho-patch/456-user-auth")
-            # Working directory now on ho-patch/456-user-auth
-        """
-        try:
-            self._repo.hgit.checkout(branch_name)
-        except GitCommandError as e:
-            raise PatchManagerError(
-                f"Failed to checkout branch {branch_name}: {e}"
-            )
-
     def _validate_has_remote(self) -> None:
         """
         Validate that git remote is configured for patch ID reservation.
@@ -2957,33 +2544,6 @@ class PatchManager:
                 "No git remote configured. Cannot reserve patch ID globally.\n"
                 "Patch IDs must be globally unique across all developers.\n\n"
                 "Configure remote with: git remote add origin <url>"
-            )
-
-    def _push_branch_to_reserve_id(self, branch_name: str) -> None:
-        """
-        Push branch to remote to reserve patch ID globally.
-
-        Pushes the newly created patch branch to remote, ensuring
-        the patch ID is reserved and preventing conflicts between
-        developers working on different patches.
-
-        Args:
-            branch_name: Branch name to push (e.g., "ho-patch/456-user-auth")
-
-        Raises:
-            PatchManagerError: If push fails
-
-        Examples:
-            self._push_branch_to_reserve_id("ho-patch/456-user-auth")
-            # Branch pushed to origin with upstream tracking
-        """
-        try:
-            self._repo.hgit.push_branch(branch_name, set_upstream=True)
-        except Exception as e:
-            raise PatchManagerError(
-                f"Failed to push branch {branch_name} to remote: {e}\n"
-                "Patch ID reservation requires successful push to origin.\n"
-                "Check network connection and remote access permissions."
             )
 
     def _check_patch_id_available(self, patch_id: str) -> None:
@@ -3066,47 +2626,6 @@ class PatchManager:
                 f"A patch number is used only once. {choose}"
             )
         return f"Patch number {patch_number} is used by patch {patch_id} ({status}).\n{choose}"
-
-
-    def _create_reservation_tag(self, patch_id: str, description: Optional[str] = None) -> None:
-        """
-        Create and push tag to reserve patch number.
-
-        Creates tag ho-patch/{number} to globally reserve the patch number.
-        This prevents other developers from using the same number.
-
-        Args:
-            patch_id: Full patch ID (e.g., "456-user-auth")
-            description: Optional description for tag message
-
-        Raises:
-            PatchManagerError: If tag creation/push fails
-
-        Examples:
-            self._create_reservation_tag("456-user-auth", "Add user authentication")
-            # Creates and pushes tag ho-patch/456
-        """
-        # Extract patch number
-        patch_number = patch_id.split('-')[0]
-        tag_name = f"ho-patch/{patch_number}"
-
-        # Create tag message
-        if description:
-            tag_message = f"Patch {patch_number}: {description}"
-        else:
-            tag_message = f"Patch {patch_number} reserved"
-
-        try:
-            # Create tag locally
-            self._repo.hgit.create_tag(tag_name, tag_message)
-
-            # Push tag to reserve globally
-            self._repo.hgit.push_tag(tag_name)
-        except Exception as e:
-            raise PatchManagerError(
-                f"Failed to create reservation tag {tag_name}: {e}\n"
-                f"Patch number reservation failed."
-            )
 
 
     def _validate_branch_synced_with_origin(self, branch: str) -> None:
@@ -3199,48 +2718,6 @@ class PatchManager:
             self._add_patch_to_status_cache(patch_id, "candidate", version)
         except ReleaseFileError as e:
             raise PatchManagerError(str(e))
-
-    def _commit_patch_metadata_to_candidates(
-        self,
-        patch_id: str,
-        version: str,
-        description: Optional[str] = None
-    ) -> None:
-        """
-        Commit only patches file metadata to release branch (without Patches/ directory).
-
-        This is the first commit on ho-release/X.Y.Z that reserves the patch ID
-        in the patches file, but doesn't include the Patches/PATCH_ID directory yet.
-        The directory will be created later on the patch branch.
-
-        Args:
-            patch_id: Normalized patch identifier
-            version: Release version
-            description: Optional description for commit message
-
-        Raises:
-            PatchManagerError: If commit fails
-
-        Examples:
-            self._commit_patch_metadata_to_candidates("456-user-auth", "0.17.0", "Add auth")
-            # Commits with message: "[HOP] Add patch #456-user-auth to %0.17.0 candidates"
-        """
-        try:
-            release_file = ReleaseFile(version, self._releases_dir)
-            self._repo.hgit.add(str(release_file.file_path))
-
-            # Construct commit message
-            msg = f"[HOP] Add patch #{patch_id} to %{version} candidates"
-            if description:
-                msg += f"\n\n{description}"
-
-            # Commit only the patches file (no Patches/ directory)
-            self._repo.hgit.commit("-m", msg)
-
-        except Exception as e:
-            raise PatchManagerError(
-                f"Failed to commit patch metadata to candidates: {e}"
-            )
 
     def _commit_patch_directory_to_branch(
         self,
@@ -3932,29 +3409,3 @@ class PatchManager:
                 hgit.checkout(current)
             except GitCommandError:
                 pass
-
-    def _get_other_candidates(self, version: str, exclude_patch: str) -> List[str]:
-        """
-        Get list of other candidate patches for a release (excluding one).
-
-        Used to notify other developers that they should sync their patches
-        after one patch is closed.
-
-        Args:
-            version: Release version
-            exclude_patch: Patch ID to exclude from the list
-
-        Returns:
-            List of patch IDs that are still candidates
-
-        Examples:
-            others = self._get_other_candidates("0.17.0", "456-user-auth")
-            # Returns ["457-feature-x", "458-bugfix"] if they exist
-        """
-        release_file = ReleaseFile(version, self._releases_dir)
-
-        if not release_file.exists():
-            return []
-
-        candidates = release_file.get_patches(status="candidate")
-        return [p for p in candidates if p != exclude_patch]

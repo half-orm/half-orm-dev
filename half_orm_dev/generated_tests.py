@@ -142,19 +142,6 @@ def _shape(text):
     return imports, rest
 
 
-def is_a_known_version(text, module, class_name, package_name):
-    """Whether the file is, formatting aside, a version half-orm-dev wrote
-    for this relation (the current template or a previous one)."""
-    shape = _shape(text)
-    if shape is None:
-        return False
-    for source in [template()] + previous_templates():
-        expected = source.format(package_name=package_name, module=module, class_name=class_name)
-        if _shape(expected) == shape:
-            return True
-    return False
-
-
 def _state(path, expected, known_versions):
     """'write', 'keep' or 'modified' for a generated file (see state())."""
     path = Path(path)

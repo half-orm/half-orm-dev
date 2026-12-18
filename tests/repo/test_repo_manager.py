@@ -12,7 +12,7 @@ import pytest
 import tempfile
 import shutil
 from pathlib import Path
-from unittest.mock import Mock, patch, PropertyMock
+from unittest.mock import Mock, patch
 
 from half_orm_dev.repo import Repo
 from half_orm_dev.patch_manager import PatchManager, PatchManagerError, patch_readme
@@ -200,64 +200,6 @@ class TestPatchManagerProperty:
         assert patches_dir.is_dir()
 
 
-class TestPatchManagerSupport:
-    """Test méthodes de support PatchManager."""
-
-    def setup_method(self):
-        """Clear singleton instances before each test."""
-        Repo.clear_instances()
-
-    def teardown_method(self):
-        """Clear singleton instances after each test."""
-        Repo.clear_instances()
-
-    def test_has_patch_directory_support_devel_mode(self, devel_repo):
-        """Test has_patch_directory_support returns True for devel repo."""
-        repo = devel_repo
-        assert repo.has_patch_directory_support() is True
-
-    def test_has_patch_directory_support_non_devel_mode(self, non_devel_repo):
-        """Test has_patch_directory_support returns False for non-devel repo."""
-        repo = non_devel_repo
-        assert repo.has_patch_directory_support() is False
-
-    def test_has_patch_directory_support_unchecked_repo(self):
-        """Test has_patch_directory_support returns False for unchecked repo."""
-        with patch('os.path.abspath') as mock_abspath:
-            mock_abspath.return_value = "/nonexistent/path"
-
-            repo = Repo()
-            assert repo.checked is False
-            assert repo.has_patch_directory_support() is False
-
-    def test_clear_patch_directory_cache(self, devel_repo):
-        """Test clearing PatchManager cache."""
-        repo = devel_repo
-
-        # Create cached instance
-        patch_mgr1 = repo.patch_manager
-        assert repo._patch_directory is patch_mgr1
-
-        # Clear cache
-        repo.clear_patch_directory_cache()
-        assert repo._patch_directory is None
-
-        # Next access should create new instance
-        patch_mgr2 = repo.patch_manager
-        assert patch_mgr2 is not patch_mgr1
-
-    def test_clear_patch_directory_cache_when_none(self, devel_repo):
-        """Test clearing cache when no instance exists."""
-        repo = devel_repo
-
-        # Initially no instance
-        assert repo._patch_directory is None
-
-        # Should not raise exception
-        repo.clear_patch_directory_cache()
-        assert repo._patch_directory is None
-
-
 class TestPatchManagerFunctionalIntegration:
     """Test intégration fonctionnelle complète."""
 
@@ -346,20 +288,6 @@ class TestPatchManagerFunctionalIntegration:
         # Verify SQL execution
         assert mock_database.execute_query.call_count == 2  # Two SQL files
 
-    def test_delete_patch_directory_integration(self, devel_repo):
-        """Test suppression de patch directory via Repo."""
-        repo = devel_repo
-
-        # Create patch
-        patch_path = repo.patch_manager.create_patch_directory("888-delete-me")
-        assert patch_path.exists()
-
-        # Delete patch
-        result = repo.patch_manager.delete_patch_directory("888-delete-me", confirm=True)
-
-        assert result is True
-        assert not patch_path.exists()
-
     def test_patch_manager_error_propagation(self, devel_repo):
         """Test propagation des erreurs PatchManager."""
         repo = devel_repo
@@ -384,35 +312,6 @@ class TestPatchManagerIntegrationEdgeCases:
     def teardown_method(self):
         """Clear singleton instances after each test."""
         Repo.clear_instances()
-
-    def test_patch_manager_after_repo_configuration_change(self, temp_devel_repo):
-        """Test PatchManager après changement configuration repo."""
-        with patch('os.path.abspath') as mock_abspath:
-            mock_abspath.return_value = temp_devel_repo
-
-            with patch('half_orm_dev.repo.Database') as mock_db, \
-                 patch('half_orm_dev.repo.HGit') as mock_hgit:
-
-                # Start with devel=True
-                mock_database_instance = Mock()
-                mock_database_instance.production = False
-                mock_db.return_value = mock_database_instance
-
-                repo = Repo()
-
-                # Access patch manager (should work)
-                patch_mgr1 = repo.patch_manager
-                assert isinstance(patch_mgr1, PatchManager)
-
-                # Simulate config change to devel=False by patching the devel property
-                with patch.object(type(repo), 'devel', new_callable=PropertyMock, return_value=False):
-
-                    # Clear cache to force re-check
-                    repo.clear_patch_directory_cache()
-
-                    # Should fail now
-                    with pytest.raises(PatchManagerError, match="development mode"):
-                        _ = repo.patch_manager
 
     def test_patch_manager_with_patches_directory_permissions(self, devel_repo):
         """Test PatchManager avec problèmes permissions Patches directory."""
@@ -473,26 +372,6 @@ class TestPatchManagerIntegrationEdgeCases:
             assert applied_files == ["01_test.sql"]
             repo.model.execute_query.assert_called_once_with("SELECT 1;")
 
-    def test_patch_manager_memory_cleanup_on_clear_cache(self, devel_repo):
-        """Test nettoyage mémoire lors du clear cache."""
-        repo = devel_repo
-
-        # Create patch manager and add some operations
-        patch_mgr = repo.patch_manager
-        patch_mgr.create_patch_directory("555-memory-test")
-
-        # Clear cache
-        repo.clear_patch_directory_cache()
-
-        # New patch manager should be independent
-        new_patch_mgr = repo.patch_manager
-        assert new_patch_mgr is not patch_mgr
-
-        # Should still be able to see existing patches
-        patch_path = new_patch_mgr.get_patch_directory_path("555-memory-test")
-        assert patch_path.exists()
-
-
 class TestPatchManagerDocumentationExamples:
     """Test exemples de la documentation PatchManager."""
 
@@ -539,17 +418,3 @@ class TestPatchManagerDocumentationExamples:
         # Example from repo.py docstring - should raise PatchManagerError
         with pytest.raises(PatchManagerError, match="development mode"):
             repo.patch_manager.create_patch_directory("456-user-auth")
-
-    def test_documentation_example_support_check(self, devel_repo, non_devel_repo):
-        """Test exemple vérification support de la documentation."""
-        # Example from repo.py docstring
-
-        # Devel repo should support patch operations
-        if devel_repo.has_patch_directory_support():
-            status_map = devel_repo.patch_manager.get_patch_status_map()
-            assert isinstance(status_map, dict)
-
-        # Non-devel repo should not support patch operations
-        if not non_devel_repo.has_patch_directory_support():
-            # Should not try to access patch_manager
-            assert non_devel_repo.has_patch_directory_support() is False

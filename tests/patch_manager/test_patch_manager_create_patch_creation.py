@@ -10,7 +10,7 @@ Focused on testing creation operations:
 
 import pytest
 from pathlib import Path
-from unittest.mock import Mock, patch, MagicMock
+from unittest.mock import Mock, patch
 from git.exc import GitCommandError
 
 from half_orm_dev.patch_manager import PatchManager, PatchManagerError
@@ -65,38 +65,6 @@ class TestCreatePatchCreation:
         # Should raise PatchManagerError
         with pytest.raises(PatchManagerError, match="Failed to create branch"):
             patch_mgr._create_git_branch("ho-patch/456-test")
-
-    def test_checkout_branch_success(self, patch_manager):
-        """Test successful branch checkout."""
-        patch_mgr, repo, temp_dir, patches_dir = patch_manager
-
-        # Mock HGit
-        mock_hgit = Mock()
-        mock_git_proxy = Mock()
-        mock_hgit.checkout = mock_git_proxy
-        repo.hgit = mock_hgit
-
-        # Checkout branch
-        branch_name = "ho-patch/456-user-auth"
-        patch_mgr._checkout_branch(branch_name)
-
-        # Should call git checkout
-        mock_git_proxy.assert_called_once_with(branch_name)
-
-    def test_checkout_branch_error(self, patch_manager):
-        """Test error handling during branch checkout."""
-        patch_mgr, repo, temp_dir, patches_dir = patch_manager
-
-        # Mock HGit to raise error
-        mock_hgit = Mock()
-        mock_git_proxy = Mock()
-        mock_git_proxy.side_effect = GitCommandError("git checkout", 1)
-        mock_hgit.checkout = mock_git_proxy
-        repo.hgit = mock_hgit
-
-        # Should raise PatchManagerError
-        with pytest.raises(PatchManagerError, match="Failed to checkout"):
-            patch_mgr._checkout_branch("ho-patch/456-test")
 
     def test_create_patch_creates_directory(self, patch_manager, mock_hgit_complete):
         """Test that create_patch creates Patches/xxx/ directory."""
