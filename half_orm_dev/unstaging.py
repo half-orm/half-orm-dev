@@ -101,7 +101,8 @@ class Unstaging:
         head = tx.remote_sha(release_branch)
         if head is None:
             raise UnstageError(f"{release_branch} is not on the origin.")
-        tips, firsts = {}, {}
+        tips, marks = {}, {}
+        release_file = ReleaseFile(version, self._releases_dir)
         for patch_id in staged:
             tip = tx.remote_sha(f'ho-staged/{patch_id}')
             if tip is None:
@@ -109,41 +110,39 @@ class Unstaging:
                     f"ho-staged/{patch_id} is not on the origin: the staged patch "
                     f"{patch_id} of {version} cannot be put back to candidates.")
             tips[patch_id] = tip
-            firsts[patch_id] = own_commits(tx, patch_id, f'ho-staged/{patch_id}', tip)[0]
-        reset = self._reset_point(release_branch, head, list(firsts.values()))
+            marks[patch_id] = staging_mark(
+                tx, patch_id, tip, release_file.get_merge_commit(patch_id))
+        reset = self._reset_point(release_branch, head, list(marks.values()))
         self.resets[version] = (head, self._keep_patches(version, head, reset, staged))
 
         branches = [(patch_id, f'ho-staged/{patch_id}', tips[patch_id], True)
                     for patch_id in staged]
-        release_file = ReleaseFile(version, self._releases_dir)
         for patch_id in release_file.get_patches(status='candidate'):
             tip = tx.remote_sha(f'ho-patch/{patch_id}')
             if tip is not None:
                 branches.append((patch_id, f'ho-patch/{patch_id}', tip, False))
 
         for patch_id, name, tip, is_staged in branches:
-            # Holding a commit of a patch is holding its first one.
-            others = [other for other, first in firsts.items()
-                      if other != patch_id and tx.is_ancestor(first, tip)]
+            others = [other for other, mark in marks.items()
+                      if other != patch_id and tx.is_ancestor(mark, tip)]
             new = self._rebase(patch_id, name, tip, reset) if others else tip
             self.moves.append(BranchMove(
                 patch_id=patch_id, version=version, old_name=name, old=tip,
                 name=f'ho-patch/{patch_id}', new=new, rebased=bool(others),
                 staged=is_staged))
 
-    def _reset_point(self, release_branch: str, head: str, firsts: List[str]) -> str:
+    def _reset_point(self, release_branch: str, head: str, marks: List[str]) -> str:
         """The commit of the release branch just before its first staging:
         the first parent of the oldest commit of its first-parent line that
-        holds the first commit of a staged patch. (Its last commit would
-        not do: merged by a fast-forward, a patch's commits are on that
-        line themselves.)"""
+        holds the mark of a staged patch (see staging_mark): M(P)^1 for a
+        patch merged with a merge commit (#99)."""
         tx = self._tx
         prod = tx.remote_sha('ho-prod')
         args = ['rev-list', '--first-parent', '--reverse', head]
         if prod:
             args.append(f'^{prod}')
         for commit in tx._out(*args).split():
-            if any(tx.is_ancestor(first, commit) for first in firsts):
+            if any(tx.is_ancestor(mark, commit) for mark in marks):
                 return tx._out('rev-parse', f'{commit}^1')
         raise UnstageError(
             f"{release_branch} holds none of its staged patches: cannot find "
@@ -264,6 +263,27 @@ def own_commits(tx, patch_id: str, name: str, tip: str) -> List[str]:
     if not own:
         raise UnstageError(f"{name} has no commit of its own above its tag ho-patch/{number}.")
     return own
+
+
+def staging_mark(tx, patch_id: str, tip: str, merge_commit) -> str:
+    """The commit that tells whether a branch holds the staged patch at
+    tip: holding the patch is holding it.
+
+    Its merge commit M(P), recorded in the release file, when there is one
+    whose second parent is tip: since #99, `patch merge` always makes one.
+    Otherwise -- a patch staged by a fast-forward before #99, its merge
+    commit being its own last commit -- its first own commit (see
+    own_commits)."""
+    if merge_commit:
+        result = tx._run('rev-parse', '--verify', '--quiet', f'{merge_commit}^{{commit}}',
+                         check=False)
+        full = result.stdout.strip()
+        if full:
+            second = tx._run('rev-parse', '--verify', '--quiet', f'{full}^2',
+                             check=False).stdout.strip()
+            if second == tip:
+                return full
+    return own_commits(tx, patch_id, f'ho-staged/{patch_id}', tip)[0]
 
 
 def resolve_generated(repo):

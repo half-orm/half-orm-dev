@@ -226,10 +226,11 @@ def test_local_commits_on_a_branch_to_rewrite_publish_nothing(project_with_relea
     _assert_nothing_published(env, result, 'ho-patch/3-after has local commits')
 
 
-def test_two_staged_patches_one_by_a_real_merge(project_with_release):
-    """1-first staged by a fast-forward; 2-before, created before it, then
-    brought up to date with the release (as patch merge asks: it then holds
-    1-first) and staged by a real merge; 3-after created after both. Both
+def test_two_staged_patches_one_holding_the_other(project_with_release):
+    """1-first staged; 2-before, created before it, then brought up to date
+    with the release (as patch merge asks: it then holds 1-first) and staged;
+    3-after created after both. (Since #99 each staging is a merge commit;
+    a staging by a fast-forward: test_patch_merge_no_ff.py.) Both
     go back to candidates, the release branch to its commit before 1-first,
     2-before and 3-after are rebased without the other patches."""
     env = project_with_release
@@ -250,8 +251,9 @@ def test_two_staged_patches_one_by_a_real_merge(project_with_release):
     _patch(env, '3-after')
     staged = {p: _origin_sha(env, f'refs/heads/ho-staged/{p}') for p in ('1-first', '2-before')}
     release = _origin_sha(env, 'refs/heads/ho-release/0.1.0')
-    assert len(run_cmd(['git', 'rev-list', '--merges', f'{reset_point}..{release}'],
-                       cwd=env['git_origin']).stdout.split()) == 1  # 2-before
+    assert len(run_cmd(['git', 'rev-list', '--first-parent', '--merges',
+                        f'{reset_point}..{release}'],
+                       cwd=env['git_origin']).stdout.split()) == 2  # the two stagings
     run(['git', 'checkout', 'ho-prod'])
 
     result = _force_unstage(env)

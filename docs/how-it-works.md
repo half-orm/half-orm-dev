@@ -97,6 +97,25 @@ release on the release branch: half-orm-dev never writes on a patch branch
 after creating it, so pushing yours is never in the way of another
 developer's command.
 
+### The shape of the history
+
+`patch merge` always makes a merge commit, even where Git could
+fast-forward: each staged patch is one merge on the first-parent line of
+its release branch, with the patch's own commits on its second parent, and
+that merge is its `merge_commit`. A promotion merges the release into
+`ho-prod` the same way. The history reads level by level, without anything
+rewritten:
+
+```bash
+git log --first-parent ho-prod                # one merge per release
+git log --first-parent ho-release/1.4.0       # one merge per staged patch
+git log --first-parent <merge of a release>^2 # the patches of that release
+```
+
+The merge of a patch is also where its release was just before it (its
+first parent): what an un-staging goes back to. (A patch staged by a
+fast-forward, before half-orm-dev 2.1, is found from its first commit.)
+
 ## Working with the origin
 
 All developers share the origin repository recorded in `.hop/config`
