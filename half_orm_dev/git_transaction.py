@@ -11,7 +11,9 @@ follow in one ``git update-ref --stdin`` transaction.
 
 If the process dies between the push and the local update, the clone is
 only behind the origin: the next command brings it up to date
-(Repo.sync_with_origin).
+(Repo.sync_with_origin). The same if the local update fails: publish()
+then raises LocalUpdateError, which is not a GitTransactionError: what
+was published must not be rolled back.
 
     tx = GitTransaction(repo_dir)
     base = tx.local_sha('ho-prod')
@@ -38,6 +40,13 @@ Entry = Optional[Tuple[str, str]]
 
 class GitTransactionError(Exception):
     """A git command of the transaction failed. Nothing was published."""
+
+
+class LocalUpdateError(Exception):
+    """Everything was published, but the clone could not follow (a local
+    ref locked, a checkout refused...). Not a GitTransactionError: the
+    command is done and nothing must be rolled back; the clone is only
+    behind the origin, and the next command brings it up to date."""
 
 
 class GitTooOldError(GitTransactionError):
@@ -317,6 +326,8 @@ class GitTransaction:
         Raises:
             PushRefusedError: the origin refused: nothing was published,
                 nothing changed locally.
+            LocalUpdateError: everything was published, but the local
+                refs or the checkout could not follow.
         """
         if not self._updates:
             return
@@ -324,8 +335,22 @@ class GitTransaction:
             self._before_push()
         self._push()
 
-        # The origin has everything: the local refs follow.
+        # The origin has everything: from here, a failure is the clone's only.
         current = self._current_branch()
+        try:
+            self._follow(current, end_on)
+        except GitTransactionError as e:
+            if current and self._current_branch() is None:
+                # Back on the branch the user was on, as it was.
+                self._run('checkout', '--quiet', current, check=False)
+            raise LocalUpdateError(
+                f"Published on the origin, but this clone could not follow: {e}\n"
+                f"Nothing is to be done again: the next half_orm dev command "
+                f"brings the clone up to date (or: git fetch"
+                + (f", then git checkout {end_on}" if end_on else "") + ").") from e
+
+    def _follow(self, current: Optional[str], end_on: Optional[str]) -> None:
+        "The local refs follow the origin, in one transaction; end_on is checked out."
         moved = current in self._updates
         if moved:
             # The working tree stays as it is, on the commit HEAD had; the

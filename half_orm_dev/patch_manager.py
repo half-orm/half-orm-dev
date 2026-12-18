@@ -610,7 +610,7 @@ class PatchManager:
         release_head, .hop/ to origin/ho-state, and the patch branch
         checked out again; nothing was published.
         """
-        from half_orm_dev.git_transaction import GitTransactionError
+        from half_orm_dev.git_transaction import GitTransactionError, LocalUpdateError
         git = self._repo.hgit._HGit__git_repo.git
         git.add('--all', '--', f"Patches/staged/{patch_id}")
         git.rm('-r', '-q', '--cached', '--ignore-unmatch', '--', f"Patches/{patch_id}")
@@ -620,6 +620,11 @@ class PatchManager:
             tx.update(release_branch, git.rev_parse('HEAD'))
             self._repo.hop_state.add_to(tx, message.split('\n', 1)[0].replace('[HOP] ', ''))
             tx.publish(end_on=release_branch)
+        except LocalUpdateError as e:
+            # The merge is published: nothing to roll back. .hop/ follows
+            # what this clone knows of the origin, so that nothing is published again.
+            self._repo.hop_state.refresh()
+            click.echo(f"⚠️  Warning: {e}")
         except GitTransactionError as e:
             git.reset('--hard', release_head)
             self._repo.hop_state.refresh()
@@ -1854,7 +1859,8 @@ class PatchManager:
         all of it: on a refusal, .hop/ is brought back to origin/ho-state and
         the local tag is removed; the clone is as it was.
         """
-        from half_orm_dev.git_transaction import GitTransactionError, PushRefusedError
+        from half_orm_dev.git_transaction import (
+            GitTransactionError, LocalUpdateError, PushRefusedError)
         number = patch_id.split('-')[0]
         tag_name = f"ho-patch/{number}"
         branch_name = f"ho-patch/{patch_id}"
@@ -1884,6 +1890,11 @@ class PatchManager:
             tx.create(branch_name, patch_commit)
             self._repo.hop_state.add_to(tx, f"patch create {patch_id} → {version}")
             tx.publish(end_on=branch_name)
+        except LocalUpdateError as e:
+            # The patch is published: nothing to roll back. .hop/ follows
+            # what this clone knows of the origin, so that nothing is published again.
+            self._repo.hop_state.refresh()
+            click.echo(f"⚠️  Warning: {e}")
         except (GitTransactionError, GitCommandError) as e:
             self._repo.hop_state.refresh()
             if tag_created:

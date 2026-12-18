@@ -2492,7 +2492,7 @@ class ReleaseManager:
         # release branch created from it, and the .hop/ of ho-prod on every
         # active branch. Built off the working tree: nothing changes, here
         # or on the origin, until the origin has accepted all of it.
-        from half_orm_dev.git_transaction import GitTransactionError
+        from half_orm_dev.git_transaction import GitTransactionError, LocalUpdateError
         release_file = ReleaseFile(version, self._releases_dir)
         path = os.path.relpath(release_file.file_path, self._repo.base_dir)
         try:
@@ -2517,6 +2517,12 @@ class ReleaseManager:
             tx.create(release_branch, new_prod)
             self._repo.add_hop_sync(tx, 'ho-prod', new_prod, f"new release {version}")
             tx.publish(end_on=release_branch)
+        except LocalUpdateError as e:
+            # The release is published: nothing to roll back. .hop/ follows
+            # what this clone knows of the origin, so that nothing is published again.
+            if self._repo.state_is_shared:
+                self._repo.hop_state.refresh()
+            click.echo(f"⚠️  Warning: {e}")
         except GitTransactionError as e:
             raise ReleaseManagerError(f"Release {version} not created: {e}") from e
 

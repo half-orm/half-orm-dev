@@ -12,7 +12,7 @@ import pytest
 
 from half_orm_dev import git_transaction
 from half_orm_dev.git_transaction import (
-    GitTooOldError, GitTransaction, PushRefusedError)
+    GitTooOldError, GitTransaction, GitTransactionError, LocalUpdateError, PushRefusedError)
 
 
 def _git(cwd, *args):
@@ -298,3 +298,26 @@ def test_a_tag_taken_by_another_clone_publishes_nothing(two_clones):
     assert _sha(origin, 'refs/heads/ho-patch/7-x') is None
     assert _sha(a, 'refs/heads/ho-patch/7-x') is None
 
+
+
+# ── after the push (the clone could not follow) ──────────────────────────
+
+def test_a_local_failure_after_the_push_is_no_transaction_error(two_clones):
+    """The origin has everything: the error must not be taken for a
+    refusal (GitTransactionError: nothing published, roll back)."""
+    origin, clones = two_clones
+    a = clones['a']
+    _git(a, 'checkout', '-q', 'main')
+    tx = GitTransaction(str(a))
+    main = tx.local_sha('main')
+    new = tx.commit(main, 'next', {'N': tx.blob('n\n')})
+    tx.update('main', new)
+    (a / '.git' / 'refs' / 'heads' / 'main.lock').write_text('')  # update-ref fails
+    with pytest.raises(LocalUpdateError) as failed:
+        tx.publish(end_on='main')
+    assert not isinstance(failed.value, GitTransactionError)
+    assert 'Published on the origin' in str(failed.value)
+    assert _sha(origin, 'refs/heads/main') == new
+    # The clone is as it was: on main, behind the origin.
+    assert _git(a, 'symbolic-ref', '--short', 'HEAD') == 'main'
+    assert _sha(a, 'main') == main
