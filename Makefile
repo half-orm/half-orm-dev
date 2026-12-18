@@ -23,14 +23,16 @@ check-repo-clean:
 clean_build:
 	rm -rf dist
 
+# Every test, e2e included, in parallel (pytest-xdist: each e2e test has its
+# own database and origin). pytest.ini leaves tests/e2e/ out of a plain
+# `pytest`: addopts is replaced here to bring it in. PostgreSQL is reached
+# with libpq's defaults and PGHOST/PGPORT.
 .PHONY: test
 test:
 	@echo "Installing this working tree (the e2e tests drive the installed CLI)..."
-	python -m pip install -q -e .
-	@echo "Running unit and integration tests..."
-	pytest -x -m "not e2e"
-	@echo "Running e2e tests..."
-	pytest -x -m e2e tests/e2e
+	python -m pip install -q -r requirements-dev.txt -e .
+	@echo "Running all tests (unit, integration, e2e) in parallel..."
+	pytest -x -n auto -o addopts="--tb=short --strict-markers" tests
 	@echo "✓ All tests passed"
 
 # Check that a compatible half-orm release exists on PyPI

@@ -30,7 +30,7 @@ The code is described in
 ```bash
 pytest                       # unit tests (tests/, e2e/ excluded)
 pytest tests/patch_manager   # one directory
-make test                    # installs the working tree, then unit and e2e tests
+make test                    # installs the working tree, then every test, e2e included, in parallel
 ```
 
 Unit tests mirror the source (`tests/patch_manager/` for
