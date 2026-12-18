@@ -63,10 +63,13 @@ instead, in the same push: `ho-release/1.4.0` goes back to where it was
 before its first staging, and their developers merge them again once 1.3.6
 is in production. A patch branch of 1.4.0 that holds another patch put
 back to candidates (created after it was staged, or after a merge of the
-release branch) is rebased without it; the others are left as they are. A
-rebased branch is updated with `git fetch` then `git reset --keep
-origin/<branch>`, followed by `patch apply`. If a commit of such a branch
-conflicts without the other patch in code you wrote, nothing is done.
+release branch) is rebased without it; the others are left as they are. If
+a commit of such a branch conflicts without the other patch in code you
+wrote, nothing is done. The clone of each developer concerned follows at
+its next `half_orm dev` command that changes the origin: `ho-staged/<id>`
+becomes `ho-patch/<id>`, a rebased branch is moved to the origin's, with
+the commits not pushed yet replayed on it (if they conflict, the command
+stops and gives the `git rebase` to run). Then `patch apply` on it.
 `release hotfix --force-unstage` does the same. Not once 1.4.0 has a
 release candidate: promote it first.
 

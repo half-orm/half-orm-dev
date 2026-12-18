@@ -252,11 +252,107 @@ class Unstaging:
         if rebased:
             lines.append(
                 f"Rebased, without the patches put back to candidates: {', '.join(rebased)}\n"
-                f"  Their developers update their branch (git fetch, then "
-                f"git reset --keep origin/<branch>), run `half_orm dev patch apply` "
-                f"and commit what it changes.")
+                f"  Their clones follow at their next half_orm dev command that "
+                f"changes the origin (or: git fetch, then git reset --keep "
+                f"origin/<branch>); then `half_orm dev patch apply`, and commit "
+                f"what it changes.")
         if kept:
             lines.append(f"Left as they were: {', '.join(kept)}")
         lines.append("They are merged again once the new release is in production.")
         return '\n'.join(lines)
 
+
+
+# ── the owners' clones (#97, step 3) ─────────────────────────────────────
+
+def follow_rewrites(repo) -> tuple:
+    """The local patch branches rewritten or renamed on the origin by an
+    un-staging follow it: run by sync_with_origin, right after the fetch.
+
+    For each record of rewrites.toml (origin/ho-state) whose branch is on
+    the origin and still descends from the commit recorded, each local
+    branch of that patch (ho-patch/<id>, and ho-staged/<id> it was renamed
+    from):
+
+    - with no commit of its own (at the old commit, or behind it): moved to
+      the origin's;
+    - with commits of its own since the old commit: they are replayed on the
+      origin's (without merges); a conflict leaves the branch as it is, and
+      is a problem to report;
+    - anything else (already following, or unrelated): left alone.
+
+    A branch checked out is moved with `git reset --keep`, which keeps the
+    uncommitted changes or refuses. ho-staged/<id> is replaced by
+    ho-patch/<id>.
+
+    Returns:
+        (handled, messages, problems): the branches dealt with (whatever
+        their sync status was), what to tell, what refuses the command.
+    """
+    from half_orm_dev.git_transaction import GitTransactionError
+    tx = repo.transaction()
+    try:
+        text = tx._out('show', f'{tx._remote}/ho-state:{REWRITES}')
+    except GitTransactionError:
+        return set(), [], []
+    records = tomllib.loads(text) if text else {}
+    git = repo.hgit._HGit__git_repo.git
+    current = repo.hgit.branch
+    handled, messages, problems = set(), [], []
+    for name, record in sorted(records.items()):
+        origin = tx.remote_sha(name)
+        new, old = record.get('new'), record.get('old')
+        if not origin or not new or not old or not tx.is_ancestor(new, origin):
+            continue  # the branch has moved on since: the record is history
+        for local_name in dict.fromkeys((record.get('from', name), name)):
+            local = tx.local_sha(local_name)
+            if local is None:
+                continue
+            renamed = local_name != name
+            if local == origin and not renamed:
+                continue
+            if tx.is_ancestor(local, old) or tx.is_ancestor(local, origin):
+                target, replayed = origin, 0
+            elif tx.is_ancestor(old, local):
+                own = tx._out('rev-list', '--first-parent', '--no-merges',
+                              '--reverse', local, f'^{old}').split()
+                target = origin
+                try:
+                    for commit in own:
+                        target = tx.cherry_pick(commit, target)
+                except CherryPickConflictError as e:
+                    handled.add(local_name)
+                    problems.append(
+                        f"{local_name}: {name} was rebased on the origin by "
+                        f"`{record.get('by', 'an un-staging')}`, and your commits "
+                        f"conflict with it in: {', '.join(e.paths)}. They are kept "
+                        f"on {local_name}. To follow it:\n"
+                        f"      git checkout {local_name} && "
+                        f"git rebase --onto origin/{name} {old[:12]}")
+                    continue
+                replayed = len(own)
+            else:
+                continue  # unrelated to the rewrite: the usual checks apply
+            handled.update((local_name, name))
+            if local_name == current:
+                git.reset('--keep', target)
+            else:
+                git.update_ref(f'refs/heads/{local_name}', target, local)
+            if renamed:
+                if local_name == current:
+                    git.checkout('-B', name)
+                elif name != current:
+                    git.branch('-f', name, target)
+                git.branch('-D', local_name)
+                git.branch(f'--set-upstream-to=origin/{name}', name)
+                current = repo.hgit.branch
+            by = record.get('by', 'an un-staging')
+            if old == new:
+                messages.append(f"{local_name} is now {name}: put back to candidates by `{by}`.")
+                continue
+            what = f"{local_name} is now {name}" if renamed else name
+            extra = f", {replayed} commit(s) of yours replayed on it" if replayed else ""
+            messages.append(
+                f"{what}: rebased by `{by}` without the patches put back to "
+                f"candidates{extra}. Run `half_orm dev patch apply` on it.")
+    return handled, messages, problems

@@ -1500,7 +1500,19 @@ class Repo:
                 )
             problems.append(f"{branch} could not be brought up to date: {error}")
 
+        # The patch branches rewritten on the origin by an un-staging (#97):
+        # the local ones follow, before they are checked below.
+        handled = set()
+        if self.state_is_shared:
+            from half_orm_dev.unstaging import follow_rewrites
+            handled, messages, rewrite_problems = follow_rewrites(self)
+            for message in messages:
+                print(f"ℹ️  {message}", file=sys.stderr)
+            problems.extend(rewrite_problems)
+
         for branch, status in result.get('skipped', []):
+            if branch in handled:
+                continue
             shared = branch == 'ho-prod' or branch.startswith('ho-release/')
             if status == 'diverged' and (shared or branch.startswith('ho-patch/')):
                 problems.append(f"{branch} has diverged from origin/{branch}")

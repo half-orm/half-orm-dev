@@ -250,3 +250,67 @@ def test_two_staged_patches_one_by_a_real_merge(project_with_release):
     assert _is_ancestor(env, reset_point, after)
     assert _origin_has(env, after, 'Patches/3-after/01_table.sql')
     assert not _origin_has(env, after, 'Patches/2-before/01_table.sql')
+
+
+# ── the owners' clones follow (step 3) ───────────────────────────────────
+
+def _owner_clone_state(env, local_commit_path, text):
+    """After the un-staging, this clone made as the owner's was before it:
+    ho-staged/1-first and ho-patch/3-after at their old commits, a commit of
+    the owner's on ho-patch/3-after (checked out), ho-patch/1-first absent."""
+    run, tips = env['run'], env['tips']
+    run(['git', 'checkout', '-q', 'ho-prod'])
+    run(['git', 'branch', '-f', 'ho-staged/1-first', tips['ho-staged/1-first']])
+    run(['git', 'branch', '-D', 'ho-patch/1-first'])
+    run(['git', 'branch', '-f', 'ho-patch/3-after', tips['ho-patch/3-after']])
+    run(['git', 'checkout', '-q', 'ho-patch/3-after'])
+    (env['project_dir'] / local_commit_path).write_text(text)
+    run(['git', 'add', local_commit_path])
+    run(['git', 'commit', '-q', '-m', 'work of the owner'])
+    return run(['git', 'rev-parse', 'HEAD']).stdout.strip()
+
+
+def test_the_owners_clone_follows_at_its_next_command(project_with_release):
+    env = _setup(project_with_release)
+    run = env['run']
+    assert _force_unstage(env).returncode == 0
+    mine = _owner_clone_state(env, 'NOTES.txt', 'mine\n')
+
+    # Any command that changes the origin brings the branches up to date.
+    result = run(['half_orm', 'dev', 'release', 'create', 'major'], check=False)
+
+    output = result.stdout + result.stderr
+    assert result.returncode == 0, output
+    assert 'ho-staged/1-first is now ho-patch/1-first' in output, output
+    assert 'ho-patch/3-after: rebased by' in output, output
+    assert '1 commit(s) of yours replayed' in output, output
+    # ho-staged/1-first replaced by ho-patch/1-first, at the origin's.
+    assert run(['git', 'branch', '--list', 'ho-staged/1-first']).stdout.strip() == ''
+    assert run(['git', 'rev-parse', 'ho-patch/1-first']).stdout.strip() == \
+        _origin_sha(env, 'refs/heads/ho-patch/1-first')
+    # ho-patch/3-after: the origin's, with the owner's commit on top.
+    after = run(['git', 'rev-parse', 'ho-patch/3-after']).stdout.strip()
+    assert after != mine
+    assert run(['git', 'rev-parse', 'ho-patch/3-after^']).stdout.strip() == \
+        _origin_sha(env, 'refs/heads/ho-patch/3-after')
+    assert run(['git', 'show', 'ho-patch/3-after:NOTES.txt']).stdout == 'mine\n'
+    assert run(['git', 'log', '-1', '--format=%s', 'ho-patch/3-after']).stdout.strip() == \
+        'work of the owner'
+
+
+def test_the_owners_commits_that_conflict_refuse_the_command(project_with_release):
+    env = _setup(project_with_release)
+    run = env['run']
+    assert _force_unstage(env).returncode == 0
+    # A change to a file of 1-first, which the rebased branch no longer has.
+    mine = _owner_clone_state(env, 'Patches/staged/1-first/01_table.sql', '-- changed\n')
+
+    result = run(['half_orm', 'dev', 'release', 'create', 'major'], check=False)
+
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, output
+    assert 'your commits conflict with it in: Patches/staged/1-first/01_table.sql' in output, output
+    assert 'git rebase --onto origin/ho-patch/3-after' in output, output
+    assert _origin_sha(env, 'refs/heads/ho-release/1.0.0') is None
+    # The owner's branch is kept as it was.
+    assert run(['git', 'rev-parse', 'ho-patch/3-after']).stdout.strip() == mine
