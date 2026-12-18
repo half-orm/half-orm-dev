@@ -1223,10 +1223,24 @@ these commands.</p>
 <h2 id="several-releases-at-once">Several releases at once<a class="headerlink" href="#several-releases-at-once" title="Permanent link">¶</a></h2>
 <p>A patch release (1.3.6) and a minor one (1.4.0) can be prepared together,
 but they reach production in order: a patch cannot be merged into 1.4.0
-while 1.3.6 still holds patches, and <code>release promote</code> always promotes the
-smallest release. A patch of 1.4.0 is applied on top of the staged patches
+while 1.3.6 is in preparation, even empty, and <code>release promote</code> always
+promotes the smallest release. A patch of 1.4.0 is applied on top of the staged patches
 of 1.3.6, then of 1.4.0. When 1.3.6 reaches production, its promotion merges
 it into <code>ho-release/1.4.0</code> and regenerates the code there.</p>
+<p>Once 1.4.0 has a staged patch, which was validated without 1.3.6,
+<code>release create patch</code> is refused, and so is a <a href="../hotfix/">hotfix</a> (<code>release
+hotfix</code>): either would reach production before it. <code>release create patch
+--force-unstage</code> puts the staged patches of 1.4.0 back to candidates
+instead, in the same push: <code>ho-release/1.4.0</code> goes back to where it was
+before its first staging, and their developers merge them again once 1.3.6
+is in production. A patch branch of 1.4.0 that holds another patch put
+back to candidates (created after it was staged, or after a merge of the
+release branch) is rebased without it; the others are left as they are. A
+rebased branch is updated with <code>git fetch</code> then <code>git reset --keep
+origin/&lt;branch&gt;</code>, followed by <code>patch apply</code>. If a commit of such a branch
+conflicts without the other patch in code you wrote, nothing is done.
+Not once 1.4.0 has a release candidate: promote it first. (<code>release hotfix</code>
+does not take <code>--force-unstage</code> yet.)</p>
 <h2 id="putting-a-patch-aside">Putting a patch aside<a class="headerlink" href="#putting-a-patch-aside" title="Permanent link">¶</a></h2>
 <p>A candidate that will not make it into the release is detached, and attached
 again later: see <a href="../detached-patches/">Detached patches</a>. At
