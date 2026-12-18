@@ -85,8 +85,10 @@ def release_create(level: str, force_unstage: bool) -> None:
     are put back to candidates instead, in the same push, to be merged
     again once the new release is in production: their release branch
     goes back to where it was before its first staging, and a patch
-    branch that holds one of them is rebased without it. Not if that
-    release has a release candidate.
+    branch that holds one of them is rebased without it. Never below a
+    release that has a release candidate, --force-unstage or not: a
+    release candidate is a production, and the next ones are the release
+    candidates of that release, then the release itself.
 
     Run from any branch. On ho-prod, it commits an empty
     .hop/releases/X.Y.Z-patches.toml, creates and pushes ho-release/X.Y.Z,
@@ -175,7 +177,9 @@ def release_promote(target: str) -> None:
     TARGET:
         rc      Release candidate: writes X.Y.Z-rcN.txt (the staged patches)
                 on ho-release/X.Y.Z and tags it vX.Y.Z-rcN. Optional; may
-                be repeated.
+                be repeated. Once there is one, the release reaches
+                production as its last one: prod is refused if a patch was
+                staged since, or if a hotfix reached production since.
         prod    Production: candidate patches are detached first, once you
                 agree (their branches become ho-detached/<id>). Then merges
                 ho-release/X.Y.Z into ho-prod, writes schema-X.Y.Z.sql,
@@ -284,8 +288,9 @@ def release_hotfix(version: Optional[str] = None, force_unstage: bool = False) -
     Refused while a release in preparation has staged patches: they were
     validated without the hotfix, which reaches production before them.
     With --force-unstage, they are put back to candidates instead, in the
-    same push (see release create); not if that release has a release
-    candidate.
+    same push (see release create). A release with a release candidate is
+    not in the way: its staged patches stay, it gets its own fix in its
+    next release candidate, which it needs before production.
 
     \b
     Example:

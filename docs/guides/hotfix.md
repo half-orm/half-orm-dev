@@ -24,6 +24,10 @@ An urgent fix is a patch release first. With 1.3.5 in production:
   production** (on trial in a release candidate, for instance): use a hotfix.
   A staged patch is never removed from its release, so promoting 1.3.6 would
   ship them with the fix.
+- **1.4.0 has a release candidate**: no 1.3.6 can be opened below it, but a
+  hotfix goes through. 1.4.0 then needs a new release candidate, which holds
+  the hotfix, before it reaches production (see
+  [Release candidates](staging.md#release-candidates)).
 
 A change that production does not run (the README, documentation, an
 example) needs neither: see [Quick-fix](#quick-fix-a-change-production-does-not-run).

@@ -87,8 +87,14 @@ its next `half_orm dev` command that changes the origin: `ho-staged/<id>`
 becomes `ho-patch/<id>`, a rebased branch is moved to the origin's, with
 the commits not pushed yet replayed on it (if they conflict, the command
 stops and gives the `git rebase` to run). Then `patch apply` on it.
-`release hotfix --force-unstage` does the same. Not once 1.4.0 has a
-release candidate: promote it first.
+`release hotfix --force-unstage` does the same.
+
+Once 1.4.0 has a release candidate, it is a production, deployed or not: the
+next ones are its release candidates, then 1.4.0 itself. No release is opened
+below it, `--force-unstage` or not. A [hotfix](hotfix.md) still goes
+through: 1.4.0 keeps its staged patches and gets its own fix, if it needs
+one, in its next release candidate (see
+[Release candidates](staging.md#release-candidates)).
 
 ## Putting a patch aside
 

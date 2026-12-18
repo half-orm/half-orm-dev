@@ -21,6 +21,12 @@ patches and their merge commits) and tags `v1.3.6-rc1`. The release stays in
 preparation: patches can still be merged into it, and a later
 `release promote rc` tags `v1.3.6-rc2`.
 
+Once a release has a release candidate, it reaches production as its last
+one: `release promote prod` is refused if a patch was staged since, or if a
+[hotfix](hotfix.md) reached production since (its promotion merges it into
+the release), and says to publish a new release candidate first. No release
+is opened below it in the meantime.
+
 A staged patch is never changed nor removed, so each candidate extends the
 previous one, and the release extends its last candidate.
 

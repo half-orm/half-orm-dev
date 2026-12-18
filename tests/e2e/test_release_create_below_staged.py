@@ -10,7 +10,8 @@ at its merge. Two rules keep it so:
   create` of a lower level, and `release hotfix` (the production version
   reopened is below every release in preparation). `--force-unstage` puts
   them back to candidates (tests/e2e/test_unstage.py; here with a
-  hotfix); never for a release with a release candidate.
+  hotfix). Below a release with a release candidate: see
+  tests/e2e/test_release_candidate_rule.py (#98).
 """
 
 import tomllib
@@ -98,7 +99,7 @@ def test_refused_even_with_force_unstage_at_release_candidate(staged_in_minor):
     refused = run(['half_orm', 'dev', 'release', 'create', 'patch', '--force-unstage'],
                   check=False)
 
-    _refused(refused, '0.1.0: 1-feat', 'release candidate', 'Promote it first')
+    _refused(refused, '0.1.0 has a release candidate', 'no release can be opened below it')
     _assert_nothing_opened(env, '0.0.1')
 
 

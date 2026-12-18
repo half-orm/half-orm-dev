@@ -155,6 +155,9 @@ def release_manager_for_prod_tagging(tmp_path):
 
     # Create ReleaseManager
     release_mgr = ReleaseManager(mock_repo)
+    # Production is the last RC (#98): tested end to end
+    # (tests/e2e/test_release_candidate_rule.py).
+    release_mgr._ensure_production_is_last_rc = Mock()
 
     return release_mgr, releases_dir, mock_hgit
 

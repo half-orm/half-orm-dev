@@ -2145,41 +2145,52 @@ class ReleaseManager:
             f"They were validated without {version}, which reaches production before them."
         )
 
-    def staged_above_at_rc(self, staged: Dict[str, List[str]]) -> List[str]:
-        """The releases of `staged` with a release candidate: their staged
-        patches cannot be un-staged (the RC files are immutable)."""
-        return [other for other in staged if self._get_label_files(other, 'rc')]
+    def releases_at_rc_above(self, version: str) -> List[str]:
+        """The releases in preparation above `version` that have a release
+        candidate, in version order."""
+        new = Version(version)
+        return [other for other in self.releases_in_preparation()
+                if Version(other) > new and self._get_label_files(other, 'rc')]
 
     def _ensure_no_staged_above(self, version: str, force_unstage: bool,
-                                command: str) -> Dict[str, List[str]]:
+                                command: str, hotfix: bool = False) -> Dict[str, List[str]]:
         """
         Refuse to open a release below releases that have staged patches
         (#97): `release create` of a lower level, or `release hotfix`.
 
         Their staged patches were validated without `version`, which would
         reach production before them. With force_unstage they are put back
-        to candidates, to be merged again once `version` is in production;
-        never for a release with a release candidate (its files are
-        immutable).
+        to candidates, to be merged again once `version` is in production.
+
+        A release with a release candidate is a production, deployed or not
+        (#98): the next productions are its RCs, then itself. No release is
+        opened below it, even with force_unstage. A hotfix of production is
+        the exception: it goes on the servers of the current production, and
+        the release at RC gets its own fix in its next RC (fix forward); its
+        staged patches stay as they are.
 
         Returns:
             The staged patches to put back to candidates ({version: [patch_id]}):
             empty, or allowed by force_unstage.
 
         Raises:
-            ReleaseManagerError: a higher release has staged patches.
+            ReleaseManagerError: a higher release has a release candidate
+                (not for a hotfix), or staged patches.
         """
-        staged = self.staged_above(version)
+        at_rc = self.releases_at_rc_above(version)
+        if at_rc and not hotfix:
+            first = at_rc[0]
+            raise ReleaseManagerError(
+                f"Release {version} cannot be opened: {first} has a release "
+                f"candidate. A release candidate is a production: the next ones "
+                f"are the release candidates of {first}, then {first} itself, and "
+                f"no release can be opened below it until {first} is in production.")
+        staged = {other: patches for other, patches in self.staged_above(version).items()
+                  if other not in at_rc}
         if not staged:
             return {}
         reason = (f"Release {version} cannot be opened: a higher release already "
                   f"has staged patches.\n" + self.staged_above_message(version, staged))
-        at_rc = self.staged_above_at_rc(staged)
-        if at_rc:
-            raise ReleaseManagerError(
-                f"{reason}\n{', '.join(at_rc)} {'has' if len(at_rc) == 1 else 'have'} "
-                f"a release candidate: its staged patches cannot be put back to "
-                f"candidates. Promote it first.")
         if not force_unstage:
             raise ReleaseManagerError(
                 f"{reason}\nTo open it anyway, putting them back to candidates "
@@ -2256,6 +2267,8 @@ class ReleaseManager:
 
         is_prod = target in ('prod', 'hotfix')
         version, release_file, release_branch, temp_branch = self._promote_setup(target, is_prod)
+        if target == 'prod':
+            self._ensure_production_is_last_rc(version, release_file)
         detached = self._promote_handle_candidates(version, release_file, release_branch, target)
         rc_number, tag, tag_message, commit_msg, prod_version = self._promote_build_tag(
             version, target)
@@ -2289,6 +2302,42 @@ class ReleaseManager:
             if isinstance(e, ReleaseManagerError):
                 raise
             raise ReleaseManagerError(f"Failed to promote to {target}: {e}") from e
+
+    def _ensure_production_is_last_rc(self, version: str, release_file: ReleaseFile) -> None:
+        """
+        A release with a release candidate reaches production as its last
+        RC (#98): refused if anything reached it since -- a patch staged
+        after the last RC, or a production its last RC does not hold (a
+        hotfix, merged into the release by its promotion).
+
+        Raises:
+            ReleaseManagerError: run `release promote rc` first.
+        """
+        rc_files = self._get_label_files(version, 'rc')
+        if not rc_files:
+            return
+        last = rc_files[-1]
+        number = int(re.search(r'-rc(\d+)\.txt$', last.name).group(1))
+        since = []
+        in_rc = set(self.read_release_patches(last.name))
+        staged = [p for p in release_file.get_patches(status='staged') if p not in in_rc]
+        if staged:
+            since.append(f"patches staged since: {', '.join(staged)}")
+        production = self._get_production_version()
+        tag = f"v{version}-rc{number}"
+        git = self._repo.hgit._HGit__git_repo.git
+        try:
+            git.merge_base('--is-ancestor', f'refs/tags/v{production}', f'refs/tags/{tag}')
+        except GitCommandError:
+            if self._repo.hgit.tag_exists(f"v{production}") and self._repo.hgit.tag_exists(tag):
+                since.append(f"production {production}, which {tag} does not hold")
+        if since:
+            raise ReleaseManagerError(
+                f"{version} cannot be promoted to production: it has a release "
+                f"candidate, and reaches production as its last one, {version}-rc{number}. "
+                f"Since then it received: {'; '.join(since)}.\n"
+                f"Publish a new release candidate first:\n"
+                f"  half_orm dev release promote rc")
 
     def _promote_setup(
         self, target: str, is_prod: bool
@@ -3369,8 +3418,10 @@ class ReleaseManager:
                 )
 
             # Below every release in preparation: none may have staged
-            # patches (#97).
-            staged = self._ensure_no_staged_above(version, force_unstage, "release hotfix")
+            # patches (#97), but for a release at RC, whose fix comes in its
+            # next RC (#98).
+            staged = self._ensure_no_staged_above(
+                version, force_unstage, "release hotfix", hotfix=True)
 
             # 2. Verify production tag exists
             prod_tag = f"v{production}"
