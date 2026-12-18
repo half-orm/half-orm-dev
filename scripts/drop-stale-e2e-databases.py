@@ -12,7 +12,7 @@ touched, and every match is printed before anything is dropped:
 
     hop_e2e_<8 hex>            e2e_environment
     hop_e2e_<8 hex>_prod       production_environment
-    hop_actor2_<8 hex>         test_partial_sync_recovery
+    hop_actor2_<8 hex>         test_partial_sync_recovery (removed: left by old runs)
     hop_clone_<8 hex>          test_clone_workflow
     hop_custom_<8 hex>         test_clone_workflow
     alt_db_<8 hex>             test_clone_workflow
