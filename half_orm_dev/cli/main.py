@@ -369,7 +369,7 @@ def create_cli_group():
                     click.echo(f"  This will:")
                     click.echo(f"    • Switch to ho-prod branch (if not already there)")
                     click.echo(f"    • Update repository configuration")
-                    click.echo(f"    • Sync changes to all active branches")
+                    click.echo(f"    • Commit the changes and push them to the origin")
                     click.echo(f"\n  💡 You can interrupt (Ctrl+C) to backup .git/ if needed.")
                     click.echo(f"\n{'='*70}\n")
 
@@ -408,7 +408,6 @@ def create_cli_group():
                             if result['migration_run']:
                                 click.echo(f"\n✓ {utils.Color.green('Migration completed')}")
                                 click.echo(f"  Updated .hop/config: hop_version = {installed_version}")
-                                click.echo(f"  Synced .hop/ to active branches")
                                 click.echo()
 
                                 # Return to original branch if we switched

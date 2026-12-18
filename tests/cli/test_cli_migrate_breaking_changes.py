@@ -60,10 +60,10 @@ class TestMigrateCLIBreakingChanges:
         repo.run_migrations_if_needed.assert_called_once()
 
     def test_breaking_changes_content_is_displayed(self, runner):
-        """Breaking changes content is sent to the pager before the confirmation prompt.
+        """The notes are printed, not paged, before the confirmation prompt.
 
-        The section header uses the installed version (hop_version), not the
-        version from the filename.
+        A note named after a final version (1.0.0) shown when migrating to
+        one of its pre-releases is headed with the version installed.
         """
         repo = _make_mock_repo()
         bc = [{'component': 'hop', 'version': '1.0.0', 'content': 'Removed old API.'}]
@@ -71,19 +71,49 @@ class TestMigrateCLIBreakingChanges:
         with patch('half_orm_dev.cli.commands.migrate.Repo', return_value=repo), \
              patch('half_orm_dev.utils.hop_version', return_value='1.0.0-a1'), \
              patch('half_orm_dev.cli.commands.migrate.MigrationManager') as MockMgr, \
-             patch('half_orm_dev.cli.commands.migrate.click.echo_via_pager') as mock_pager:
+             patch('click.echo_via_pager') as mock_pager:
 
             MockMgr.return_value.get_breaking_changes.return_value = bc
             MockMgr.return_value.half_orm_major_change.return_value = None
 
-            runner.invoke(migrate, input='yes\n')
+            result = runner.invoke(migrate, input='yes\n')
 
-        mock_pager.assert_called_once()
-        pager_text = mock_pager.call_args[0][0]
-        assert 'BREAKING CHANGES' in pager_text
-        assert 'Removed old API.' in pager_text
-        # header shows installed version, not the filename version
-        assert 'half-orm-dev 1.0.0-a1' in pager_text
+        mock_pager.assert_not_called()
+        assert 'BREAKING CHANGES' in result.output
+        assert 'Removed old API.' in result.output
+        assert 'half-orm-dev 1.0.0-a1' in result.output
+        assert result.output.index('Removed old API.') < result.output.index('Proceed?')
+
+    def test_each_note_is_headed_with_its_own_version(self, runner):
+        """From 2.0.0-a9 to 2.1.0-a1: three notes, each under its own
+        version, oldest first, listed before them and again after them.
+        They used to be all headed with the installed version, in a pager
+        that quitting on the first screen closed for all of them (#96)."""
+        repo = _make_mock_repo('2.0.0-a9', '2.1.0-a1')
+        bc = [{'component': 'hop', 'version': v, 'content': f'Note of {v}.'}
+              for v in ('2.0.0-a10', '2.0.0-a11', '2.1.0-a1')]
+
+        with patch('half_orm_dev.cli.commands.migrate.Repo', return_value=repo), \
+             patch('half_orm_dev.utils.hop_version', return_value='2.1.0-a1'), \
+             patch('half_orm_dev.cli.commands.migrate.MigrationManager') as MockMgr, \
+             patch('click.echo_via_pager') as mock_pager:
+
+            MockMgr.return_value.get_breaking_changes.return_value = bc
+            MockMgr.return_value.half_orm_major_change.return_value = None
+
+            result = runner.invoke(migrate, input='yes\n')
+
+        mock_pager.assert_not_called()
+        out = result.output
+        listed = 'half-orm-dev 2.0.0-a10, 2.0.0-a11, 2.1.0-a1'
+        assert out.count(listed) == 2
+        positions = [out.index(f'━━━ half-orm-dev {v} ') for v in ('2.0.0-a10', '2.0.0-a11', '2.1.0-a1')]
+        assert positions == sorted(positions)
+        for v in ('2.0.0-a10', '2.0.0-a11', '2.1.0-a1'):
+            assert out.index(f'━━━ half-orm-dev {v} ') < out.index(f'Note of {v}.')
+        assert 'BREAKING_CHANGES-<version>.md' in out
+        assert 'Synced .hop/' not in out
+        repo.run_migrations_if_needed.assert_called_once()
 
     def test_breaking_changes_require_yes_to_proceed(self, runner):
         """Typing "yes" when breaking changes are present runs the migration."""
@@ -92,8 +122,7 @@ class TestMigrateCLIBreakingChanges:
 
         with patch('half_orm_dev.cli.commands.migrate.Repo', return_value=repo), \
              patch('half_orm_dev.utils.hop_version', return_value='1.0.0'), \
-             patch('half_orm_dev.cli.commands.migrate.MigrationManager') as MockMgr, \
-             patch('half_orm_dev.cli.commands.migrate.click.echo_via_pager'):
+             patch('half_orm_dev.cli.commands.migrate.MigrationManager') as MockMgr:
 
             MockMgr.return_value.get_breaking_changes.return_value = bc
             MockMgr.return_value.half_orm_major_change.return_value = None
@@ -109,8 +138,7 @@ class TestMigrateCLIBreakingChanges:
 
         with patch('half_orm_dev.cli.commands.migrate.Repo', return_value=repo), \
              patch('half_orm_dev.utils.hop_version', return_value='1.0.0'), \
-             patch('half_orm_dev.cli.commands.migrate.MigrationManager') as MockMgr, \
-             patch('half_orm_dev.cli.commands.migrate.click.echo_via_pager'):
+             patch('half_orm_dev.cli.commands.migrate.MigrationManager') as MockMgr:
 
             MockMgr.return_value.get_breaking_changes.return_value = bc
             MockMgr.return_value.half_orm_major_change.return_value = None
@@ -126,8 +154,7 @@ class TestMigrateCLIBreakingChanges:
 
         with patch('half_orm_dev.cli.commands.migrate.Repo', return_value=repo), \
              patch('half_orm_dev.utils.hop_version', return_value='1.0.0'), \
-             patch('half_orm_dev.cli.commands.migrate.MigrationManager') as MockMgr, \
-             patch('half_orm_dev.cli.commands.migrate.click.echo_via_pager'):
+             patch('half_orm_dev.cli.commands.migrate.MigrationManager') as MockMgr:
 
             MockMgr.return_value.get_breaking_changes.return_value = bc
             MockMgr.return_value.half_orm_major_change.return_value = None
@@ -144,8 +171,7 @@ class TestMigrateCLIBreakingChanges:
 
         with patch('half_orm_dev.cli.commands.migrate.Repo', return_value=repo), \
              patch('half_orm_dev.utils.hop_version', return_value='2.0.0-a1'), \
-             patch('half_orm_dev.cli.commands.migrate.MigrationManager') as MockMgr, \
-             patch('half_orm_dev.cli.commands.migrate.click.echo_via_pager') as mock_pager:
+             patch('half_orm_dev.cli.commands.migrate.MigrationManager') as MockMgr:
 
             MockMgr.return_value.get_breaking_changes.return_value = []
             MockMgr.return_value.half_orm_major_change.return_value = (1, 2)
@@ -155,7 +181,7 @@ class TestMigrateCLIBreakingChanges:
         assert 'half-orm 1.x → 2.x' in result.output
         assert ('https://half-orm.github.io/half-orm/latest/breaking-changes/'
                 '#breaking-2-0-0') in result.output
-        mock_pager.assert_not_called()
+        assert 'BREAKING CHANGES' not in result.output
         # "y" is not "yes"
         repo.run_migrations_if_needed.assert_not_called()
 
@@ -189,8 +215,7 @@ class TestAutomaticMigrationPrompt:
         del repo.repo
         with patch.object(cli_main, 'Repo', return_value=repo), \
              patch.object(cli_main, 'hop_version', return_value='2.0.0-a1'), \
-             patch('half_orm_dev.cli.commands.migrate.MigrationManager') as MockMgr, \
-             patch('half_orm_dev.cli.commands.migrate.click.echo_via_pager'):
+             patch('half_orm_dev.cli.commands.migrate.MigrationManager') as MockMgr:
             MockMgr.return_value.get_breaking_changes.return_value = notes
             MockMgr.return_value.half_orm_major_change.return_value = major_change
             result = runner.invoke(cli_main.create_cli_group(), [], input=answer)
