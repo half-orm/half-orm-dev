@@ -669,6 +669,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#reworking-a-merged-patch" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reworking a merged patch
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#several-releases-at-once" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1147,6 +1158,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#reworking-a-merged-patch" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reworking a merged patch
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#several-releases-at-once" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1220,6 +1242,17 @@ code and regenerated classes. To bring it into a patch branch:</p>
 <p><code>patch merge</code> requires it when needed: if regenerating the package on the
 validation branch changes a file, the merge is refused, and the message gives
 these commands.</p>
+<h2 id="reworking-a-merged-patch">Reworking a merged patch<a class="headerlink" href="#reworking-a-merged-patch" title="Permanent link">¶</a></h2>
+<p>A staged patch that needs more work goes back to candidates:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>half_orm<span class="w"> </span>dev<span class="w"> </span>patch<span class="w"> </span>unstage<span class="w"> </span><span class="m">456</span>-user-auth
+</code></pre></div>
+<p>The patches staged after it were validated with it: they go back to
+candidates too, and are merged again after it, which validates them again;
+the ones staged before it stay. <code>ho-release/1.4.0</code> goes back to just before
+the staging of <code>456-user-auth</code>, its branch is <code>ho-patch/456-user-auth</code> again
+(checked out), and a patch branch that holds a patch put back is rebased
+without it, as in an un-staging (see below). Not once the release has a
+release candidate: a fix then goes in a new patch.</p>
 <h2 id="several-releases-at-once">Several releases at once<a class="headerlink" href="#several-releases-at-once" title="Permanent link">¶</a></h2>
 <p>A patch release (1.3.6) and a minor one (1.4.0) can be prepared together,
 but they reach production in order: a patch cannot be merged into 1.4.0
