@@ -50,10 +50,17 @@ these commands.
 
 A patch release (1.3.6) and a minor one (1.4.0) can be prepared together,
 but they reach production in order: a patch cannot be merged into 1.4.0
-while 1.3.6 still holds patches, and `release promote` always promotes the
-smallest release. A patch of 1.4.0 is applied on top of the staged patches
+while 1.3.6 is in preparation, even empty, and `release promote` always
+promotes the smallest release. A patch of 1.4.0 is applied on top of the staged patches
 of 1.3.6, then of 1.4.0. When 1.3.6 reaches production, its promotion merges
 it into `ho-release/1.4.0` and regenerates the code there.
+
+Once 1.4.0 has a staged patch, which was validated without 1.3.6,
+`release create patch` is refused, and so is a [hotfix](hotfix.md) (`release
+hotfix`): either would reach production before it. With `--force-unstage`,
+the staged patches of 1.4.0 are put back to candidates instead, and their
+developers merge them again once 1.3.6 is in production. Not once 1.4.0 has
+a release candidate: promote it first.
 
 ## Putting a patch aside
 

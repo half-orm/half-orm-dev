@@ -2,7 +2,7 @@
 Tests for release ordering constraint during patch merge.
 
 Verifies that patches cannot be merged in higher releases while lower
-releases have unmerged patches (candidate or staged status).
+releases are in preparation, even empty ones (#97).
 """
 
 import pytest
@@ -36,10 +36,11 @@ def add_patch_with_status(release_file: ReleaseFile, patch_id: str, status: str)
 
 
 class TestReleaseOrderingConstraint:
-    """Test _check_lower_releases_with_unmerged_patches() method."""
+    """Test _lower_releases_in_preparation() method."""
 
-    def test_no_blocking_releases_when_all_empty(self, temp_repo):
-        """No blocking when all lower releases have no patches."""
+    def test_empty_lower_releases_block(self, temp_repo):
+        """Lower releases block even with no patch (#97): one could take a
+        merge under a patch staged above it."""
         repo, temp_dir, patches_dir = temp_repo
         releases_dir = Path(repo.releases_dir)
 
@@ -48,11 +49,11 @@ class TestReleaseOrderingConstraint:
             release_file = ReleaseFile(version, releases_dir)
             release_file.create_empty()
 
-        # Check 0.1.0 - should find no blocking releases
+        # Check 0.1.0 - blocked by both, empty as they are
         pm = PatchManager(repo)
-        blocking = pm._check_lower_releases_with_unmerged_patches("0.1.0")
+        blocking = pm._lower_releases_in_preparation("0.1.0")
 
-        assert blocking == []
+        assert blocking == ["0.0.1", "0.0.2"]
 
     def test_blocking_when_lower_has_candidate(self, temp_repo):
         """Blocking when lower release has candidate patches."""
@@ -70,7 +71,7 @@ class TestReleaseOrderingConstraint:
 
         # Check 0.1.0 - should be blocked by 0.0.2
         pm = PatchManager(repo)
-        blocking = pm._check_lower_releases_with_unmerged_patches("0.1.0")
+        blocking = pm._lower_releases_in_preparation("0.1.0")
 
         assert blocking == ["0.0.2"]
 
@@ -90,7 +91,7 @@ class TestReleaseOrderingConstraint:
 
         # Check 0.1.0 - should be blocked by 0.0.2
         pm = PatchManager(repo)
-        blocking = pm._check_lower_releases_with_unmerged_patches("0.1.0")
+        blocking = pm._lower_releases_in_preparation("0.1.0")
 
         assert blocking == ["0.0.2"]
 
@@ -111,7 +112,7 @@ class TestReleaseOrderingConstraint:
 
         # Check 0.1.0 - should be blocked by 0.0.2
         pm = PatchManager(repo)
-        blocking = pm._check_lower_releases_with_unmerged_patches("0.1.0")
+        blocking = pm._lower_releases_in_preparation("0.1.0")
 
         assert blocking == ["0.0.2"]
 
@@ -136,7 +137,7 @@ class TestReleaseOrderingConstraint:
 
         # Check 0.1.0 - should be blocked by both
         pm = PatchManager(repo)
-        blocking = pm._check_lower_releases_with_unmerged_patches("0.1.0")
+        blocking = pm._lower_releases_in_preparation("0.1.0")
 
         # Should return both, sorted by version
         assert blocking == ["0.0.1", "0.0.2"]
@@ -157,7 +158,7 @@ class TestReleaseOrderingConstraint:
 
         # Check 0.1.0 - should NOT be blocked (0.0.2 is in production)
         pm = PatchManager(repo)
-        blocking = pm._check_lower_releases_with_unmerged_patches("0.1.0")
+        blocking = pm._lower_releases_in_preparation("0.1.0")
 
         assert blocking == []
 
@@ -174,7 +175,7 @@ class TestReleaseOrderingConstraint:
 
         # Check 0.1.0 against itself
         pm = PatchManager(repo)
-        blocking = pm._check_lower_releases_with_unmerged_patches("0.1.0")
+        blocking = pm._lower_releases_in_preparation("0.1.0")
 
         assert blocking == []
 
@@ -194,7 +195,7 @@ class TestReleaseOrderingConstraint:
 
         # Check 0.0.2 - should NOT be blocked by higher 0.1.0
         pm = PatchManager(repo)
-        blocking = pm._check_lower_releases_with_unmerged_patches("0.0.2")
+        blocking = pm._lower_releases_in_preparation("0.0.2")
 
         assert blocking == []
 
@@ -224,11 +225,12 @@ class TestReleaseOrderingConstraint:
         rf_020 = ReleaseFile("0.2.0", releases_dir)
         rf_020.create_empty()
 
-        # Check 0.2.0 - should be blocked by 0.0.2 and 0.1.0
+        # Check 0.2.0 - blocked by every release in preparation below it,
+        # the empty 0.0.3 included (#97); not by 0.0.1, in production
         pm = PatchManager(repo)
-        blocking = pm._check_lower_releases_with_unmerged_patches("0.2.0")
+        blocking = pm._lower_releases_in_preparation("0.2.0")
 
-        assert blocking == ["0.0.2", "0.1.0"]
+        assert blocking == ["0.0.2", "0.0.3", "0.1.0"]
 
     def test_version_sorting(self, temp_repo):
         """Blocking releases are returned sorted by version."""
@@ -247,7 +249,7 @@ class TestReleaseOrderingConstraint:
 
         # Check 0.2.0
         pm = PatchManager(repo)
-        blocking = pm._check_lower_releases_with_unmerged_patches("0.2.0")
+        blocking = pm._lower_releases_in_preparation("0.2.0")
 
         # Should be sorted properly (0.0.2 < 0.0.3 < 0.0.10 < 0.1.0)
         assert blocking == ["0.0.2", "0.0.3", "0.0.10", "0.1.0"]

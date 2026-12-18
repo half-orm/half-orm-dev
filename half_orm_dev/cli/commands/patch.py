@@ -264,8 +264,9 @@ def patch_merge(force: bool) -> None:
     Patches/staged/, and its branch renamed ho-staged/PATCH_ID. Otherwise
     nothing is committed.
 
-    Refused while a smaller release in preparation still holds patches:
-    promote it first.
+    Refused while a smaller release is in preparation, even an empty one:
+    promote it first. A staged patch is validated on top of the releases
+    below it, which must not change afterwards.
 
     \b
     Examples:

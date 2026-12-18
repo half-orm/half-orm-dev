@@ -1962,8 +1962,8 @@ class ReleaseManager:
         version_tags.sort(key=version_key, reverse=True)
         return version_tags[0]
 
-    @with_dynamic_branch_lock(lambda self, level: "ho-prod", sync_hop=False)
-    def create_release(self, level: str) -> dict:
+    @with_dynamic_branch_lock(lambda self, level, force_unstage=False: "ho-prod", sync_hop=False)
+    def create_release(self, level: str, force_unstage: bool = False) -> dict:
         """
         Create a new release with integration branch.
 
@@ -2013,6 +2013,7 @@ class ReleaseManager:
         # create_empty() would wipe that release's patches. Refuse before
         # changing anything.
         self._ensure_release_not_in_preparation(level, version, release_branch)
+        self._ensure_no_staged_above(version, force_unstage, f"release create {level}")
 
         # One atomic push (#87): ho-prod with the new release file, the
         # release branch created from it, and the .hop/ of ho-prod on every
@@ -2089,6 +2090,75 @@ class ReleaseManager:
                 f"Add patches to it: half_orm dev patch create <patch_id> "
                 f"--release {version}"
             )
+
+    def staged_above(self, version: str) -> Dict[str, List[str]]:
+        """
+        The releases in preparation above `version` that have staged
+        patches, in version order: {version: [patch_id, ...]}.
+
+        A staged patch was validated on top of the releases in preparation
+        below it, as they were at its merge. Nothing may then be added
+        below it -- neither a new release (release create) nor a patch
+        merged into a lower release (patch merge) -- or it would reach
+        production under the staged patch without that patch being
+        validated again.
+        """
+        new = Version(version)
+        staged = {}
+        for other in self.releases_in_preparation():
+            if Version(other) > new:
+                patches = ReleaseFile(other, self._releases_dir).get_patches(status="staged")
+                if patches:
+                    staged[other] = patches
+        return staged
+
+    @staticmethod
+    def staged_above_message(version: str, staged: Dict[str, List[str]]) -> str:
+        "The staged patches above `version`, and why they are in the way."
+        lines = "\n".join(f"  • {other}: {', '.join(patches)}" for other, patches in staged.items())
+        return (
+            f"{lines}\n"
+            f"They were validated without {version}, which reaches production before them."
+        )
+
+    def staged_above_at_rc(self, staged: Dict[str, List[str]]) -> List[str]:
+        """The releases of `staged` with a release candidate: their staged
+        patches cannot be un-staged (the RC files are immutable)."""
+        return [other for other in staged if self._get_label_files(other, 'rc')]
+
+    def _ensure_no_staged_above(self, version: str, force_unstage: bool, command: str) -> None:
+        """
+        Refuse to open a release below releases that have staged patches
+        (#97): `release create` of a lower level, or `release hotfix`.
+
+        Their staged patches were validated without `version`, which would
+        reach production before them. With force_unstage they are put back
+        to candidates, to be merged again once `version` is in production;
+        never for a release with a release candidate (its files are
+        immutable).
+
+        Raises:
+            ReleaseManagerError: a higher release has staged patches.
+        """
+        staged = self.staged_above(version)
+        if not staged:
+            return
+        reason = (f"Release {version} cannot be opened: a higher release already "
+                  f"has staged patches.\n" + self.staged_above_message(version, staged))
+        at_rc = self.staged_above_at_rc(staged)
+        if at_rc:
+            raise ReleaseManagerError(
+                f"{reason}\n{', '.join(at_rc)} {'has' if len(at_rc) == 1 else 'have'} "
+                f"a release candidate: its staged patches cannot be put back to "
+                f"candidates. Promote it first.")
+        if not force_unstage:
+            raise ReleaseManagerError(
+                f"{reason}\nTo open it anyway, putting them back to candidates "
+                f"(their developers merge them again once {version} is in "
+                f"production):\n  half_orm dev {command} --force-unstage")
+        raise ReleaseManagerError(
+            f"{reason}\n--force-unstage: putting staged patches back to "
+            f"candidates is not available yet (#97).")
 
     def _detect_version_to_promote(self, target: str) -> str:
         """
@@ -3164,8 +3234,8 @@ class ReleaseManager:
 
         raise Exception("Unable to determine next release number")
 
-    @with_dynamic_branch_lock(lambda self: "ho-prod")
-    def reopen_for_hotfix(self) -> dict:
+    @with_dynamic_branch_lock(lambda self, force_unstage=False: "ho-prod")
+    def reopen_for_hotfix(self, force_unstage: bool = False) -> dict:
         """
         Reopen a production version for hotfix development.
 
@@ -3219,6 +3289,10 @@ class ReleaseManager:
                     f"Invalid version format: {version}\n"
                     f"Expected format: X.Y.Z (e.g., 1.3.5)"
                 )
+
+            # Below every release in preparation: none may have staged
+            # patches (#97).
+            self._ensure_no_staged_above(version, force_unstage, "release hotfix")
 
             # 2. Verify production tag exists
             prod_tag = f"v{production}"

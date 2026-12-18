@@ -17,7 +17,7 @@ from typing import List, Dict, Optional, Tuple
 from dataclasses import dataclass
 import click
 from git.exc import GitCommandError
-from packaging.version import Version
+from packaging.version import Version, InvalidVersion
 
 from half_orm import utils
 from half_orm_dev import constraints, modules, undefined_names
@@ -1800,20 +1800,18 @@ class PatchManager:
                 f"Available candidates:\n{self._list_all_candidates()}"
             )
 
-        # 2b. Check release ordering constraint
-        # Cannot merge patch in higher release if lower release has unmerged patches
-        blocking_releases = self._check_lower_releases_with_unmerged_patches(version)
+        # 2b. Check release ordering constraint (#97): no merge into a
+        # release while a lower one is in preparation, even an empty one.
+        blocking_releases = self._lower_releases_in_preparation(version)
         if blocking_releases:
             versions_str = ", ".join(blocking_releases)
             raise PatchManagerError(
-                f"Cannot merge patch in release {version}.\n"
-                f"Lower release(s) have unmerged patches: {versions_str}\n\n"
-                f"Reason: To maintain schema consistency, patches must be merged\n"
-                f"and promoted in sequential order. Promote the lower release(s)\n"
-                f"to production before merging patches in higher releases.\n\n"
-                f"Workflow:\n"
-                f"  1. Merge and promote patches in {blocking_releases[0]}\n"
-                f"  2. Then retry merging this patch in {version}"
+                f"Cannot merge patch in release {version}: lower release(s) "
+                f"in preparation: {versions_str}\n\n"
+                f"A staged patch is validated on top of the releases below it, "
+                f"which must not change afterwards: patches are merged and promoted "
+                f"in version order. Promote {blocking_releases[0]} to production "
+                f"first, then merge this patch again."
             )
 
         release_branch = f"ho-release/{version}"
@@ -2785,58 +2783,34 @@ class PatchManager:
 
         return None
 
-    def _check_lower_releases_with_unmerged_patches(self, version: str) -> list:
+    def _lower_releases_in_preparation(self, version: str) -> list:
         """
-        Check if lower releases have unmerged patches (candidate or staged).
+        The releases in preparation below `version`, lowest first: a patch
+        cannot be merged into `version` while there is one (#97).
 
-        To maintain schema consistency, patches must be merged and promoted
-        in sequential order. A patch cannot be merged in a higher release
-        if a lower release has patches that haven't been promoted yet.
+        A staged patch is validated on top of the releases below it as they
+        are at its merge. A lower release can still change -- an empty one
+        too -- so nothing is staged above it until it is in production.
+        (Before #97, only a lower release holding patches blocked: an empty
+        one let a patch be staged above it, then took merges under it.)
 
         Args:
             version: Release version to check (e.g., "0.1.0")
 
         Returns:
-            List of version strings for lower releases with unmerged patches
-            Empty list if no blocking releases
-
-        Examples:
-            # Checking 0.1.0 when 0.0.2 has unmerged patches
-            blocking = self._check_lower_releases_with_unmerged_patches("0.1.0")
-            # Returns ["0.0.2"]
+            The lower releases in preparation, [] if there is none.
         """
-        from packaging.version import Version
-
         current_version = Version(version)
-        blocking_releases = []
-
-        # Check all release files
-        patches_files = sorted(self._releases_dir.glob("*-patches.toml"))
-
-        for patches_file in patches_files:
-            # Extract version from filename
+        lower = []
+        for patches_file in self._releases_dir.glob("*-patches.toml"):
             file_version_str = patches_file.stem.replace('-patches', '')
-            file_version = Version(file_version_str)
-
-            # Only check releases with lower version
-            if file_version >= current_version:
+            try:
+                file_version = Version(file_version_str)
+            except InvalidVersion:
                 continue
-
-            # Check if this release has patches in candidate or staged status
-            release_file = ReleaseFile(file_version_str, self._releases_dir)
-
-            # Get patches with candidate or staged status
-            candidate_patches = release_file.get_patches(status="candidate")
-            staged_patches = release_file.get_patches(status="staged")
-
-            if candidate_patches or staged_patches:
-                blocking_releases.append(file_version_str)
-
-        # Sort by version (lowest first)
-        if blocking_releases:
-            blocking_releases.sort(key=Version)
-
-        return blocking_releases
+            if file_version < current_version:
+                lower.append(file_version_str)
+        return sorted(lower, key=Version)
 
     def _list_all_candidates(self) -> str:
         """

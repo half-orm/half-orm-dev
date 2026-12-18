@@ -2,8 +2,9 @@
 End-to-end tests: `patch apply` rebuilds the release of the patch (#73).
 
 With 0.0.1 and 0.1.0 in preparation, a patch of 0.1.0 is applied on
-production, then the staged patches of 0.0.1, then those of 0.1.0: not only
-those of the smallest release in preparation.
+production, then the staged patches of 0.0.1: not only on production.
+(0.1.0 has no staged patch of its own while 0.0.1 is in preparation: no
+merge into it until 0.0.1 is in production, #97.)
 """
 
 import pytest
@@ -39,21 +40,21 @@ class TestPatchApplyReleaseChain:
         run(['git', 'checkout', 'ho-prod'])
         run(['half_orm', 'dev', 'release', 'create', 'patch'])
         run(['half_orm', 'dev', 'release', 'create', 'minor'])
-        _merged_patch(run, project_dir, '0.1.0', '2-feature',
-                      'CREATE TABLE public.feature (id INT PRIMARY KEY);')
 
         # The scenario of #73: 0.0.1 holds no patch yet
         run(['git', 'checkout', 'ho-release/0.1.0'])
         run(['half_orm', 'dev', 'patch', 'create', '4-next'])
+        (project_dir / 'Patches' / '4-next' / '01.sql').write_text(
+            'CREATE TABLE public.next (id INT PRIMARY KEY);')
         run(['half_orm', 'dev', 'patch', 'apply'])
-        assert _tables(env) == 'feature'
-        assert run(['git', 'status', '--porcelain']).stdout == ''
-        assert (project_dir / package / 'public' / 'feature.py').exists()
+        assert _tables(env) == 'next'
+        assert (project_dir / package / 'public' / 'next.py').exists()
+        run(['git', 'add', '-A'])
+        run(['git', 'commit', '-q', '-m', '4-next'])
 
-        # 0.0.1 holds a patch of its own (patch merge propagates
-        # Patches/staged/1-fix): replayed before those of 0.1.0
+        # 0.0.1 holds a patch of its own: replayed before the patch of 0.1.0
         _merged_patch(run, project_dir, '0.0.1', '1-fix',
                       'CREATE TABLE public.fix (id INT PRIMARY KEY);')
         run(['git', 'checkout', 'ho-patch/4-next'])
         run(['half_orm', 'dev', 'patch', 'apply'])
-        assert _tables(env) == 'feature fix'
+        assert _tables(env) == 'fix next'

@@ -45,5 +45,6 @@ def test_untracked_file_does_not_break_the_sync(project_with_release):
     # The untracked file is still there, untouched.
     assert (project_dir / 'local-settings.txt').read_text() == 'secret\n'
 
-    # The next command that changes the origin is not blocked.
-    run(['half_orm', 'dev', 'release', 'create', 'patch'])
+    # The next command that changes the origin is not blocked (a major
+    # release: a patch release below the staged 1-feat is refused, #97).
+    run(['half_orm', 'dev', 'release', 'create', 'major'])

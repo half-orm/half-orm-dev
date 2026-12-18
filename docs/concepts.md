@@ -14,8 +14,12 @@ commit messages, which links them to the issue of that number on the forge.
 A **release** is a version `X.Y.Z` of the database, made of patches. It is
 created with `release create patch|minor|major`, from the latest production
 version. Several releases can be in preparation at once (say 1.3.6 and
-1.4.0); they reach production in increasing order, and a patch cannot be
-merged into a release while a smaller one still holds patches. When a
+1.4.0); they reach production in increasing order. A staged patch is
+validated on top of the releases below it, which must not change
+afterwards: a patch cannot be merged into a release while a smaller one is
+in preparation, even an empty one, and a release cannot be opened below a
+release that already has staged patches (`release create`, `release
+hotfix`), unless `--force-unstage` puts them back to candidates. When a
 release reaches production, the promotion merges `ho-prod` into the
 branches of the releases still in preparation, which start from it, and
 regenerates their code. If the promoted code conflicts with the code of a

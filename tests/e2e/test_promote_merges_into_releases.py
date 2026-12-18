@@ -7,6 +7,12 @@ in preparation (#72).
   generated code is regenerated (a `patch apply` on it changes nothing);
 - a conflict in hand-written code stops the promotion before anything is
   pushed.
+
+Since #97 no patch is merged into 0.1.0 while 0.0.1 is in preparation:
+ho-release/0.1.0 only gets code from ho-prod, and a conflict can no longer
+be produced with half_orm dev. A repository can still be in that state
+from before #97: the conflict test builds it with a commit made by hand on
+ho-release/0.1.0.
 """
 
 import pytest
@@ -51,8 +57,6 @@ class TestPromoteMergesIntoReleases:
         env = two_releases
         run, package = env['run'], env['package']
         helper = f'{package}/fix_helper.py'
-        _merged_patch(env, '0.1.0', '2-feature',
-                      'CREATE TABLE public.feature (id INT PRIMARY KEY);')
         _merged_patch(env, '0.0.1', '1-fix', 'CREATE TABLE public.fix (id INT PRIMARY KEY);',
                       {helper: '# written by hand\n'})
 
@@ -75,8 +79,14 @@ class TestPromoteMergesIntoReleases:
         env = two_releases
         run, package = env['run'], env['package']
         shared = f'{package}/shared.py'
-        # 0.1.0 and 0.0.1 write the same file differently
-        _merged_patch(env, '0.1.0', '4-mine', 'SELECT 1;', {shared: 'VALUE = "minor"\n'})
+        # 0.1.0 and 0.0.1 write the same file differently. 0.1.0 by hand: no
+        # merge into it while 0.0.1 is in preparation (#97), the state of a
+        # repository from before #97.
+        run(['git', 'checkout', 'ho-release/0.1.0'])
+        (env['project_dir'] / shared).write_text('VALUE = "minor"\n')
+        run(['git', 'add', shared])
+        run(['git', 'commit', '-q', '--no-verify', '-m', 'written on 0.1.0 before #97'])
+        run(['git', 'push', '-q', '--no-verify', 'origin', 'ho-release/0.1.0'])
         _merged_patch(env, '0.0.1', '5-theirs', 'SELECT 1;', {shared: 'VALUE = "patch"\n'})
         run(['git', 'fetch', '-q', 'origin'])
         before = {b: _sha(run, f'origin/{b}') for b in ('ho-prod', 'ho-release/0.1.0')}

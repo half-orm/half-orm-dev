@@ -69,7 +69,10 @@ def _remind_detached_patches(repo) -> None:
     'level',
     type=click.Choice(['patch', 'minor', 'major'], case_sensitive=False)
 )
-def release_create(level: str) -> None:
+@click.option(
+    '--force-unstage', is_flag=True, default=False,
+    help='Put the staged patches of the higher releases back to candidates')
+def release_create(level: str, force_unstage: bool) -> None:
     """
     Create a release and its integration branch.
 
@@ -77,7 +80,11 @@ def release_create(level: str) -> None:
     vX.Y.Z (0.0.0 when there is none): patch (1.3.5 → 1.3.6), minor
     (1.3.5 → 1.4.0) or major (1.3.5 → 2.0.0). There is therefore at most
     one release in preparation per level; a level that already has its
-    release is refused.
+    release is refused. So is a release below one that already has staged
+    patches: they were validated without it. With --force-unstage, they
+    are put back to candidates instead, to be merged again once the new
+    release is in production; not if that release has a release
+    candidate.
 
     Run from any branch. On ho-prod, it commits an empty
     .hop/releases/X.Y.Z-patches.toml, creates and pushes ho-release/X.Y.Z,
@@ -89,6 +96,7 @@ def release_create(level: str) -> None:
     Examples:
         $ half_orm dev release create patch
         $ half_orm dev release create minor
+        $ half_orm dev release create patch --force-unstage
     """
     # Normalize level to lowercase
     level = level.lower()
@@ -104,7 +112,7 @@ def release_create(level: str) -> None:
         click.echo()
 
         # Create new release with integration branch
-        result = release_mgr.create_release(level)
+        result = release_mgr.create_release(level, force_unstage=force_unstage)
 
         # Extract result info
         version = result['version']
@@ -255,7 +263,10 @@ def release_promote(target: str) -> None:
 
 @release.command('hotfix')
 @click.argument('version', type=str, required=False)
-def release_hotfix(version: Optional[str] = None) -> None:
+@click.option(
+    '--force-unstage', is_flag=True, default=False,
+    help='Put the staged patches of the releases in preparation back to candidates')
+def release_hotfix(version: Optional[str] = None, force_unstage: bool = False) -> None:
     """
     Reopen the production version for a hotfix.
 
@@ -267,6 +278,11 @@ def release_hotfix(version: Optional[str] = None) -> None:
     `release promote hotfix`.
 
     VERSION is ignored: the current production version is always reopened.
+
+    Refused while a release in preparation has staged patches: they were
+    validated without the hotfix, which reaches production before them.
+    With --force-unstage, they are put back to candidates instead; not if
+    that release has a release candidate.
 
     \b
     Example:
@@ -283,7 +299,7 @@ def release_hotfix(version: Optional[str] = None) -> None:
         click.echo()
 
         # Delegate to ReleaseManager (auto-detects version)
-        result = repo.release_manager.reopen_for_hotfix()
+        result = repo.release_manager.reopen_for_hotfix(force_unstage=force_unstage)
 
         # Display success message
         click.echo(f"✓ {utils.Color.green('Version reopened for hotfix successfully!')}")
