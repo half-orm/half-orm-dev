@@ -2047,8 +2047,9 @@ are then created and merged as usual, and the hotfix is published with
 <p>VERSION is ignored: the current production version is always reopened.</p>
 <p>Refused while a release in preparation has staged patches: they were
 validated without the hotfix, which reaches production before them.
---force-unstage, to put them back to candidates instead, is not
-available yet with a hotfix.</p>
+With --force-unstage, they are put back to candidates instead, in the
+same push (see release create); not if that release has a release
+candidate.</p>
 <p><strong>Example</strong></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-47-1" name="__codelineno-47-1" href="#__codelineno-47-1"></a>$ half_orm dev release hotfix
 </code></pre></div>

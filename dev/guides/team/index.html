@@ -1239,8 +1239,8 @@ release branch) is rebased without it; the others are left as they are. A
 rebased branch is updated with <code>git fetch</code> then <code>git reset --keep
 origin/&lt;branch&gt;</code>, followed by <code>patch apply</code>. If a commit of such a branch
 conflicts without the other patch in code you wrote, nothing is done.
-Not once 1.4.0 has a release candidate: promote it first. (<code>release hotfix</code>
-does not take <code>--force-unstage</code> yet.)</p>
+<code>release hotfix --force-unstage</code> does the same. Not once 1.4.0 has a
+release candidate: promote it first.</p>
 <h2 id="putting-a-patch-aside">Putting a patch aside<a class="headerlink" href="#putting-a-patch-aside" title="Permanent link">¶</a></h2>
 <p>A candidate that will not make it into the release is detached, and attached
 again later: see <a href="../detached-patches/">Detached patches</a>. At
