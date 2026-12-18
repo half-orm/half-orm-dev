@@ -1743,6 +1743,11 @@ class PatchManager:
             # Step 7: Check patch number available (via tag, with up-to-date state)
             self._check_patch_id_available(normalized_id)
 
+            if self._repo.state_is_shared:
+                # 2.1 (#94): one atomic push, nothing to roll back.
+                return self._create_patch_atomically(
+                    normalized_id, release_branch, release_version, description, before)
+
             # === LOCAL OPERATIONS ON HO-RELEASE (rollback on failure) ===
             modifications_started = True  # From here, rollback is needed on failure
 
@@ -1832,6 +1837,81 @@ class PatchManager:
             'on_branch': branch_name,
             'version': release_version,  # NEW: include release version
         }
+
+    def _create_patch_atomically(self, patch_id: str, release_branch: str, version: str,
+                                 description: Optional[str], before: Optional[str]) -> dict:
+        """Create a patch in one atomic push (#94).
+
+        Published together, or not at all:
+        - ho-state, with the patch added to the candidates of its release;
+        - the tag ho-patch/<number>, which must not exist on the origin: it
+          is the reservation of the number, and two developers taking the
+          same number cannot both get it;
+        - the branch ho-patch/<id>, from the release branch, with
+          Patches/<id>/README.md.
+
+        Nothing is checked out or committed before the origin has accepted
+        all of it: on a refusal, .hop/ is brought back to origin/ho-state and
+        the local tag is removed; the clone is as it was.
+        """
+        from half_orm_dev.git_transaction import GitTransactionError, PushRefusedError
+        number = patch_id.split('-')[0]
+        tag_name = f"ho-patch/{number}"
+        branch_name = f"ho-patch/{patch_id}"
+        hgit = self._repo.hgit
+        tx = self._repo.transaction()
+        release_head = tx.local_sha(release_branch)
+
+        self._add_patch_to_candidates(patch_id, version, before=before)
+        readme = os.path.relpath(
+            self.get_patch_directory_path(patch_id, "candidate") / "README.md", self._repo.base_dir)
+        message = f"[HOP] Create patch directory for {patch_id}"
+        if description:
+            message += f"\n\n{description}"
+        patch_commit = tx.commit(
+            release_head, message, {readme: tx.blob(patch_readme(patch_id, description))})
+
+        tag_created = False
+        try:
+            # An annotated tag, signed if the user's tags are: made by git
+            # tag, on the release head, and only published with the rest.
+            hgit.git_repo.git.tag(
+                '-a', '-m',
+                f"Patch {number}: {description}" if description else f"Patch {number} reserved",
+                tag_name, release_head)
+            tag_created = True
+            tx.create_tag(tag_name, hgit.git_repo.git.rev_parse(f'refs/tags/{tag_name}'))
+            tx.create(branch_name, patch_commit)
+            self._repo.hop_state.add_to(tx, f"patch create {patch_id} → {version}")
+            tx.publish(end_on=branch_name)
+        except (GitTransactionError, GitCommandError) as e:
+            self._repo.hop_state.refresh()
+            if tag_created:
+                hgit.git_repo.git.tag('-d', tag_name)
+            # Which ref the origin refused cannot be told from git's report:
+            # when the other push lands while ours is received, every ref
+            # of the atomic push is "atomic transaction failed". Nothing of
+            # ours was published, so a tag there now is someone else's.
+            if isinstance(e, PushRefusedError) and self._tag_on_origin(tag_name):
+                raise PatchManagerError(self._patch_number_taken_message(number)) from e
+            raise PatchManagerError(f"Patch {patch_id} not created: {e}") from e
+
+        return {
+            'patch_id': patch_id,
+            'branch_name': branch_name,
+            'patch_dir': self.get_patch_directory_path(patch_id, "candidate"),
+            'on_branch': branch_name,
+            'version': version,
+        }
+
+    def _tag_on_origin(self, tag_name: str) -> bool:
+        "Whether the origin has tag_name; fetched if it does."
+        hgit = self._repo.hgit
+        try:
+            hgit.fetch_tags()
+        except Exception:  # pylint: disable=broad-except
+            return False
+        return hgit.tag_exists(tag_name)
 
     def _get_release_branch_for_patch(self, patch_id: str, *args, **kwargs) -> str:
         """

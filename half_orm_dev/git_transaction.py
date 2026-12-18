@@ -60,7 +60,7 @@ class PushRefusedError(GitTransactionError):
 
 @dataclass
 class RefUpdate:
-    """A branch to create, update or delete.
+    """A branch (or, given as refs/tags/<name>, a tag) to create, update or delete.
 
     new: the commit the branch points to after the push, None to delete it.
     expected: the commit the origin must have, None if the branch must not
@@ -69,6 +69,15 @@ class RefUpdate:
     branch: str
     new: Optional[str]
     expected: Optional[str]
+
+    @property
+    def ref(self) -> str:
+        "The full name of the ref."
+        return self.branch if self.branch.startswith('refs/') else f'refs/heads/{self.branch}'
+
+    @property
+    def is_branch(self) -> bool:
+        return self.ref.startswith('refs/heads/')
 
 
 def git_version(runner=subprocess.run) -> Tuple[int, ...]:
@@ -251,6 +260,11 @@ class GitTransaction:
         "Create branch at new; it must not exist on the origin."
         self._add(RefUpdate(branch, new, None))
 
+    def create_tag(self, name: str, obj: str):
+        """Create the tag name at obj (a tag object or a commit); it must not
+        exist on the origin -- which makes it a reservation (#94)."""
+        self._add(RefUpdate(f'refs/tags/{name}', obj, None))
+
     def delete(self, branch: str, expected: Optional[str] = None):
         "Delete branch; the origin must have expected (default: its value at the last fetch)."
         if expected is None:
@@ -270,11 +284,9 @@ class GitTransaction:
     def _push(self):
         args = ['push', '--atomic', '--porcelain', self._remote]
         for update in self._updates.values():
-            ref = f'refs/heads/{update.branch}'
-            args.append(f'--force-with-lease={ref}:{update.expected or ""}')
+            args.append(f'--force-with-lease={update.ref}:{update.expected or ""}')
         for update in self._updates.values():
-            ref = f'refs/heads/{update.branch}'
-            args.append(f'{update.new}:{ref}' if update.new else f':{ref}')
+            args.append(f'{update.new}:{update.ref}' if update.new else f':{update.ref}')
         result = self._run(*args, check=False)
         if result.returncode == 0:
             return
@@ -321,8 +333,10 @@ class GitTransaction:
             self._run('checkout', '--quiet', '--detach')
         lines = ['start']
         for update in self._updates.values():
-            for ref in (f'refs/heads/{update.branch}',
-                        f'refs/remotes/{self._remote}/{update.branch}'):
+            refs = [update.ref]
+            if update.is_branch:
+                refs.append(f'refs/remotes/{self._remote}/{update.branch}')
+            for ref in refs:
                 if update.new:
                     lines.append(f'update {ref} {update.new}')
                 else:
@@ -330,7 +344,7 @@ class GitTransaction:
         lines += ['prepare', 'commit']
         self._run('update-ref', '--stdin', input='\n'.join(lines) + '\n')
         for update in self._updates.values():
-            if update.new and update.expected is None:
+            if update.new and update.expected is None and update.is_branch:
                 self._run('branch', '--quiet',
                           f'--set-upstream-to={self._remote}/{update.branch}',
                           update.branch, check=False)

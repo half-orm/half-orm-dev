@@ -60,6 +60,7 @@ def temp_repo():
     repo = Mock()
     repo.base_dir = temp_dir
     repo.releases_dir = str(releases_dir)
+    repo.state_is_shared = False  # before 2.1: .hop/ on every branch; since 2.1: e2e
     repo.devel = True
     repo.production = False
     repo.name = "test_database"

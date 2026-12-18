@@ -258,3 +258,43 @@ def test_the_version_of_git_is_read():
     class Out:
         stdout = 'git version 2.39.5 (Apple Git-154)\n'
     assert git_transaction.git_version(lambda *a, **k: Out()) == (2, 39, 5)
+
+
+# ── tags (#94) ───────────────────────────────────────────────────────────
+
+def test_a_tag_is_published_with_the_branches(two_clones):
+    origin, clones = two_clones
+    a = clones['a']
+    tx = GitTransaction(str(a))
+    main = tx.local_sha('main')
+    _git(a, 'tag', '-a', '-m', 'Patch 7 reserved', 'ho-patch/7', main)
+    tag = _sha(a, 'refs/tags/ho-patch/7')
+    tx.create_tag('ho-patch/7', tag)
+    tx.create('ho-patch/7-x', tx.commit(main, 'patch', {'P/README': tx.blob('x\n')}))
+    tx.publish()
+    assert _sha(origin, 'refs/tags/ho-patch/7') == tag
+    assert _sha(origin, 'refs/heads/ho-patch/7-x') is not None
+    assert _sha(a, 'refs/tags/ho-patch/7') == tag
+    # No remote-tracking ref, no upstream for a tag.
+    assert _sha(a, 'refs/remotes/origin/ho-patch/7') is None
+
+
+def test_a_tag_taken_by_another_clone_publishes_nothing(two_clones):
+    """The tag is the reservation of a number: the second clone to take it
+    publishes nothing at all, not even its branch."""
+    origin, clones = two_clones
+    a, b = clones['a'], clones['b']
+    _git(b, 'tag', '-a', '-m', 'taken', 'ho-patch/7')
+    _git(b, 'push', '-q', 'origin', 'ho-patch/7')
+
+    tx = GitTransaction(str(a))
+    main = tx.local_sha('main')
+    _git(a, 'tag', '-a', '-m', 'mine', 'ho-patch/7', main)
+    tx.create_tag('ho-patch/7', _sha(a, 'refs/tags/ho-patch/7'))
+    tx.create('ho-patch/7-x', tx.commit(main, 'patch', {'P/README': tx.blob('x\n')}))
+    with pytest.raises(PushRefusedError) as refused:
+        tx.publish()
+    assert any(ref == 'refs/tags/ho-patch/7' for ref, _ in refused.value.refused)
+    assert _sha(origin, 'refs/heads/ho-patch/7-x') is None
+    assert _sha(a, 'refs/heads/ho-patch/7-x') is None
+
