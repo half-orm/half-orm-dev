@@ -171,6 +171,7 @@ class TestAttachThawsTheBranch:
         assert run(['git', 'branch', '--list', 'ho-patch/9-atomic']).stdout == ''
         assert run(['git', 'status', '--porcelain']).stdout == ''
 
+        frozen = _sha(run, 'origin/ho-detached/9-atomic')
         hook.unlink()
         result = run(['half_orm', 'dev', 'release', 'attach-patch', '9-atomic', '--force'],
                      check=False)
@@ -182,6 +183,10 @@ class TestAttachThawsTheBranch:
         heads = _remote_heads(run)
         assert 'refs/heads/ho-patch/9-atomic' in heads
         assert 'refs/heads/ho-detached/9-atomic' not in heads
+        # It holds no merged patch: not rebased, the release merged into it.
+        assert 'rebased' not in result.stdout
+        assert _sha(run, 'origin/ho-patch/9-atomic^1') == frozen
+        assert _sha(run, 'origin/ho-patch/9-atomic^2') == _sha(run, 'origin/ho-release/0.1.0')
         assert _tree(run, 'origin/ho-release/0.1.0', 'Patches/9-atomic') == [
             'Patches/9-atomic/01_t.sql', 'Patches/9-atomic/README.md']
         assert _tree(run, 'origin/ho-release/0.1.0', 'Patches/detached/9-atomic') == []

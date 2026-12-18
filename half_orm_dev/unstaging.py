@@ -17,10 +17,11 @@ it goes in the transaction of the command, published in one push:
 - a patch branch of X (put back to candidate, or candidate already) that
   holds no commit of an un-staged patch is left as it is. One that holds
   such a commit (anchored after a staging, or a merge of the release branch
-  that brought one in) is rebased on the reset release branch: its own
-  commits -- its first-parent line from its tip down to its tag
-  ho-patch/<number>, set by patch create where the branch starts, without
-  the merges -- are replayed one by one. A conflict in generated code takes
+  that brought one in) is rebased: its own commits -- its first-parent
+  line from its tip down to its tag ho-patch/<number>, set by patch create
+  where the branch starts, without the merges -- are replayed one by one
+  on the last commit of the reset release branch that the tag also holds
+  (the reset point, or the tag itself if the branch starts before it). A conflict in generated code takes
   the side of the patch (`patch apply` regenerates it, `patch merge`
   requires it); a conflict in hand-written code publishes nothing;
 - each branch rewritten or renamed is recorded in rewrites.toml (ho-state),
@@ -108,7 +109,7 @@ class Unstaging:
                     f"ho-staged/{patch_id} is not on the origin: the staged patch "
                     f"{patch_id} of {version} cannot be put back to candidates.")
             tips[patch_id] = tip
-            firsts[patch_id] = self._own_commits(patch_id, f'ho-staged/{patch_id}', tip)[0]
+            firsts[patch_id] = own_commits(tx, patch_id, f'ho-staged/{patch_id}', tip)[0]
         reset = self._reset_point(release_branch, head, list(firsts.values()))
         self.resets[version] = (head, self._keep_patches(version, head, reset, staged))
 
@@ -166,50 +167,18 @@ class Unstaging:
             reset, f"[HOP] Un-stage {', '.join(staged)} from %{version}: "
                    f"keep the detached and attached patches", changes) or reset
 
-    def _own_commits(self, patch_id: str, name: str, tip: str) -> List[str]:
-        """The own commits of a patch branch, oldest first: its first-parent
-        line from its tip down to its tag ho-patch/<number>, set by patch
-        create on the commit the branch starts from, without the merges."""
-        tx = self._tx
-        number = patch_id.split('-')[0]
-        anchor = tx._sha(f'refs/tags/ho-patch/{number}')
-        if anchor is None or not tx.is_ancestor(anchor, tip):
-            raise UnstageError(
-                f"{name}: its tag ho-patch/{number}, where the branch starts, is "
-                f"missing: cannot tell its own commits.")
-        own = tx._out('rev-list', '--first-parent', '--no-merges', '--reverse',
-                      tip, f'^{anchor}').split()
-        if not own:
-            raise UnstageError(f"{name} has no commit of its own above its tag ho-patch/{number}.")
-        return own
-
     def _rebase(self, patch_id: str, name: str, tip: str, onto: str) -> str:
-        "The own commits of the branch replayed on onto (see the module)."
-        tx = self._tx
-        new = onto
-        for commit in self._own_commits(patch_id, name, tip):
-            try:
-                new = tx.cherry_pick(commit, new, self._resolve)
-            except CherryPickConflictError as e:
-                raise UnstageError(
-                    f"{name} cannot be rebased: it holds a commit of another patch "
-                    f"put back to candidates, and its commit {commit[:12]} conflicts "
-                    f"without it in: {', '.join(e.paths)}.\n"
-                    f"Nothing was changed. Its developer can take that dependency "
-                    f"out of {name}, or the patch it depends on can be kept staged "
-                    f"by not opening the release below it.") from e
-        return new
-
-    def _resolve(self, path: str, stages):
-        """A conflict in a file the generator writes whole takes the side of
-        the patch; anything else is the developers' code: give up."""
-        package = f"{self._repo.name}/"
-        generated = path.startswith(package) and (
-            os.path.basename(path) in ('ho_baseclasses.py', 'ho_typeddicts.py')
-            or path.endswith('/__init__.py'))
-        if not generated:
-            raise CherryPickConflictError('', [path])
-        return stages.get(3) or stages.get(2)
+        "The own commits of the branch replayed without the patches un-staged (see the module)."
+        try:
+            return rebase_own_commits(self._repo, self._tx, patch_id, name, tip, onto)
+        except CherryPickConflictError as e:
+            raise UnstageError(
+                f"{name} cannot be rebased: it holds a commit of another patch "
+                f"put back to candidates, and its commit {e.commit[:12]} conflicts "
+                f"without it in: {', '.join(e.paths)}.\n"
+                f"Nothing was changed. Its developer can take that dependency "
+                f"out of {name}, or the patch it depends on can be kept staged "
+                f"by not opening the release below it.") from e
 
     def _check_local_branches(self) -> None:
         """A branch rewritten or removed here must not hold local commits
@@ -245,20 +214,11 @@ class Unstaging:
             release_file = ReleaseFile(version, self._releases_dir)
             for patch_id in staged:
                 release_file.move_to_candidate(patch_id)
-        path = os.path.join(self._repo.base_dir, '.hop', REWRITES)
-        records = {}
-        if os.path.exists(path):
-            with open(path, 'rb') as file_:
-                records = tomllib.load(file_)
-        when = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
-        for move in self.moves:
-            if move.old_name == move.name and move.old == move.new:
-                continue
-            records[move.name] = {
-                'from': move.old_name, 'old': move.old, 'new': move.new,
-                'by': self._command, 'when': when}
-        with open(path, 'wb') as file_:
-            tomli_w.dump(records, file_)
+        record_rewrites(
+            self._repo.base_dir,
+            [(m.name, m.old_name, m.old, m.new) for m in self.moves
+             if not (m.old_name == m.name and m.old == m.new)],
+            self._command)
 
     # ── reporting ────────────────────────────────────────────────────────
 
@@ -281,6 +241,105 @@ class Unstaging:
         lines.append("They are merged again once the new release is in production.")
         return '\n'.join(lines)
 
+
+
+# ── shared with release attach-patch ─────────────────────────────────────
+
+def own_commits(tx, patch_id: str, name: str, tip: str) -> List[str]:
+    """The own commits of a patch branch, oldest first: its first-parent
+    line from its tip down to its tag ho-patch/<number>, set by patch
+    create on the commit the branch starts from, without the merges.
+
+    Raises:
+        UnstageError: the tag is missing, or the branch has no commit above it.
+    """
+    number = patch_id.split('-')[0]
+    anchor = tx._sha(f'refs/tags/ho-patch/{number}')
+    if anchor is None or not tx.is_ancestor(anchor, tip):
+        raise UnstageError(
+            f"{name}: its tag ho-patch/{number}, where the branch starts, is "
+            f"missing: cannot tell its own commits.")
+    own = tx._out('rev-list', '--first-parent', '--no-merges', '--reverse',
+                  tip, f'^{anchor}').split()
+    if not own:
+        raise UnstageError(f"{name} has no commit of its own above its tag ho-patch/{number}.")
+    return own
+
+
+def resolve_generated(repo):
+    """The resolve of GitTransaction.cherry_pick for a rebase: a conflict in
+    a file the generator writes whole takes the side of the patch (`patch
+    apply` regenerates it, `patch merge` requires it); anything else is the
+    developers' code: give up."""
+    package = f"{repo.name}/"
+
+    def resolve(path, stages):
+        generated = path.startswith(package) and (
+            os.path.basename(path) in ('ho_baseclasses.py', 'ho_typeddicts.py')
+            or path.endswith('/__init__.py'))
+        if not generated:
+            raise CherryPickConflictError('', [path])
+        return stages.get(3) or stages.get(2)
+    return resolve
+
+
+def rebase_own_commits(repo, tx, patch_id: str, name: str, tip: str, onto: str) -> str:
+    """The own commits of a patch branch replayed, without the merges, on
+    the last commit of onto that its tag ho-patch/<number> also holds: free
+    of what onto does not hold, and below the tag, so that the own commits
+    of the result are still told by the tag.
+
+    Raises:
+        CherryPickConflictError: a conflict in hand-written code (its
+            commit: the commit of the branch replayed).
+        UnstageError: see own_commits.
+    """
+    own = own_commits(tx, patch_id, name, tip)
+    anchor = tx._sha(f"refs/tags/ho-patch/{patch_id.split('-')[0]}")
+    new = tx._out('merge-base', anchor, onto)
+    resolve = resolve_generated(repo)
+    for commit in own:
+        try:
+            new = tx.cherry_pick(commit, new, resolve)
+        except CherryPickConflictError as e:
+            raise CherryPickConflictError(commit, e.paths) from e
+    return new
+
+
+def merged_patches(tx, base_dir) -> List[tuple]:
+    """[(patch_id, tip)] of the patches merged into a release: staged
+    (ho-staged/<id> on the origin), or put back to candidates by an
+    un-staging (the tip of ho-staged/<id> it recorded)."""
+    found = []
+    prefix = f'refs/remotes/{tx._remote}/ho-staged/'
+    for line in tx._out('for-each-ref', '--format=%(refname) %(objectname)',
+                        prefix).splitlines():
+        ref, sha = line.split()
+        found.append((ref[len(prefix):], sha))
+    path = os.path.join(base_dir, '.hop', REWRITES)
+    if os.path.exists(path):
+        with open(path, 'rb') as file_:
+            records = tomllib.load(file_)
+        for record in records.values():
+            source = record.get('from', '')
+            if source.startswith('ho-staged/') and record.get('old'):
+                found.append((source[len('ho-staged/'):], record['old']))
+    return found
+
+
+def record_rewrites(base_dir, moves: List[tuple], command: str) -> None:
+    """Record in rewrites.toml (.hop/) each branch rewritten or renamed,
+    [(name, from, old, new)], for the clones of its owner to follow."""
+    path = os.path.join(base_dir, '.hop', REWRITES)
+    records = {}
+    if os.path.exists(path):
+        with open(path, 'rb') as file_:
+            records = tomllib.load(file_)
+    when = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    for name, source, old, new in moves:
+        records[name] = {'from': source, 'old': old, 'new': new, 'by': command, 'when': when}
+    with open(path, 'wb') as file_:
+        tomli_w.dump(records, file_)
 
 
 # ── the owners' clones (#97, step 3) ─────────────────────────────────────

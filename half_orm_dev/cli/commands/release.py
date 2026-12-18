@@ -473,6 +473,12 @@ def release_attach_patch(patch_id: str, force: bool) -> None:
         click.echo(f"  Status: candidate")
         click.echo(f"  Directory: {result['patch_path']}")
         click.echo(f"  Branch: {result.get('branch')}")
+        if result.get('rebased_without'):
+            click.echo(
+                f"  Branch rebased without {', '.join(result['rebased_without'])}: "
+                f"merged into a release, not into ho-release/{version}.\n"
+                f"  Its clones follow at their next half_orm dev command that changes "
+                f"the origin; then `half_orm dev patch apply`, and commit what it changes.")
         merge = result.get('merge') or {}
         if merge.get('status') == 'conflict':
             click.echo(f"⚠️  {utils.Color.red(merge['message'])}", err=True)

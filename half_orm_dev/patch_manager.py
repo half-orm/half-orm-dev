@@ -3172,17 +3172,43 @@ class PatchManager:
           release's at Patches/<id>. A conflict leaves the merge to the
           developer: the branch is renamed as it is, and the patch attached.
 
+        A frozen branch can hold a patch merged into a release that this
+        release does not hold: one put back to candidates since (#97), or
+        one staged in the release it was detached from. Merged as it is, it
+        would bring that patch in unmerged. Such a branch is rebased first:
+        its own commits replayed without the merges (cf. unstaging), on the
+        last commit of the release that its tag ho-patch/<number> holds;
+        recorded in rewrites.toml for the clones of its owner. A conflict in
+        hand-written code: nothing is published.
+
         Refused (someone pushed meanwhile): .hop/ is brought back to
         origin/ho-state; nothing was published, nothing changed locally.
         """
-        from half_orm_dev.git_transaction import GitTransactionError, LocalUpdateError
+        from half_orm_dev.git_transaction import (
+            CherryPickConflictError, GitTransactionError, LocalUpdateError)
+        from half_orm_dev.unstaging import UnstageError, rebase_own_commits, record_rewrites
         release_branch = f"ho-release/{version}"
         patch_branch = f"{PATCH_BRANCH_PREFIX}{patch_id}"
         tx = self._repo.transaction()
         release_head = tx.local_sha(release_branch)
         if release_head is None:
             raise PatchManagerError(f"{release_branch} does not exist in this clone.")
-        tip = tx.local_sha(branch) or tx.remote_sha(branch)
+        tip = frozen = tx.local_sha(branch) or tx.remote_sha(branch)
+        foreign = self._foreign_patches(tx, patch_id, tip, release_head)
+        if foreign:
+            try:
+                tip = rebase_own_commits(self._repo, tx, patch_id, branch, tip, release_head)
+            except CherryPickConflictError as e:
+                raise PatchManagerError(
+                    f"Patch {patch_id} not attached (nothing was published): {branch} "
+                    f"holds {', '.join(foreign)}, merged into a release but not into "
+                    f"{release_branch}, and its commit {e.commit[:12]} conflicts "
+                    f"without it in: {', '.join(e.paths)}.\n"
+                    f"Take that dependency out of the patch, or attach it once "
+                    f"{', '.join(foreign)} {'is' if len(foreign) == 1 else 'are'} "
+                    f"merged into {release_branch}.") from e
+            except UnstageError as e:
+                raise PatchManagerError(f"Patch {patch_id} not attached: {e}") from e
         root = f"Patches/{patch_id}"
         # compat(2.0.0a7, #66): Patches/orphaned/<id> on a branch frozen
         # before 2.0.0a7.
@@ -3207,6 +3233,9 @@ class PatchManager:
             tx, tip, release_commit, patch_id, version, root, sources)
 
         release_file.add_patch(patch_id)
+        if new_tip != frozen and foreign:
+            record_rewrites(self._repo.base_dir, [(patch_branch, branch, frozen, new_tip)],
+                            f"release attach-patch {patch_id}")
         try:
             if release_commit != release_head:
                 tx.update(release_branch, release_commit)
@@ -3215,7 +3244,7 @@ class PatchManager:
                 if tx.remote_sha(branch):
                     tx.delete(branch)
                 tx.create(patch_branch, new_tip)
-            elif new_tip != tip:
+            elif new_tip != frozen:
                 tx.update(patch_branch, new_tip)
             tx.publish(end_on=release_branch)
         except LocalUpdateError as e:
@@ -3240,7 +3269,27 @@ class PatchManager:
             'patch_path': str(self._schema_patches_dir / patch_id),
             'branch': patch_branch,
             'merge': merge,
+            'rebased_without': foreign,
         }
+
+    def _foreign_patches(self, tx, patch_id: str, tip: str, release_head: str) -> List[str]:
+        """The patches merged into a release (staged, or put back to
+        candidates since) that the branch at tip holds and release_head does
+        not: holding a patch is holding its first own commit. A merged patch
+        whose own commits cannot be told (no tag ho-patch/<number>) is left
+        out."""
+        from half_orm_dev.unstaging import UnstageError, merged_patches, own_commits
+        foreign = []
+        for other, other_tip in merged_patches(tx, self._repo.base_dir):
+            if other == patch_id or other in foreign:
+                continue
+            try:
+                first = own_commits(tx, other, f'ho-staged/{other}', other_tip)[0]
+            except UnstageError:
+                continue
+            if tx.is_ancestor(first, tip) and not tx.is_ancestor(first, release_head):
+                foreign.append(other)
+        return foreign
 
     @staticmethod
     def _directory_back_to_root(tx, commit: str, root: str, sources: List[str]) -> dict:

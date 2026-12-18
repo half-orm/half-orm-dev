@@ -338,3 +338,104 @@ def test_the_owners_commits_that_conflict_refuse_the_command(project_with_releas
     assert _origin_sha(env, 'refs/heads/ho-release/1.0.0') is None
     # The owner's branch is kept as it was.
     assert run(['git', 'rev-parse', 'ho-patch/3-after']).stdout.strip() == mine
+
+
+# ── release attach-patch: a frozen branch holding a merged patch ─────────
+
+def _detached_after_staging(env, first_code=None, frozen_code=None):
+    """4-frozen created after 1-first was staged in 0.1.0 (it holds it),
+    then detached: its branch ho-detached/4-frozen is frozen."""
+    run = env['run']
+    run(['git', 'fetch', '-q'])
+    _patch(env, '1-first', merge=True, code=first_code)
+    _patch(env, '4-frozen', code=frozen_code)
+    run(['git', 'checkout', 'ho-patch/4-frozen'])
+    detached = run(['half_orm', 'dev', 'patch', 'detach', '--force'], check=False)
+    assert detached.returncode == 0, detached.stdout + detached.stderr
+    run(['git', 'checkout', 'ho-prod'])
+    env['frozen'] = _origin_sha(env, 'refs/heads/ho-detached/4-frozen')
+    env['first'] = _origin_sha(env, 'refs/heads/ho-staged/1-first')
+    assert _is_ancestor(env, env['first'], env['frozen'])
+    return env
+
+
+def _attach(env, version):
+    env['run'](['git', 'checkout', f'ho-release/{version}'])
+    return env['run'](['half_orm', 'dev', 'release', 'attach-patch', '4-frozen', '--force'],
+                      check=False)
+
+
+def _assert_rebased_without_first(env, version):
+    tip = _origin_sha(env, 'refs/heads/ho-patch/4-frozen')
+    assert tip is not None
+    assert _origin_sha(env, 'refs/heads/ho-detached/4-frozen') is None
+    assert not _is_ancestor(env, env['first'], tip)
+    for path in ('Patches/1-first/01_table.sql', 'Patches/staged/1-first/01_table.sql'):
+        assert not _origin_has(env, tip, path), path
+    assert _origin_has(env, tip, 'Patches/4-frozen/01_table.sql')
+    assert not _origin_has(env, tip, 'Patches/detached/4-frozen/01_table.sql')
+    assert _is_ancestor(env, _origin_sha(env, f'refs/heads/ho-release/{version}'), tip)
+    # Recorded for the clones of its owner.
+    records = tomllib.loads(env['run'](['git', 'show', 'origin/ho-state:rewrites.toml']).stdout)
+    record = records['ho-patch/4-frozen']
+    assert (record['from'], record['old'], record['new']) == (
+        'ho-detached/4-frozen', env['frozen'], tip)
+    return tip
+
+
+def test_attach_rebases_a_frozen_branch_without_a_patch_put_back(project_with_release):
+    """1-first is put back to candidates while 4-frozen is detached: attached
+    as it is, 4-frozen would bring 1-first back into 0.1.0 unmerged."""
+    env = _detached_after_staging(project_with_release)
+    assert _force_unstage(env).returncode == 0
+    assert _toml(env, '0.1.0')['1-first'] == {'status': 'candidate'}
+
+    result = _attach(env, '0.1.0')
+
+    output = result.stdout + result.stderr
+    assert result.returncode == 0, output
+    assert 'Branch rebased without 1-first' in output, output
+    _assert_rebased_without_first(env, '0.1.0')
+    run = env['run']
+    run(['git', 'checkout', 'ho-patch/4-frozen'])
+    applied = run(['half_orm', 'dev', 'patch', 'apply'], check=False)
+    assert applied.returncode == 0, applied.stdout + applied.stderr
+
+
+def test_attach_to_another_release_rebases_without_its_staged_patch(project_with_release):
+    """1-first is still staged in 0.1.0; 4-frozen is attached to 1.0.0,
+    which does not hold it."""
+    env = _detached_after_staging(project_with_release)
+    created = env['run'](['half_orm', 'dev', 'release', 'create', 'major'], check=False)
+    assert created.returncode == 0, created.stdout + created.stderr
+
+    result = _attach(env, '1.0.0')
+
+    output = result.stdout + result.stderr
+    assert result.returncode == 0, output
+    assert 'Branch rebased without 1-first' in output, output
+    _assert_rebased_without_first(env, '1.0.0')
+    assert _toml(env, '0.1.0')['1-first']['status'] == 'staged'
+
+
+def test_attach_that_conflicts_without_the_patch_publishes_nothing(project_with_release):
+    env = project_with_release
+    shared = f"{env['db_name']}/shared.py"
+    _detached_after_staging(env, first_code={shared: 'VALUE = "first"\n'},
+                            frozen_code={shared: 'VALUE = "frozen"\n'})
+    assert _force_unstage(env).returncode == 0
+    tips = {name: _origin_sha(env, f'refs/heads/{name}') for name in
+            ('ho-detached/4-frozen', 'ho-release/0.1.0', 'ho-state')}
+
+    result = _attach(env, '0.1.0')
+
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, output
+    assert 'not attached (nothing was published)' in output, output
+    assert shared in output, output
+    assert 'Traceback' not in output, output
+    for name, sha in tips.items():
+        assert _origin_sha(env, f'refs/heads/{name}') == sha, name
+    assert _origin_sha(env, 'refs/heads/ho-patch/4-frozen') is None
+    assert run_cmd(['git', 'status', '--porcelain'],
+                   cwd=env['project_dir'] / '.hop').stdout.strip() == ''
