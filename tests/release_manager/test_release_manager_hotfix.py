@@ -195,7 +195,7 @@ class TestPromoteToHotfix:
         mock_repo.hgit = mock_hgit
 
         release_mgr = ReleaseManager(mock_repo)
-        release_mgr._apply_release_patches = Mock()
+        release_mgr.context._apply_release_patches = Mock()
 
         return release_mgr, releases_dir, mock_hgit
 
@@ -270,7 +270,7 @@ class TestPromoteToHotfix:
 
         release_mgr.promote_to_hotfix()
 
-        release_mgr._apply_release_patches.assert_called_once_with("1.3.5", hotfix=True)
+        release_mgr.context._apply_release_patches.assert_called_once_with("1.3.5", hotfix=True)
 
     def test_promote_prod_ignores_the_hotfix_in_progress(self, release_manager_hotfix_ready):
         """With 1.3.5 reopened and 1.4.0 in preparation, promote prod promotes 1.4.0."""
@@ -278,9 +278,9 @@ class TestPromoteToHotfix:
         from half_orm_dev.release_file import ReleaseFile
         ReleaseFile("1.4.0", releases_dir).create_empty()
 
-        assert release_mgr._detect_version_to_promote('prod') == "1.4.0"
-        assert release_mgr._detect_version_to_promote('rc') == "1.4.0"
-        assert release_mgr._detect_version_to_promote('hotfix') == "1.3.5"
+        assert release_mgr.promotion._detect_version_to_promote('prod') == "1.4.0"
+        assert release_mgr.promotion._detect_version_to_promote('rc') == "1.4.0"
+        assert release_mgr.promotion._detect_version_to_promote('hotfix') == "1.3.5"
 
 
 class TestDetermineHotfixNumber:
@@ -316,7 +316,7 @@ class TestDetermineHotfixNumber:
         # No hotfix tags
         mock_hgit.list_tags.return_value = ["v1.3.5", "v1.3.4"]
 
-        hotfix_num = release_mgr._get_latest_label_number("1.3.5", "post")
+        hotfix_num = release_mgr.promotion._get_latest_label_number("1.3.5", "post")
 
         assert hotfix_num == 1
 
@@ -327,7 +327,7 @@ class TestDetermineHotfixNumber:
         mock_hgit.list_tags.return_value = ["v1.3.5", "v1.3.5.post1"]
         (mock_repo.releases_dir / "1.3.5.post1.txt").touch()
 
-        hotfix_num = release_mgr._get_latest_label_number("1.3.5", "post")
+        hotfix_num = release_mgr.promotion._get_latest_label_number("1.3.5", "post")
 
         assert hotfix_num == 2
 
@@ -343,7 +343,7 @@ class TestDetermineHotfixNumber:
         ]
         (mock_repo.releases_dir / "1.3.5.post3.txt").touch()
 
-        hotfix_num = release_mgr._get_latest_label_number("1.3.5", "post")
+        hotfix_num = release_mgr.promotion._get_latest_label_number("1.3.5", "post")
 
         assert hotfix_num == 4
 
@@ -356,7 +356,7 @@ class TestDetermineHotfixNumber:
         (mock_repo.releases_dir / "1.4.0.post1.txt").touch()
         (mock_repo.releases_dir / "1.3.5.txt").touch()
 
-        hotfix_num = release_mgr._get_latest_label_number("1.3.5", "post")
+        hotfix_num = release_mgr.promotion._get_latest_label_number("1.3.5", "post")
 
         # Should return 1 (other versions ignored)
         assert hotfix_num == 1
@@ -367,7 +367,7 @@ class TestDetermineHotfixNumber:
 
         _ = [(mock_repo.releases_dir / f"1.3.5.post{i}.txt").touch() for i in range(1, 15)]
 
-        hotfix_num = release_mgr._get_latest_label_number("1.3.5", "post")
+        hotfix_num = release_mgr.promotion._get_latest_label_number("1.3.5", "post")
 
         assert hotfix_num == 15
 
@@ -380,7 +380,7 @@ class TestDetermineHotfixNumber:
         (mock_repo.releases_dir / "1.3.5-rc2.txt").touch()
         (mock_repo.releases_dir / "1.3.4.txt").touch()
 
-        hotfix_num = release_mgr._get_latest_label_number("1.3.5", "post")
+        hotfix_num = release_mgr.promotion._get_latest_label_number("1.3.5", "post")
 
         # Should return 1 (no hotfixes found)
         assert hotfix_num == 1
@@ -401,7 +401,7 @@ class TestDetermineHotfixNumber:
         (mock_repo.releases_dir / "1.3.5.post1.txt").touch()
         (mock_repo.releases_dir / "1.3.5.post2.txt").touch()
         (mock_repo.releases_dir / "1.4.0.post1.txt").touch()
-        assert release_mgr._get_latest_label_number("1.3.5", "post") == 3
+        assert release_mgr.promotion._get_latest_label_number("1.3.5", "post") == 3
 
         # Mock different tag list for 1.4.0
         mock_hgit.list_tags.return_value = [
@@ -411,10 +411,10 @@ class TestDetermineHotfixNumber:
         ]
 
         # Check 1.4.0 → should be 2
-        assert release_mgr._get_latest_label_number("1.4.0", "post") == 2
+        assert release_mgr.promotion._get_latest_label_number("1.4.0", "post") == 2
 
         # Check new version → should be 1
-        assert release_mgr._get_latest_label_number("1.5.0", "post") == 1
+        assert release_mgr.promotion._get_latest_label_number("1.5.0", "post") == 1
 
 
 class TestHotfixTomlFile:

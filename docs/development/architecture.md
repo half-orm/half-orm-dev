@@ -17,7 +17,9 @@ half_orm_dev/
 ├── hgit.py               # HGit: Git operations, locks, mirror detection
 ├── git_transaction.py    # GitTransaction: commits off the working tree, one atomic push
 ├── patch_manager.py      # PatchManager: patch create/apply/merge/detach/attach
-├── release_manager.py    # ReleaseManager: releases, promotion
+├── release_manager.py    # ReleaseManager: releases (create, hotfix, apply); calls the four below
+├── promotion.py          # Promotion: promote rc, prod, hotfix
+├── prod_merge.py         # ProdMerge: ho-prod into the releases in preparation, quick-fix
 ├── release_context.py    # ReleaseContext: release files, production version, replay of the patches
 ├── production.py         # Production: upgrade, rollback, staging server
 ├── release_file.py       # ReleaseFile: X.Y.Z-patches.toml
@@ -139,8 +141,8 @@ origin, and:
 - **`create_release(level)`**: next version from the latest `vX.Y.Z` tag,
   empty TOML file committed on `ho-prod` and synced, branch
   `ho-release/X.Y.Z` created and pushed.
-- **`_promote('rc' | 'prod' | 'hotfix')`**: version to promote (the
-  smallest TOML file above production; for a hotfix, the production version
+- **`_promote('rc' | 'prod' | 'hotfix')`** (`Promotion`): version to promote
+  (the smallest TOML file above production; for a hotfix, the production version
   reopened), candidates detached (prod) or refused (hotfix), validation on
   `ho-promote/X.Y.Z-<target>` (restore + `_apply_release_patches()`, version
   recorded in `half_orm_meta`), then RC snapshot and tag `vX.Y.Z-rcN`, or,

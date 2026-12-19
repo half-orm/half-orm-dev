@@ -269,7 +269,7 @@ class TestApplyReleasePatches:
         repo.model = Mock()
 
         # Execute
-        rel_mgr._apply_release_patches("0.1.0")
+        rel_mgr.context._apply_release_patches("0.1.0")
 
         # Verify restore was called first
         repo.restore_database_from_schema.assert_called_once()
@@ -312,7 +312,7 @@ class TestApplyReleasePatches:
         repo.model = Mock()
 
         # Execute
-        rel_mgr._apply_release_patches("0.1.0")
+        rel_mgr.context._apply_release_patches("0.1.0")
 
         # Verify order
         assert call_order[0] == 'restore'
@@ -330,7 +330,7 @@ class TestApplyReleasePatches:
         repo.model = Mock()
 
         # Execute
-        rel_mgr._apply_release_patches("0.1.0")
+        rel_mgr.context._apply_release_patches("0.1.0")
 
         # Verify only TOML patches applied
         apply_calls = mock_patch_manager.apply_patch_files.call_args_list
@@ -354,7 +354,7 @@ class TestApplyReleasePatches:
         repo.model = Mock()
 
         # Execute
-        rel_mgr._apply_release_patches("0.1.0")
+        rel_mgr.context._apply_release_patches("0.1.0")
 
         # Verify only RC patches applied
         apply_calls = mock_patch_manager.apply_patch_files.call_args_list
@@ -383,7 +383,7 @@ class TestApplyReleasePatches:
         repo.model = Mock()
 
         # Execute
-        rel_mgr._apply_release_patches("0.1.0")
+        rel_mgr.context._apply_release_patches("0.1.0")
 
         # Verify RC files applied in correct order
         apply_calls = mock_patch_manager.apply_patch_files.call_args_list
@@ -404,7 +404,7 @@ class TestApplyReleasePatches:
         repo.model = Mock()
 
         # Execute
-        rel_mgr._apply_release_patches("0.1.0")
+        rel_mgr.context._apply_release_patches("0.1.0")
 
         # Verify patches applied
         apply_calls = mock_patch_manager.apply_patch_files.call_args_list
@@ -424,7 +424,7 @@ class TestApplyReleasePatches:
         repo.model = Mock()
 
         # Execute
-        rel_mgr._apply_release_patches("0.1.0")
+        rel_mgr.context._apply_release_patches("0.1.0")
 
         # Verify restore was still called
         repo.restore_database_from_schema.assert_called_once()

@@ -38,7 +38,7 @@ def test_old_branches_go_locally_too(mgr):
         'ho-prod-0.9.9', 'ho-prod-1.0.0', 'ho-prod-1.0.1',
         'ho-prod-1.0.2', 'ho-prod-1.0.3']
 
-    deleted = mgr._cleanup_old_prod_branches('1.0.3')
+    deleted = mgr.promotion._cleanup_old_prod_branches('1.0.3')
 
     hgit.delete_remote_branch.assert_called_once_with('ho-prod-1.0.0')
     # Copies left behind by earlier promotions go as well.
@@ -54,7 +54,7 @@ def test_versions_compared_as_versions(mgr):
     hgit.get_local_branches.return_value = [
         'ho-prod-1.0.9', 'ho-prod-1.0.10', 'ho-prod-1.0.11', 'ho-prod-1.0.12']
 
-    mgr._cleanup_old_prod_branches('1.0.12')
+    mgr.promotion._cleanup_old_prod_branches('1.0.12')
 
     assert _deleted_locally(hgit) == ['ho-prod-1.0.9']
 
@@ -65,6 +65,6 @@ def test_nothing_beyond_the_window(mgr):
         'origin/ho-prod-1.0.0', 'origin/ho-prod-1.0.1', 'origin/ho-prod-1.0.2']
     hgit.get_local_branches.return_value = ['ho-prod-1.0.0']
 
-    assert mgr._cleanup_old_prod_branches('1.0.2') == []
+    assert mgr.promotion._cleanup_old_prod_branches('1.0.2') == []
     hgit.delete_remote_branch.assert_not_called()
     hgit.delete_branch.assert_not_called()

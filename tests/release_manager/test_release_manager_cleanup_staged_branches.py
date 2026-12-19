@@ -136,7 +136,7 @@ class TestCleanupLeftoverPatchBranches:
         tx.local_sha.side_effect = lambda b: 'sha' if b in local else None
         tx.remote_sha.side_effect = lambda b: 'sha' if b in on_origin else None
 
-        ended = mgr._promote_publish(
+        ended = mgr.promotion._promote_publish(
             'v0.2.0', 'Production release', 'prod', 'ho-release/0.2.0', [], '0.2.0')
 
         assert [c.args[0] for c in tx.delete.call_args_list] == [

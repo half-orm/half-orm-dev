@@ -4,14 +4,14 @@ from unittest.mock import Mock
 
 import pytest
 
-from half_orm_dev.release_manager import ReleaseManager
+from half_orm_dev.prod_merge import ProdMerge
 
 
 @pytest.fixture
 def manager():
     repo = Mock()
     repo.name = 'blog'
-    manager = ReleaseManager.__new__(ReleaseManager)
+    manager = ProdMerge.__new__(ProdMerge)
     manager._repo = repo
     return manager
 

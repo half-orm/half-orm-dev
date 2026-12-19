@@ -7,7 +7,7 @@ from unittest.mock import Mock
 
 from git.exc import GitCommandError
 
-from half_orm_dev.release_manager import ReleaseManager
+from half_orm_dev.prod_merge import ProdMerge
 
 
 def _manager(conflicted, on_ho_prod):
@@ -21,7 +21,7 @@ def _manager(conflicted, on_ho_prod):
     repo = Mock()
     repo.name = 'blog'
     repo.hgit._HGit__git_repo.git = git
-    manager = ReleaseManager.__new__(ReleaseManager)
+    manager = ProdMerge.__new__(ProdMerge)
     manager._repo = repo
     return manager, git
 
