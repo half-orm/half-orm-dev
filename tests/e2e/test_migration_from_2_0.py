@@ -102,11 +102,12 @@ def test_project_of_2_0_migrates_to_ho_state(project_of_2_0):
     unpushed = run(['git', 'rev-parse', 'HEAD']).stdout.strip()
 
     migrated = run(['half_orm', 'dev', 'migrate'], input_text='yes\n')
-    # The 2.1.0-a1 note is printed under its own version, before the
+    # The 2.1.0-a1 note is announced under its own version, before the
     # prompt; nothing claims .hop/ was copied to the branches (#96).
     out = migrated.stdout
-    assert '━━━ half-orm-dev 2.1.0-a1 ' in out, out
-    assert out.index('━━━ half-orm-dev 2.1.0-a1 ') < out.index('Proceed?'), out
+    title = '  half-orm-dev 2.1.0-a1\n    • `.hop/` is the branch `ho-state`\n'
+    assert title in out, out
+    assert out.index(title) < out.index('BREAKING_CHANGES-2.1.0-a1.md') < out.index('Proceed?'), out
     assert 'Synced .hop/' not in out, out
 
     # ho-state on the origin holds the state of the project, at its root.

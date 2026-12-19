@@ -66,7 +66,7 @@ your fixtures to `tests/custom_conftest.py`, which the new conftest imports,
 or to a `conftest.py` of a subdirectory of `tests/`; then delete
 `tests/conftest.py`, which the next `patch apply` writes again.
 
-## AGENTS.md and CLAUDE.md
+## The migration adds `AGENTS.md` and `CLAUDE.md`
 
 The migration adds `AGENTS.md`, the instructions for coding assistants (how
 the project is developed, and the halfORM good practices), and `CLAUDE.md`,

@@ -11,7 +11,7 @@ import click
 from half_orm_dev import migration_manager as migration_manager_module
 from half_orm_dev.repo import Repo, RepoError
 from half_orm_dev.migration_manager import (
-    MigrationManager, HALF_ORM_BREAKING_CHANGES_URL)
+    MigrationManager, BREAKING_CHANGES_NOTE_URL, HALF_ORM_BREAKING_CHANGES_URL)
 from half_orm import utils
 
 
@@ -24,7 +24,8 @@ def announce_breaking_changes(repo, config_version: str, installed_version: str)
       code must change. They are documented on half-orm's site, so a link
       is enough -- migrating happens on a development machine.
     * half_orm_dev's: what the migration about to run does to the
-      repository. Shown in full, since that is what is being confirmed.
+      repository. The title of each change, since that is what is being
+      confirmed, and a link to the note.
 
     Returns:
         True when there was something to announce, and the migration calls
@@ -65,25 +66,37 @@ def note_label(note: dict, installed_version: str) -> str:
     return note['version']
 
 
+def note_titles(content: str) -> list:
+    """The titles of the changes a note describes: its `##` headings."""
+    titles, in_code = [], False
+    for line in content.splitlines():
+        if line.startswith('```'):
+            in_code = not in_code
+        elif line.startswith('## ') and not in_code:
+            titles.append(line[3:].strip())
+    return titles
+
+
 def notes_text(notes: list, installed_version: str) -> str:
-    """The breaking-changes notes, oldest first, each under its own version.
+    """What the migration breaks, oldest version first: the title of each
+    change, and the link to the note that explains it.
 
     Printed, not paged: a pager clears the screen when it is closed, and
     quitting it on the first screen skips every note after it -- the "yes"
     that follows would confirm notes nobody saw (#96).
     """
     width = 70
-    labels = [note_label(note, installed_version) for note in notes]
-    lines = ['━' * width, "  ⚠️  BREAKING CHANGES", '━' * width,
-             f"  half-orm-dev {', '.join(labels)}"]
-    for note, label in zip(notes, labels):
-        title = f"half-orm-dev {label}"
-        lines.append(f"\n  ━━━ {title} {'━' * max(0, width - len(title) - 7)}")
-        lines.extend(f"  {line}" for line in note['content'].splitlines())
+    lines = ['━' * width, "  ⚠️  BREAKING CHANGES", '━' * width]
+    for note in notes:
+        lines.append(f"\n  half-orm-dev {note_label(note, installed_version)}")
+        lines.extend(f"    • {title}" for title in note_titles(note['content']))
+        url = BREAKING_CHANGES_NOTE_URL.format(
+            installed=installed_version, version=note['version'])
+        lines.append(f"    {url}")
     lines.append(f"\n{'━' * width}")
     notes_dir = Path(migration_manager_module.__file__).parent / 'migrations' / 'hop'
-    lines.append(f"  Above: the breaking changes of half-orm-dev {', '.join(labels)}.")
-    lines.append(f"  Also in {notes_dir}/BREAKING_CHANGES-<version>.md")
+    lines.append("  Read them before going on. Without a network, they are in")
+    lines.append(f"  {notes_dir}/BREAKING_CHANGES-<version>.md")
     return '\n'.join(lines) + '\n'
 
 

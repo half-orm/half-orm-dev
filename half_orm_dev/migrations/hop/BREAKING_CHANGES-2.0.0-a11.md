@@ -1,8 +1,7 @@
 # half-orm-dev 2.0.0-a11 — Breaking Changes
 
 2.0.0-a10 is yanked from PyPI, like 2.0.0-a9. The breaking changes of
-2.0.0-a9 and 2.0.0-a10 (above, if you migrate from an older version) stand,
-except for the one changed here.
+2.0.0-a9 and 2.0.0-a10 stand, except for the one changed here.
 
 ## A generated file changed by hand no longer stops the generation
 

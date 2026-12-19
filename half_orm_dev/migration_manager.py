@@ -32,6 +32,12 @@ from half_orm_dev.decorators import with_dynamic_branch_lock
 from half_orm_dev.errors import HalfORMDevError
 
 # Where half-orm documents what a major release requires of the code.
+# half_orm_dev's own notes, as they are in the installed version: its tag is on
+# GitHub before it is published (`make publish` checks it).
+BREAKING_CHANGES_NOTE_URL = (
+    'https://github.com/half-orm/half-orm-dev/blob/{installed}/'
+    'half_orm_dev/migrations/hop/BREAKING_CHANGES-{version}.md')
+
 HALF_ORM_BREAKING_CHANGES_URL = (
     'https://half-orm.github.io/half-orm/latest/breaking-changes/#breaking-{major}-0-0')
 
@@ -769,7 +775,7 @@ class MigrationManager:
 
         These describe what the migration about to run does to the
         repository -- the .hop/ layout, a command, the generated code -- and
-        are shown in full before it runs. half-orm's own notes are not
+        are announced before it runs (titles and links). half-orm's own notes are not
         collected: see half_orm_major_change().
 
         Files live in migrations/hop/ as BREAKING_CHANGES-X.Y.Z.md.

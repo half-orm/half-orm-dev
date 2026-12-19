@@ -3,7 +3,7 @@ Tests for the migrate CLI command — breaking changes confirmation flow.
 
 Verifies:
 - No breaking changes → normal y/n confirmation
-- Breaking changes present → content displayed + "yes" required
+- Breaking changes present → titles and links displayed + "yes" required
 - Typing anything other than "yes" aborts the migration
 """
 import pytest
@@ -59,14 +59,17 @@ class TestMigrateCLIBreakingChanges:
         assert 'BREAKING CHANGES' not in result.output
         repo.run_migrations_if_needed.assert_called_once()
 
-    def test_breaking_changes_content_is_displayed(self, runner):
-        """The notes are printed, not paged, before the confirmation prompt.
+    def test_breaking_changes_are_titles_and_a_link(self, runner):
+        """The title of each change and the link to the note, at the tag of
+        the installed version, are printed before the confirmation prompt.
 
         A note named after a final version (1.0.0) shown when migrating to
         one of its pre-releases is headed with the version installed.
         """
         repo = _make_mock_repo()
-        bc = [{'component': 'hop', 'version': '1.0.0', 'content': 'Removed old API.'}]
+        bc = [{'component': 'hop', 'version': '1.0.0', 'content': (
+            '# Title of the note\n\n## Removed old API\n\nA long explanation.\n\n'
+            '```\n## not a title\n```\n\n## `cmd` renamed\n\nAnother.')}]
 
         with patch('half_orm_dev.cli.commands.migrate.Repo', return_value=repo), \
              patch('half_orm_dev.utils.hop_version', return_value='1.0.0-a1'), \
@@ -80,17 +83,21 @@ class TestMigrateCLIBreakingChanges:
 
         mock_pager.assert_not_called()
         assert 'BREAKING CHANGES' in result.output
-        assert 'Removed old API.' in result.output
+        assert '• Removed old API\n' in result.output
+        assert '• `cmd` renamed\n' in result.output
+        assert 'explanation' not in result.output
+        assert 'not a title' not in result.output
         assert 'half-orm-dev 1.0.0-a1' in result.output
-        assert result.output.index('Removed old API.') < result.output.index('Proceed?')
+        link = ('https://github.com/half-orm/half-orm-dev/blob/1.0.0-a1/'
+                'half_orm_dev/migrations/hop/BREAKING_CHANGES-1.0.0.md\n')
+        assert result.output.index(link) < result.output.index('Proceed?')
 
     def test_each_note_is_headed_with_its_own_version(self, runner):
         """From 2.0.0-a9 to 2.1.0-a1: three notes, each under its own
-        version, oldest first, listed before them and again after them.
-        They used to be all headed with the installed version, in a pager
+        version, oldest first. They used to be all headed with the installed version, in a pager
         that quitting on the first screen closed for all of them (#96)."""
         repo = _make_mock_repo('2.0.0-a9', '2.1.0-a1')
-        bc = [{'component': 'hop', 'version': v, 'content': f'Note of {v}.'}
+        bc = [{'component': 'hop', 'version': v, 'content': f'## Change of {v}'}
               for v in ('2.0.0-a10', '2.0.0-a11', '2.1.0-a1')]
 
         with patch('half_orm_dev.cli.commands.migrate.Repo', return_value=repo), \
@@ -105,12 +112,11 @@ class TestMigrateCLIBreakingChanges:
 
         mock_pager.assert_not_called()
         out = result.output
-        listed = 'half-orm-dev 2.0.0-a10, 2.0.0-a11, 2.1.0-a1'
-        assert out.count(listed) == 2
-        positions = [out.index(f'━━━ half-orm-dev {v} ') for v in ('2.0.0-a10', '2.0.0-a11', '2.1.0-a1')]
-        assert positions == sorted(positions)
+        positions = []
         for v in ('2.0.0-a10', '2.0.0-a11', '2.1.0-a1'):
-            assert out.index(f'━━━ half-orm-dev {v} ') < out.index(f'Note of {v}.')
+            positions += [out.index(f'  half-orm-dev {v}\n'), out.index(f'• Change of {v}\n'),
+                          out.index(f'/blob/2.1.0-a1/half_orm_dev/migrations/hop/BREAKING_CHANGES-{v}.md')]
+        assert positions == sorted(positions)
         assert 'BREAKING_CHANGES-<version>.md' in out
         assert 'Synced .hop/' not in out
         repo.run_migrations_if_needed.assert_called_once()
@@ -237,3 +243,15 @@ class TestAutomaticMigrationPrompt:
         assert result.exception is None or isinstance(result.exception, SystemExit), result.exception
         assert 'BREAKING' not in result.output
         repo.run_migrations_if_needed.assert_called_once()
+
+
+def test_every_note_of_the_package_has_titles():
+    """The titles are all the terminal shows of a note: it needs some."""
+    from pathlib import Path
+    import half_orm_dev
+    from half_orm_dev.cli.commands.migrate import note_titles
+
+    notes = sorted((Path(half_orm_dev.__file__).parent / 'migrations' / 'hop').glob(
+        'BREAKING_CHANGES-*.md'))
+    assert notes
+    assert [n.name for n in notes if not note_titles(n.read_text(encoding='utf-8'))] == []

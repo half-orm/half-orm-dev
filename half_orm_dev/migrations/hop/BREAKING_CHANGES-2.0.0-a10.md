@@ -1,8 +1,7 @@
 # half-orm-dev 2.0.0-a10 — Breaking Changes
 
 2.0.0-a9 is yanked from PyPI. Two defects of it are fixed here; the
-breaking changes of 2.0.0-a9 (above, if you migrate from an older version)
-all stand.
+breaking changes of 2.0.0-a9 all stand.
 
 ## `tests/custom_conftest.py` was not imported when `tests/` is a package
 
