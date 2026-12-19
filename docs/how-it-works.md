@@ -135,14 +135,12 @@ All developers share the origin repository recorded in `.hop/config`
   origin it cannot reach.
 - **All or nothing** (`patch create`, `patch merge`, `patch detach`,
   `patch unstage`, `release create`, `release hotfix`,
-  `release attach-patch` and `release promote`): the command publishes
+  `release attach-patch`, `release promote` and `migrate`): the command publishes
   everything it changes (branches, tags, `ho-state`) in one atomic push,
   each branch checked against the state the command started from. If someone
   pushed on one of them in between, nothing is published, your clone is as
   it was, and the command says so: run it again. This needs Git 2.38 or
-  later. A migration still pushes branch by branch; if it stops half-way,
-  `half_orm dev recover` finishes or cleans up (see
-  [Troubleshooting](troubleshooting.md#shared-branches)).
+  later.
 
 A clone whose `origin` is another repository is a *mirror*: it can apply
 patches but pushes nothing. See [Git origin and mirrors](guides/git-origin.md).

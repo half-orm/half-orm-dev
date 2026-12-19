@@ -132,19 +132,15 @@ A hotfix ships only what is staged: merge the candidates
 **"Branch 'ho-prod' is locked by another process."**
 Another command holds the lock: wait and retry. A lock older than its timeout
 is removed by the next command. If the process died, delete the tag named in
-the message (`git push origin :refs/tags/lock-…` and `git tag -d lock-…`).
+the message (`git push origin --delete lock-…`).
 
-**"A previous sync operation was interrupted (crash or network failure)."**
-or **"Sync partially failed."**
-A command that pushes branch by branch (for instance `patch detach`)
-stopped half-way. Run:
-
-```bash
-half_orm dev recover
-```
-
-It pushes the branches whose commit was made, cleans the others, and releases
-the lock.
+**"'…' was interrupted by a crash or a network failure, with an earlier half_orm_dev"**
+Until 2.1.0-a2, some commands pushed branch by branch, and one stopped
+half-way: some of its branches may not be published. Since 2.1.0-a3 a
+command publishes everything in one push, and there is nothing to recover;
+what the earlier version left is finished with it. The message gives the
+version to install, where `half_orm dev recover` does it, or, once the
+repository is migrated, how to put your branches back on the origin.
 
 **"fatal: 'ho-state' is already used by worktree at '…/.hop'"**
 `ho-state` is the state of the project, checked out at `.hop/`: it is not a

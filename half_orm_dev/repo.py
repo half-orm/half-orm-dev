@@ -1211,10 +1211,10 @@ class Repo:
 
     def drop_leftover_recovery_refs(self) -> list:
         """Delete the recovery refs left by earlier commands (#81).
+        compat(2.1.0a3, #94): only a half_orm_dev before 2.1.0-a3 writes some.
 
-        Only when no sync is pending ('.git/hop-sync-lock' absent): the refs
-        then belong to no interrupted operation, 'recover' has nothing to do
-        with them. Returns the branches whose ref was deleted.
+        Not while a sync it interrupted is pending ('.git/hop-sync-lock'):
+        its 'recover' needs them. Returns the branches whose ref was deleted.
         """
         if not self.hgit:
             return []
@@ -1237,213 +1237,23 @@ class Repo:
                 pass
         return dropped
 
-    def recovery_plan(self) -> list:
-        """What 'recover' is going to do, branch by branch, without doing it (#80).
-
-        Returns a list of (branch, action): 'push' when the sync commit is on
-        the branch but was not pushed, 'clean up' when the branch did not
-        move, 'missing' when there is no local branch of that name, 'dead'
-        for the ho-patch/X of a merged patch (#82).
-        """
-        dead = self.dead_patch_branches()
-        git = self.hgit._HGit__git_repo.git
-        try:
-            refs = git.for_each_ref(
-                '--format=%(refname) %(objectname)', 'refs/hop/sync/before/')
-        except GitCommandError:
-            return []
-        plan = []
-        for line in refs.splitlines():
-            if not line.strip():
-                continue
-            refname, before_sha = line.split()
-            branch = refname[len('refs/hop/sync/before/'):]
-            if branch in dead:
-                plan.append((branch, 'dead'))
-                continue
-            try:
-                head = git.rev_parse('--verify', '--quiet', f'refs/heads/{branch}')
-            except GitCommandError:
-                plan.append((branch, 'missing'))
-                continue
-            plan.append((branch, 'push' if head.strip() != before_sha else 'clean up'))
-        return plan
-
-    def recover(self) -> dict:
-        """Complete or clean up a sync interrupted by a crash or network failure.
-
-        Reads .git/hop-sync-lock (ownership proof) and refs/hop/sync/before/*
-        (branch states before the interrupted sync) then either pushes branches
-        whose Phase 1 commit completed, or restores clean state for branches
-        where the crash occurred mid-commit.
-
-        Returns a dict: lock_tag, pushed_branches, cleaned_branches, errors.
-        """
-        result = {
-            'lock_tag': None,
-            'pushed_branches': [],
-            'cleaned_branches': [],
-            'ignored_branches': [],  # (branch, reason): neither checked out nor pushed
-            'errors': [],
-        }
-
-        sync_lock_path = sync_lock.path(self.base_dir)
-        try:
-            lock_info = sync_lock.read(self.base_dir)
-        except OSError as e:
-            result['errors'].append(f"Could not read lock file: {e}")
-            return result
-        if lock_info is None:
-            result['errors'].append("No interrupted sync found (.git/hop-sync-lock missing).")
-            return result
-        lock_tag = lock_info['tag']
-        result['lock_tag'] = lock_tag
-
-        # Verify ownership: the lock tag must still exist on origin
-        lock_on_origin = False
-        try:
-            remote_output = self.hgit._HGit__git_repo.git.ls_remote(
-                '--tags', 'origin', lock_tag
-            )
-            lock_on_origin = bool(remote_output.strip())
-        except GitCommandError as e:
-            result['errors'].append(f"Could not verify lock on origin: {e}")
-
-        if not lock_on_origin:
-            self._recover_cleanup_refs(result)
-            try:
-                os.unlink(sync_lock_path)
-            except FileNotFoundError:
-                pass
-            result['errors'].append(
-                "Lock tag not found on origin — it may have expired or been released already."
-            )
-            return result
-
-        # Read recovery refs: refs/hop/sync/before/<branch> → original SHA
-        before_refs = {}
-        try:
-            refs_output = self.hgit._HGit__git_repo.git.for_each_ref(
-                '--format=%(refname) %(objectname)', 'refs/hop/sync/before/'
-            )
-            for line in refs_output.splitlines():
-                if line.strip():
-                    refname, sha = line.split()
-                    branch = refname[len('refs/hop/sync/before/'):]
-                    before_refs[branch] = sha
-        except GitCommandError as e:
-            result['errors'].append(f"Could not read recovery refs: {e}")
-
-        current_branch = self.hgit._HGit__git_repo.active_branch.name
-        dead = self.dead_patch_branches()
-        try:
-            for branch, before_sha in before_refs.items():
-                # Never recreate a branch: a checkout of a branch absent
-                # locally would rebuild it from a stale origin/<branch>
-                # (DWIM), and the push below bring it back on the origin;
-                # nor push the ho-patch/X of a merged patch (#82).
-                reason = dead.get(branch)
-                if reason is None:
-                    try:
-                        self.hgit._HGit__git_repo.git.rev_parse(
-                            '--verify', '--quiet', f'refs/heads/{branch}')
-                    except GitCommandError:
-                        reason = 'no local branch'
-                if reason is not None:
-                    result['ignored_branches'].append((branch, reason))
-                    try:
-                        self.hgit._HGit__git_repo.git.update_ref(
-                            '-d', f'refs/hop/sync/before/{branch}')
-                    except GitCommandError as e:
-                        result['errors'].append(
-                            f"{branch}: could not delete recovery ref: {e}")
-                    continue
-                try:
-                    self.hgit.checkout(branch)
-                except GitCommandError as e:
-                    result['errors'].append(f"{branch}: checkout failed: {e}")
-                    continue
-
-                current_head = self.hgit._HGit__git_repo.head.commit.hexsha
-                if current_head != before_sha:
-                    # Phase 1 completed but push did not — finish Phase 2
-                    try:
-                        self.hgit.push_branch(branch)
-                        result['pushed_branches'].append(branch)
-                    except GitCommandError as e:
-                        result['errors'].append(f"{branch}: push failed: {e}")
-                        continue
-                else:
-                    # Crash before commit — repo was clean before, restore it
-                    try:
-                        self.hgit._HGit__git_repo.git.reset('HEAD')
-                        self.hgit._HGit__git_repo.git.checkout('--', '.hop/')
-                        result['cleaned_branches'].append(branch)
-                    except GitCommandError as e:
-                        result['errors'].append(f"{branch}: cleanup failed: {e}")
-                        continue
-
-                try:
-                    self.hgit._HGit__git_repo.git.update_ref(
-                        '-d', f'refs/hop/sync/before/{branch}'
-                    )
-                except GitCommandError as e:
-                    result['errors'].append(f"{branch}: could not delete recovery ref: {e}")
-        finally:
-            try:
-                self.hgit.checkout(current_branch)
-            except GitCommandError:
-                pass
-
-        try:
-            self.hgit.release_branch_lock(lock_tag)
-        except GitCommandError as e:
-            result['errors'].append(f"Could not release lock '{lock_tag}': {e}")
-
-        try:
-            os.unlink(sync_lock_path)
-        except FileNotFoundError:
-            pass
-
-        # Clean up any remaining recovery refs (e.g., from other branches not in before_refs)
-        self._recover_cleanup_refs(result)
-
-        return result
-
-    def _recover_cleanup_refs(self, result: dict) -> None:
-        """Delete stale refs/hop/sync/before/* refs (lock already gone)."""
-        try:
-            refs_output = self.hgit._HGit__git_repo.git.for_each_ref(
-                '--format=%(refname)', 'refs/hop/sync/before/'
-            )
-        except GitCommandError:
-            return
-        for refname in refs_output.splitlines():
-            if refname.strip():
-                try:
-                    self.hgit._HGit__git_repo.git.update_ref('-d', refname.strip())
-                except GitCommandError as e:
-                    result['errors'].append(f"Could not delete ref {refname}: {e}")
-
     def check_ready_to_change_origin(self):
         """
         What a command that changes the origin checks before taking the lock
         (#70), without reaching the origin.
 
         Raises:
-            RepoError: a previous sync was interrupted ('half_orm dev
-                recover' first), or the working tree has uncommitted changes.
+            RepoError: a half_orm_dev before 2.1.0-a3 left a sync
+                interrupted, or the working tree has uncommitted changes.
         """
         if not self.hgit:
             return
 
-        # Block if a previous sync was interrupted — operator must run 'hop recover' first
-        try:
-            lock_info = sync_lock.read(self.base_dir)
-        except OSError:
-            lock_info = {'tag': '?'}
+        # compat(2.1.0a3, #94): a sync interrupted by an earlier version.
+        lock_info = sync_lock.read(self.base_dir)
         if lock_info is not None:
-            raise RepoError(sync_lock.describe(lock_info))
+            raise RepoError(sync_lock.describe(
+                lock_info, self.__config.hop_version if self.needs_migration() else None))
 
         # Skipped during migration: _migration_running means the dirty check
         # was already done once at the start of run_migrations_if_needed(),
@@ -1633,6 +1443,8 @@ class Repo:
         # 2.1 (#92): .hop/ is the worktree of ho-state; its changes are
         # published there, the branches get only the other files.
         shared = self.state_is_shared
+        if shared:
+            return self._commit_and_publish(message, reason, files, moved_paths)
         all_files = [] if shared else ['.hop/']
         if files:
             all_files.extend(f for f in files if not (shared and f.startswith('.hop')))
@@ -1705,6 +1517,114 @@ class Repo:
         self.hgit.update_snapshot()
 
         return result
+
+    def _commit_and_publish(self, message: str, reason: Optional[str],
+                            files: Optional[list], moved_paths: Optional[list]) -> dict:
+        """
+        commit_and_sync_to_active_branches() since 2.1 (#94), for the
+        migrations: one atomic push of
+
+        - the current branch, with files (and what is staged) committed;
+        - ho-prod and the release branches (hop_sync_targets), each with a
+          copy of files, and moved_paths renamed with its own content, in a
+          commit built off the working tree. Commits a migration made on a
+          local branch and did not push go with it;
+        - ho-state, with what changed in .hop/.
+
+        A branch that has diverged from the origin is left out, and reported
+        in the errors.
+
+        Raises:
+            RepoError: the origin refused: nothing was published, the
+                current branch and .hop/ are as they were.
+        """
+        from half_orm_dev.git_transaction import GitTransactionError, LocalUpdateError
+        git = self.hgit._HGit__git_repo.git
+        current = self.hgit.branch
+        before = git.rev_parse('HEAD')
+        files = [f for f in files or [] if not f.startswith('.hop')]
+        for path in files:
+            self.hgit.add(path)
+        if git.diff('--cached', '--name-only').strip():
+            self.hgit.commit('-m', message)
+
+        tx = self.transaction()
+        head = tx.local_sha(current)
+        if head != tx.remote_sha(current):
+            tx.update(current, head)
+        copied = {}
+        for path in files:
+            copied.update(tx.entries(head, path))
+
+        sync = {'synced_branches': [], 'errors': [], 'branch_commits': {}}
+        targets, sync['skipped_branches'] = self.hop_sync_targets(current)
+        reason = reason or message.split('\n', 1)[0].replace('[HOP]', '').strip()
+        for branch in targets:
+            local, remote = tx.local_sha(branch), tx.remote_sha(branch)
+            if remote is None:
+                sync['skipped_branches'].append(f"{branch} (not on the origin)")
+                continue
+            base = local if local and tx.is_ancestor(remote, local) else remote
+            if local and base == remote and not tx.is_ancestor(local, remote):
+                sync['errors'].append(
+                    f"{branch}: not synced, it has diverged from origin/{branch}. "
+                    f"Reconcile it (git checkout {branch} && git pull, or "
+                    f"git reset --hard origin/{branch}), then run 'half_orm dev check'.")
+                sync['skipped_branches'].append(f"{branch} (diverged)")
+                continue
+            changes = {}
+            for old, new in moved_paths or []:
+                moved, left = self._moved_entries(tx, base, old, new)
+                changes.update(moved)
+                sync['errors'].extend(f"{branch}: {error}" for error in left)
+            changes.update(copied)
+            commit = tx.commit(base, f"[HOP] Sync from {current} ({reason})", changes) \
+                if changes else None
+            if commit:
+                sync['branch_commits'][branch] = commit
+            if (commit or base) == remote:
+                sync['skipped_branches'].append(branch)
+                continue
+            tx.update(branch, commit or base)
+            sync['synced_branches'].append(branch)
+
+        state_commit = None
+        try:
+            state_commit = self.hop_state.add_to(tx, message)
+            tx.publish()
+        except LocalUpdateError as e:
+            # Published: nothing to roll back.
+            self.hop_state.refresh()
+            print(f"⚠️  Warning: {e}", file=sys.stderr)
+        except GitTransactionError as e:
+            git.reset('--hard', before)
+            self.hop_state.refresh()
+            self.__config = Config(self.base_dir)
+            raise RepoError(str(e)) from e
+        for error in sync['errors']:
+            print(f"⚠️  Sync: {error}", file=sys.stderr)
+        self.hgit.update_snapshot()
+        return {
+            'commit_hash': head if head != before else None,
+            'pushed_branch': current,
+            'state_commit': state_commit,
+            'sync_result': sync,
+        }
+
+    @staticmethod
+    def _moved_entries(tx, commit: str, old: str, new: str) -> tuple:
+        """What move_directory_contents(old, new) does, on commit and off the
+        working tree: ({path: entry or None}, one message per entry left)."""
+        there = {path[len(new) + 1:].split('/', 1)[0] for path in tx.entries(commit, f"{new}/")}
+        changes, left = {}, []
+        for path, entry in tx.entries(commit, f"{old}/").items():
+            name = path[len(old) + 1:].split('/', 1)[0]
+            if name in there:
+                left.append(f"{old}/{name} not moved: {new}/{name} exists")
+                continue
+            changes[path] = None
+            changes[new + path[len(old):]] = entry
+        return changes, list(dict.fromkeys(left))
 
     def move_directory_contents(self, old: str, new: str) -> list:
         """

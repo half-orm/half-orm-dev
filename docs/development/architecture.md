@@ -23,7 +23,7 @@ half_orm_dev/
 ├── modules.py            # code generation (package, base classes, tests)
 ├── file_executor.py      # runs .sql, .psql and .py files (patches, bootstrap)
 ├── venv_setup.py         # the project's .venv
-├── decorators.py         # with_dynamic_branch_lock (locks and sync recovery)
+├── decorators.py         # with_dynamic_branch_lock
 ├── migration_manager.py  # repository migrations between half-orm-dev versions
 ├── migrations/           # the migrations themselves, and breaking-change notes
 └── templates/            # generated files: modules, tests, hooks, pyproject...
@@ -67,14 +67,14 @@ It also owns what spans the whole repository:
   on `ho-state` (`HopState.publish()`, or `add_to()` in the command's own
   transaction). `HGit.add()` leaves the paths of `.hop/` to it; the code
   branches ignore `/.hop/`.
-- **Sync of the other files**: `commit_and_sync_to_active_branches()` still
-  copies given files, such as `Patches/detached/<id>`, to `ho-prod` and the
-  release branches, never to a patch branch (#93). `patch merge` copies
-  nothing: `patch apply` reads the merged patches of its release context on
-  their release branch (`_staged_from_release_branches()`). A file `.git/hop-sync-lock` marks a sync in progress;
-  if it survives a crash, every command stops until `half_orm dev recover`.
-  Before 2.1, `.hop/` itself was copied this way.
-- **Atomic writes** (#84, step by step): `transaction()` returns a
+- **Files every shared branch has**: a migration changes some
+  (`pyproject.toml`...). `commit_and_sync_to_active_branches()` commits them
+  on `ho-prod` and the release branches, never on a patch branch (#93), and
+  publishes them with `ho-state` in one atomic push
+  (`_commit_and_publish()`). `patch merge` copies nothing: `patch apply`
+  reads the merged patches of its release context on their release branch
+  (`_staged_from_release_branches()`).
+- **Atomic writes** (#84): `transaction()` returns a
   `GitTransaction` (`git_transaction.py`), which builds commits off the
   working tree (temporary index, `commit-tree`), collects the ref updates
   with the value each must have on the origin, publishes them in one

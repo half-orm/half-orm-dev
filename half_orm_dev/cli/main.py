@@ -12,8 +12,6 @@ from pathlib import Path
 import half_orm_dev as _half_orm_dev
 from half_orm_dev.utils import hop_version, is_production_checkout
 from half_orm_dev.repo import Repo, OutdatedHalfORMDevError
-from half_orm_dev.decorators import pop_incomplete_sync
-from half_orm_dev import sync_lock
 from half_orm import utils
 from .commands import ALL_COMMANDS
 
@@ -132,7 +130,7 @@ class Hop:
 
         # DEVELOPMENT ENVIRONMENT - Patch development
         return ['patch', 'release', 'quick-fix', 'check', 'set-git-origin',
-                'revert-migration', 'recover', 'restore']
+                'revert-migration', 'restore']
 
     @property
     def repo_checked(self):
@@ -295,8 +293,6 @@ def create_cli_group():
     @click.pass_context
     def dev(ctx):
         """halfORM development tools - Git-centric patch management and database synchronization"""
-        # Nothing left over from an earlier run in the same process (#80).
-        pop_incomplete_sync()
         # Which half_orm_dev is running, on every command: a stale
         # install silently answers for the working tree otherwise, and
         # the output looks like a bug in the tool rather than in the
@@ -467,15 +463,5 @@ def create_cli_group():
             if subcommands:
                 cmd = _MirrorGroup(cmd, subcommands, hop.hgit)
             dev.add_command(cmd)
-
-    @dev.result_callback()
-    def _end_on_incomplete_sync(*_args, **_kwargs):
-        # The command was done but left its .hop/ sync incomplete: say it
-        # last, where it is seen, and fail (#80).
-        info = pop_incomplete_sync()
-        if info:
-            click.echo(
-                "\n" + utils.Color.red(f"❌ {sync_lock.describe(info)}"), err=True)
-            sys.exit(1)
 
     return dev

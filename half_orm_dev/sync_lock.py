@@ -1,15 +1,12 @@
 """
-The sync lock file: '.git/hop-sync-lock'.
+compat(2.1.0a3, #94): the file '.git/hop-sync-lock'.
 
-Written by every command that changes the origin when it takes the lock
-(decorators.with_dynamic_branch_lock), deleted when it releases it. Left in
-place when the command crashed, or when its .hop/ sync is incomplete: the
-next command then refuses to run, and 'half_orm dev recover' completes the
-sync.
-
-Since #80 the file is JSON: the lock tag ('tag') and what tells who left it
-('command', 'started' and, for an incomplete sync, 'left': a list of
-{'branch', 'reason'}). Files written before hold the lock tag only.
+Until 2.1.0-a2, a command that pushed branch by branch left it behind when
+it was interrupted, and 'half_orm dev recover' finished its pushes. Since
+2.1.0-a3 a command publishes everything in one atomic push: nothing writes
+this file, there is nothing to recover. One left by an earlier version still
+stops every command that changes the origin, a migration included: some of
+its branches may not be published.
 """
 
 import json
@@ -22,28 +19,16 @@ def path(base_dir: str) -> str:
     return os.path.join(base_dir, '.git', 'hop-sync-lock')
 
 
-def write(base_dir: str, info: dict) -> None:
-    """Write the sync lock file. Best effort: an unwritable file only loses
-    the information."""
-    try:
-        with open(path(base_dir), 'w') as f:
-            json.dump(info, f, indent=2)
-            f.write('\n')
-    except OSError:
-        pass
-
-
 def read(base_dir: str) -> Optional[dict]:
-    """The content of the sync lock file, or None if there is none.
-
-    A file written before #80 (the lock tag only) is read as {'tag': <tag>}.
-    Raises OSError if the file cannot be read.
-    """
-    lock_path = path(base_dir)
-    if not os.path.exists(lock_path):
+    """The content of the sync lock file, or None if there is none: 'tag',
+    and since #80 'command' and 'started'."""
+    try:
+        with open(path(base_dir), encoding='utf-8') as file_:
+            content = file_.read().strip()
+    except FileNotFoundError:
         return None
-    with open(lock_path) as f:
-        content = f.read().strip()
+    except OSError:
+        return {'tag': '?'}
     if content.startswith('{'):
         try:
             info = json.loads(content)
@@ -54,30 +39,27 @@ def read(base_dir: str) -> Optional[dict]:
     return {'tag': content}
 
 
-def describe(info: dict) -> str:
-    """What the sync lock file says, for a person."""
-    command = info.get('command')
-    started = info.get('started')
-    left = info.get('left')
-    if left:
-        by = f"'{command}'" if command else 'a previous command'
-        when = f" on {started}" if started else ''
-        lines = [
-            f"The .hop/ sync of {by}{when} is incomplete.",
-            "The command itself was done; .hop/ was not pushed to:",
-        ]
-        lines += [f"  - {item['branch']}: {item.get('reason') or 'unknown reason'}"
-                  for item in left]
-        lines.append("Run 'half_orm dev recover' to complete the sync.")
-        return '\n'.join(lines)
-    if command:
-        when = f" started on {started}" if started else ''
-        return (
-            f"'{command}'{when} did not finish (crash or interruption): "
-            f"it still holds the sync lock ({info['tag']}).\n"
-            "Run 'half_orm dev recover' to complete or clean up the interrupted operation."
-        )
-    return (
-        "A previous sync operation was interrupted (crash or network failure).\n"
-        "Run 'half_orm dev recover' to complete or clean up the interrupted operation."
-    )
+def describe(info: dict, repo_version: Optional[str]) -> str:
+    """What to do about the sync lock file.
+
+    Args:
+        repo_version: the version of the repository when it is not migrated
+            yet (its half_orm_dev can finish the sync), None once it is.
+    """
+    command = f"'{info['command']}'" if info.get('command') else 'a previous command'
+    when = f", started on {info['started']}," if info.get('started') else ''
+    said = (f"{command}{when} was interrupted by a crash or a network failure, with an "
+            f"earlier half_orm_dev: some of its branches may not be published "
+            f"(lock: {info['tag']}). Nothing was changed.\n")
+    if repo_version:
+        return said + (
+            f"Finish it with the version it ran with, then upgrade again:\n"
+            f"  pip install half-orm-dev=={repo_version}\n"
+            f"  half_orm dev recover")
+    return said + (
+        "The repository was migrated since, from another clone. Put your ho-* branches "
+        "back on the origin if they differ (git branch -vv shows those ahead or behind), "
+        "then remove the file:\n"
+        "  git fetch --prune\n"
+        "  git checkout <branch> && git reset --hard origin/<branch>\n"
+        "  rm .git/hop-sync-lock")

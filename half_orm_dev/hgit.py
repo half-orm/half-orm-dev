@@ -1153,7 +1153,8 @@ class HGit:
                             f"Branch '{branch_name}' is locked by another process.\n"
                             f"Lock: {lock_name}\n"
                             f"Age: {age_minutes:.1f} minutes\n"
-                            f"Wait a few minutes and retry, or manually delete the lock tag if the process died.",
+                            f"Wait a few minutes and retry. If the process died, delete its lock:\n"
+                            f"  git push origin --delete {lock_name}",
                             status=1
                         )
 

@@ -1,41 +1,20 @@
 """
-E2E test: the recovery refs of the .hop/ sync do not outlive the command (#81).
-
-refs/hop/sync/before/<branch> only exist while a sync runs, so that
-'half_orm dev recover' can finish it after a crash. `patch merge` pushed the
-branches of its deferred sync without deleting their refs: every merge left
-one per branch (ho-prod, the release, the merged ho-patch/X itself). A later
-partial failure then kept the lock for them, and 'recover' pushed those
-branches back long after they were renamed or deleted.
+E2E tests, compat(2.1.0a3, #94): what a command interrupted with an earlier
+half_orm_dev left in .git. Its recovery refs (refs/hop/sync/before/<branch>)
+are dropped when no sync is pending (#81); with .git/hop-sync-lock, every
+command that changes the origin stops before changing anything, a migration
+included.
 """
 import pytest
+
+from tests.e2e.test_migration_sync import _set_hop_version
+
+pytestmark = pytest.mark.compat("2.1.0a3")
 
 
 def recovery_refs(run):
     return run(['git', 'for-each-ref', '--format=%(refname)',
                 'refs/hop/sync/before/']).stdout.split()
-
-
-@pytest.mark.e2e
-def test_merge_leaves_no_recovery_ref(project_with_release):
-    env = project_with_release
-    run = env['run']
-    project_dir = env['project_dir']
-    version = env['release_version']
-
-    run(['git', 'checkout', f'ho-release/{version}'])
-    run(['half_orm', 'dev', 'patch', 'create', '1-feat'])
-    run(['git', 'checkout', 'ho-patch/1-feat'])
-    (project_dir / 'Patches' / '1-feat' / '01_table.sql').write_text(
-        'CREATE TABLE feat (id SERIAL PRIMARY KEY);'
-    )
-    run(['half_orm', 'dev', 'patch', 'apply'])
-    run(['git', 'add', '.'])
-    run(['git', 'commit', '-m', 'Add feat'])
-
-    run(['half_orm', 'dev', 'patch', 'merge'], input_text='y\n')
-
-    assert recovery_refs(run) == []
 
 
 @pytest.mark.e2e
@@ -56,3 +35,26 @@ def test_refs_left_by_an_earlier_version_are_dropped(project_with_release):
     # 'recover' had nothing to bring back.
     branches = run(['git', 'branch', '-a']).stdout
     assert 'ho-patch/9-gone' not in branches
+
+
+@pytest.mark.e2e
+@pytest.mark.parametrize('to_migrate', [False, True])
+def test_a_pending_sync_stops_the_command(project_with_release, old_hop_version, to_migrate):
+    env = project_with_release
+    run, project_dir = env['run'], env['project_dir']
+    run(['git', 'checkout', 'ho-prod'])
+    if to_migrate:
+        _set_hop_version(run, project_dir, old_hop_version)
+    refs = run(['git', 'ls-remote', 'origin']).stdout
+    lock = project_dir / '.git' / 'hop-sync-lock'
+    lock.write_text('{"tag": "lock-ho-prod-1", "command": "half_orm dev patch detach"}')
+    command = ['migrate'] if to_migrate else ['release', 'create', 'patch']
+
+    result = run(['half_orm', 'dev', *command], input_text='yes\n', check=False)
+
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, output
+    assert "'half_orm dev patch detach' was interrupted" in output, output
+    assert (f'pip install half-orm-dev=={old_hop_version}' in output) is to_migrate, output
+    assert ('rm .git/hop-sync-lock' in output) is not to_migrate, output
+    assert run(['git', 'ls-remote', 'origin']).stdout == refs

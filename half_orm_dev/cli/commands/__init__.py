@@ -16,7 +16,6 @@ from .set_git_origin import set_git_origin
 from .migrate import migrate
 from .revert_migration import revert_migration
 from .rollback import rollback
-from .recover import recover
 from .restore import restore
 from .quick_fix import quick_fix
 from .todo import apply_release
@@ -42,7 +41,6 @@ ALL_COMMANDS = {
 
     # 🚧 Emergency workflow (stubs)
     'rollback': rollback,
-    'recover': recover,
     'restore': restore,
 
     # ♻️ Adapted commands
@@ -59,7 +57,6 @@ __all__ = [
     'check',
     'migrate',
     'rollback',
-    'recover',
     'restore',
     'quick_fix',
     # Adapted commands
