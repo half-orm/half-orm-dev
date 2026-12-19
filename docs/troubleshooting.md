@@ -136,7 +136,7 @@ the message (`git push origin --delete lock-…`).
 
 **"'…' was interrupted by a crash or a network failure, with an earlier half_orm_dev"**
 Until 2.1.0-a2, some commands pushed branch by branch, and one stopped
-half-way: some of its branches may not be published. Since 2.1.0-a3 a
+half-way: some of its branches may not be published. Since 2.2.0-a1 a
 command publishes everything in one push, and there is nothing to recover;
 what the earlier version left is finished with it. The message gives the
 version to install, where `half_orm dev recover` does it, or, once the

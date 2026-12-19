@@ -1,9 +1,9 @@
 """
-compat(2.1.0a3, #94): the file '.git/hop-sync-lock'.
+compat(2.2.0a1, #94): the file '.git/hop-sync-lock'.
 
 Until 2.1.0-a2, a command that pushed branch by branch left it behind when
 it was interrupted, and 'half_orm dev recover' finished its pushes. Since
-2.1.0-a3 a command publishes everything in one atomic push: nothing writes
+2.2.0-a1 a command publishes everything in one atomic push: nothing writes
 this file, there is nothing to recover. One left by an earlier version still
 stops every command that changes the origin, a migration included: some of
 its branches may not be published.

@@ -1,5 +1,5 @@
 """
-E2E tests, compat(2.1.0a3, #94): what a command interrupted with an earlier
+E2E tests, compat(2.2.0a1, #94): what a command interrupted with an earlier
 half_orm_dev left in .git. Its recovery refs (refs/hop/sync/before/<branch>)
 are dropped when no sync is pending (#81); with .git/hop-sync-lock, every
 command that changes the origin stops before changing anything, a migration
@@ -9,7 +9,7 @@ import pytest
 
 from tests.e2e.test_migration_sync import _set_hop_version
 
-pytestmark = pytest.mark.compat("2.1.0a3")
+pytestmark = pytest.mark.compat("2.2.0a1")
 
 
 def recovery_refs(run):

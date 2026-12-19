@@ -1,5 +1,5 @@
 """
-compat(2.1.0a3, #94): a sync interrupted by an earlier half_orm_dev, which
+compat(2.2.0a1, #94): a sync interrupted by an earlier half_orm_dev, which
 left .git/hop-sync-lock, stops the commands that change the origin.
 """
 import json
@@ -10,7 +10,7 @@ import pytest
 from half_orm_dev import sync_lock
 from half_orm_dev.repo import Repo, RepoError
 
-pytestmark = pytest.mark.compat("2.1.0a3")
+pytestmark = pytest.mark.compat("2.2.0a1")
 
 LOCK_TAG = 'lock-ho-release-0.2.0-1765870920000'
 INFO = {'tag': LOCK_TAG, 'command': 'half_orm dev patch merge', 'started': '2026-12-16 08:42'}

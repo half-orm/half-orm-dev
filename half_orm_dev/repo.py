@@ -809,7 +809,7 @@ class Repo:
 
     def drop_leftover_recovery_refs(self) -> list:
         """Delete the recovery refs left by earlier commands (#81).
-        compat(2.1.0a3, #94): only a half_orm_dev before 2.1.0-a3 writes some.
+        compat(2.2.0a1, #94): only a half_orm_dev before 2.2.0-a1 writes some.
 
         Not while a sync it interrupted is pending ('.git/hop-sync-lock'):
         its 'recover' needs them. Returns the branches whose ref was deleted.
@@ -841,13 +841,13 @@ class Repo:
         (#70), without reaching the origin.
 
         Raises:
-            RepoError: a half_orm_dev before 2.1.0-a3 left a sync
+            RepoError: a half_orm_dev before 2.2.0-a1 left a sync
                 interrupted, or the working tree has uncommitted changes.
         """
         if not self.hgit:
             return
 
-        # compat(2.1.0a3, #94): a sync interrupted by an earlier version.
+        # compat(2.2.0a1, #94): a sync interrupted by an earlier version.
         lock_info = sync_lock.read(self.base_dir)
         if lock_info is not None:
             raise RepoError(sync_lock.describe(

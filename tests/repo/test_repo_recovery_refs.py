@@ -1,5 +1,5 @@
 """
-compat(2.1.0a3, #94): the recovery refs (refs/hop/sync/before/<branch>) left
+compat(2.2.0a1, #94): the recovery refs (refs/hop/sync/before/<branch>) left
 by an earlier half_orm_dev are dropped when no sync is pending (#81).
 """
 from unittest.mock import Mock
@@ -9,7 +9,7 @@ import pytest
 
 from half_orm_dev.repo import Repo
 
-pytestmark = pytest.mark.compat("2.1.0a3")
+pytestmark = pytest.mark.compat("2.2.0a1")
 
 
 @pytest.fixture
