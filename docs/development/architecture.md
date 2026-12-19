@@ -17,7 +17,8 @@ half_orm_dev/
 ├── hgit.py               # HGit: Git operations, locks, mirror detection
 ├── git_transaction.py    # GitTransaction: commits off the working tree, one atomic push
 ├── patch_manager.py      # PatchManager: patch create/apply/merge/detach/attach
-├── release_manager.py    # ReleaseManager: releases, promotion, upgrade, rollback
+├── release_manager.py    # ReleaseManager: releases, promotion
+├── production.py         # Production: upgrade, rollback, staging server
 ├── release_file.py       # ReleaseFile: X.Y.Z-patches.toml
 ├── database.py           # Database: connection, schema restore, dumps, snapshots
 ├── modules.py            # code generation (package, base classes, tests)
@@ -156,7 +157,8 @@ origin, and:
 - **`restore_to_release()`**: `restore`, chaining the releases in preparation
   (`_release_chain()`: a hotfix in progress is in no other release's chain).
 - **`update_production()` / `upgrade_production()` / `rollback_production()`**:
-  the production side (see [Production](../guides/production.md)); release
+  the production side, in `Production` (`production.py`), which the manager
+  calls (see [Production](../guides/production.md)); release
   candidates on a staging server (`Repo.staging`), and
   `replace_staging_database()` for `upgrade --from-dump`
   (see [Staging server](../guides/staging.md)).

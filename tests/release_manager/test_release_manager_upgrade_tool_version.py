@@ -11,20 +11,21 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from half_orm_dev.release_manager import ReleaseManager, ReleaseManagerError
+from half_orm_dev.errors import ReleaseManagerError
+from half_orm_dev.production import Production
 
 INSTALLED = '2.0.0-a1'
 
 # Taken at import, before the autouse fixture of conftest.py replaces it for
 # the tests that are not about it.
-_REAL_RELEASE_HOP_VERSION = ReleaseManager.__dict__['_release_hop_version']
+_REAL_RELEASE_HOP_VERSION = Production.__dict__['_release_hop_version']
 
 
 def _manager(versions_by_release):
     repo = Mock()
     repo.state_is_shared = False
     repo.base_dir = '/nowhere'
-    mgr = ReleaseManager.__new__(ReleaseManager)
+    mgr = Production.__new__(Production)
     mgr._repo = repo
     mgr._release_hop_version = lambda version: versions_by_release.get(version)
     return mgr
@@ -82,7 +83,7 @@ class TestReleaseHopVersion:
     """Reading the version a release was made with, without checking it out."""
 
     def _mgr(self, show):
-        mgr = ReleaseManager.__new__(ReleaseManager)
+        mgr = Production.__new__(Production)
         mgr._repo = Mock()
         mgr._repo.state_is_shared = False
         git = mgr._repo.hgit._HGit__git_repo.git
@@ -119,7 +120,7 @@ class TestReleaseHopVersion:
 def test_upgrade_production_checks_before_writing():
     """The check runs before the snapshot or the backup, dry run included."""
     import inspect
-    source = inspect.getsource(ReleaseManager.upgrade_production)
+    source = inspect.getsource(Production.upgrade_production)
     check = source.index('self._check_tool_version_for_releases(upgrade_path)')
     assert check < source.index('# === DRY RUN')
     assert check < source.index('SNAPSHOT OR BACKUP')

@@ -12,6 +12,7 @@ Focused on testing:
 import pytest
 from pathlib import Path
 from unittest.mock import Mock, call, patch, ANY
+from half_orm_dev.production import Production
 from half_orm_dev.release_manager import ReleaseManager, ReleaseManagerError
 
 
@@ -317,7 +318,7 @@ class TestUpgradeProductionSingleVersion:
         (releases_dir / "1.3.6-rc2.txt").write_text("456-user-auth:abc\n789-security:def\n")
         mock_repo.database.last_release_s = "1.3.6-rc1"
 
-        applied = release_mgr._apply_release_to_production("1.3.6-rc2")
+        applied = release_mgr.production._apply_release_to_production("1.3.6-rc2")
 
         assert applied == ["789-security"]
         mock_repo.database.register_release.assert_called_once_with(
@@ -329,7 +330,7 @@ class TestUpgradeProductionSingleVersion:
         (releases_dir / "1.3.6-rc1.txt").write_text("456-user-auth:abc\n")
         mock_repo.database.last_release_s = "1.3.6-rc1"
 
-        assert release_mgr._apply_release_to_production("1.3.6") == ["789-security"]
+        assert release_mgr.production._apply_release_to_production("1.3.6") == ["789-security"]
 
     def test_from_dump_refused_on_production(self, release_manager_for_upgrade, tmp_path):
         """Only a staging server replaces its database with a dump (#69)."""
@@ -506,7 +507,7 @@ class TestUpgradeProductionToolVersion:
             self, release_manager_for_snapshot, monkeypatch, dry_run):
         release_mgr, mock_repo, *_ = release_manager_for_snapshot
         monkeypatch.setattr(
-            ReleaseManager, '_release_hop_version', lambda self, version: '0.0.1')
+            Production, '_release_hop_version', lambda self, version: '0.0.1')
 
         with pytest.raises(ReleaseManagerError, match='Nothing was applied'):
             release_mgr.upgrade_production(dry_run=dry_run)

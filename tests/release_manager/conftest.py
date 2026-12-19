@@ -1,7 +1,7 @@
 """Shared fixtures for the ReleaseManager tests."""
 import pytest
 
-from half_orm_dev.release_manager import ReleaseManager
+from half_orm_dev.production import Production
 from half_orm_dev.utils import hop_version
 
 
@@ -15,4 +15,4 @@ def releases_made_with_the_installed_half_orm_dev(monkeypatch):
     covers that check, overriding this fixture.
     """
     monkeypatch.setattr(
-        ReleaseManager, '_release_hop_version', lambda self, version: hop_version())
+        Production, '_release_hop_version', lambda self, version: hop_version())

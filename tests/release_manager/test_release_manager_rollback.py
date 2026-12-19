@@ -61,27 +61,27 @@ class TestSlugToVersion:
         return release_manager_for_rollback[0]
 
     def test_simple_version(self, mgr):
-        assert mgr._slug_to_version("1_3_5") == "1.3.5"
+        assert mgr.production._slug_to_version("1_3_5") == "1.3.5"
 
     def test_zero_version(self, mgr):
-        assert mgr._slug_to_version("0_17_0") == "0.17.0"
+        assert mgr.production._slug_to_version("0_17_0") == "0.17.0"
 
     def test_prerelease_version(self, mgr):
-        assert mgr._slug_to_version("1_0_0_a29") == "1.0.0-a29"
+        assert mgr.production._slug_to_version("1_0_0_a29") == "1.0.0-a29"
 
     def test_prerelease_multi_part(self, mgr):
-        assert mgr._slug_to_version("1_0_0_rc1") == "1.0.0-rc1"
+        assert mgr.production._slug_to_version("1_0_0_rc1") == "1.0.0-rc1"
 
     def test_hotfix_version(self, mgr):
         """X.Y.Z.postN, as its branch ho-prod-X.Y.Z.postN (#68)."""
-        assert mgr._slug_to_version("1_3_5_post1") == "1.3.5.post1"
-        assert mgr._slug_to_version("1_3_5_post12") == "1.3.5.post12"
+        assert mgr.production._slug_to_version("1_3_5_post1") == "1.3.5.post1"
+        assert mgr.production._slug_to_version("1_3_5_post12") == "1.3.5.post12"
 
     def test_too_short_returns_none(self, mgr):
-        assert mgr._slug_to_version("1_3") is None
+        assert mgr.production._slug_to_version("1_3") is None
 
     def test_non_numeric_start_returns_none(self, mgr):
-        assert mgr._slug_to_version("abc_1_0") is None
+        assert mgr.production._slug_to_version("abc_1_0") is None
 
 
 # ============================================================================
@@ -97,7 +97,7 @@ class TestListRollbackVersions:
             "myapp_hop_snap_1_3_5",
             "myapp_hop_snap_1_3_6",
         ]
-        versions = mgr._list_rollback_versions()
+        versions = mgr.production._list_rollback_versions()
         assert versions == ["1.3.6", "1.3.5", "1.3.4"]
 
     def test_filters_unrelated_databases(self, release_manager_for_rollback):
@@ -107,13 +107,13 @@ class TestListRollbackVersions:
             "other_db_hop_snap_1_3_5",
             "myapp_something_else",
         ]
-        versions = mgr._list_rollback_versions()
+        versions = mgr.production._list_rollback_versions()
         assert versions == ["1.3.5"]
 
     def test_empty_when_no_snapshots(self, release_manager_for_rollback):
         mgr, mock_repo = release_manager_for_rollback
         mock_repo.database.list_snapshots.return_value = []
-        assert mgr._list_rollback_versions() == []
+        assert mgr.production._list_rollback_versions() == []
 
     def test_prerelease_versions_included(self, release_manager_for_rollback):
         mgr, mock_repo = release_manager_for_rollback
@@ -121,7 +121,7 @@ class TestListRollbackVersions:
             "myapp_hop_snap_1_0_0_a29",
             "myapp_hop_snap_1_0_0_a28",
         ]
-        versions = mgr._list_rollback_versions()
+        versions = mgr.production._list_rollback_versions()
         assert "1.0.0-a29" in versions
         assert "1.0.0-a28" in versions
 

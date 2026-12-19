@@ -127,7 +127,7 @@ class TestUpgradeProductionPatchFailures:
         """A release whose dependencies cannot be installed is not applied."""
         release_mgr, mock_repo, _, _ = release_manager_for_errors
 
-        with patch('half_orm_dev.release_manager.sync_project_venv',
+        with patch('half_orm_dev.production.sync_project_venv',
                    side_effect=VenvSetupError("No matching distribution for pillow")):
             with pytest.raises(ReleaseManagerError) as exc_info:
                 release_mgr.upgrade_production()
@@ -147,7 +147,7 @@ class TestUpgradeProductionPatchFailures:
         git = mock_repo.hgit._HGit__git_repo.git
         git.checkout.side_effect = lambda *a: events.append(('checkout', a[-1]))
 
-        with patch('half_orm_dev.release_manager.sync_project_venv',
+        with patch('half_orm_dev.production.sync_project_venv',
                    side_effect=lambda d: events.append(('sync', d))):
             release_mgr.upgrade_production(skip_backup=True)
 
@@ -535,7 +535,7 @@ def with_venv(release_manager_for_errors):
         lambda *a, **k: events.append("pg_dump"))
     mock_repo.patch_manager.apply_patch_files.side_effect = (
         lambda *a, **k: events.append("patch"))
-    with patch('half_orm_dev.release_manager.sync_project_venv'):
+    with patch('half_orm_dev.production.sync_project_venv'):
         yield release_mgr, mock_repo, tmp_path, branches, events
 
 
@@ -544,7 +544,7 @@ class TestUpgradeProductionProjectVenv:
     def test_unchanged_dependencies_install_nothing(self, with_venv):
         release_mgr, _, tmp_path, _, _ = with_venv
 
-        with patch('half_orm_dev.release_manager.install_requirements') as install:
+        with patch('half_orm_dev.production.install_requirements') as install:
             release_mgr.upgrade_production()
 
         install.assert_not_called()
@@ -554,7 +554,7 @@ class TestUpgradeProductionProjectVenv:
         release_mgr, _, tmp_path, branches, events = with_venv
         branches["1.3.7"] = NEW_PYPROJECT
 
-        with patch('half_orm_dev.release_manager.install_requirements',
+        with patch('half_orm_dev.production.install_requirements',
                    side_effect=lambda d, r: events.append(("install", r))):
             release_mgr.upgrade_production()
 
@@ -571,7 +571,7 @@ class TestUpgradeProductionProjectVenv:
             (project_dir / ".venv" / "bin" / "python").write_text("half installed")
             raise VenvSetupError("No matching distribution for pillow==13.0.0")
 
-        with patch('half_orm_dev.release_manager.install_requirements',
+        with patch('half_orm_dev.production.install_requirements',
                    side_effect=half_install):
             with pytest.raises(ReleaseManagerError) as exc_info:
                 release_mgr.upgrade_production()
@@ -589,7 +589,7 @@ class TestUpgradeProductionProjectVenv:
         branches["1.3.7"] = NEW_PYPROJECT
         mock_repo.patch_manager.apply_patch_files.side_effect = Exception("SQL error")
 
-        with patch('half_orm_dev.release_manager.install_requirements'):
+        with patch('half_orm_dev.production.install_requirements'):
             with pytest.raises(ReleaseManagerError) as exc_info:
                 release_mgr.upgrade_production()
 
@@ -603,7 +603,7 @@ class TestUpgradeProductionProjectVenv:
         release_mgr, _, tmp_path, branches, _ = with_venv
         branches["1.3.6"] = NEW_PYPROJECT
 
-        with patch('half_orm_dev.release_manager.install_requirements') as install:
+        with patch('half_orm_dev.production.install_requirements') as install:
             release_mgr.upgrade_production()
 
         assert (tmp_path / ".hop" / "backups" / "venv-1.3.5").is_dir()
@@ -624,7 +624,7 @@ class TestUpgradeProductionProjectVenv:
             heads.append(head)
         mock_repo.hgit._HGit__git_repo.heads = heads
 
-        with patch('half_orm_dev.release_manager.install_requirements'):
+        with patch('half_orm_dev.production.install_requirements'):
             release_mgr.upgrade_production()
 
         assert sorted(p.name for p in backups.glob("venv-*")) == [
@@ -639,7 +639,7 @@ class TestUpgradeProductionProjectVenv:
         stale.mkdir(parents=True)
         (stale / "stale").touch()
 
-        with patch('half_orm_dev.release_manager.install_requirements'):
+        with patch('half_orm_dev.production.install_requirements'):
             release_mgr.upgrade_production()
 
         assert not (stale / "stale").exists()
