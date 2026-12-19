@@ -124,9 +124,9 @@ origin, and:
   `ho-validate/<id>` (`_validate_patch_before_merge()`: merge, apply,
   no modified file, `_run_tests_if_available()`), merges into the release
   branch, marks the patch staged with its merge commit, moves its directory
-  to `Patches/staged/`, then publishes the release branch and `ho-state` in
-  one atomic push (`_publish_merge()`), and renames the branch
-  `ho-staged/<id>`.
+  to `Patches/staged/`, then publishes the release branch, `ho-state` and
+  the patch branch renamed `ho-staged/<id>` in one atomic push
+  (`_publish_merge()`).
 - **`detach_patch()` / `attach_patch()`**: move between a release and
   `Patches/detached/`, renaming `ho-patch/<id>` ↔ `ho-detached/<id>`.
 

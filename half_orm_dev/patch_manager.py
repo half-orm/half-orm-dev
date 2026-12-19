@@ -33,6 +33,8 @@ from .decorators import with_dynamic_branch_lock
 
 #: Branch of a patch in development (candidate of a release).
 PATCH_BRANCH_PREFIX = "ho-patch/"
+# A merged patch: its branch, kept until the release reaches production.
+STAGED_BRANCH_PREFIX = "ho-staged/"
 #: Branch of a detached patch: frozen, left out of the .hop/
 #: sync, renamed back to ho-patch/ when the patch is attached again.
 DETACHED_BRANCH_PREFIX = "ho-detached/"
@@ -450,8 +452,10 @@ class PatchManager:
                        release_head: str, patch_branch_name: str, message: str) -> None:
         """patch merge, since 2.1 (#93): the move to Patches/staged/
         committed on the release branch, published with the release file
-        (ho-state) in one atomic push. Nothing goes to the other branches:
-        patch apply reads the merged patches on the release branch.
+        (ho-state) and the patch branch, renamed ho-staged/<id> with the
+        commits not pushed yet (#94), in one atomic push. Nothing goes to the
+        other branches: patch apply reads the merged patches on the release
+        branch.
 
         Refused (someone pushed meanwhile): the release branch is reset to
         release_head, .hop/ to origin/ho-state, and the patch branch
@@ -465,8 +469,17 @@ class PatchManager:
         tx = self._repo.transaction()
         try:
             tx.update(release_branch, git.rev_parse('HEAD'))
+            # What was merged and validated is the local branch. update(), not
+            # create(): a ho-staged/<id> left by an earlier merge is replaced
+            # (merge_patch checked that it holds nothing of its own).
+            tx.update(f"{STAGED_BRANCH_PREFIX}{patch_id}", tx.local_sha(patch_branch_name))
+            if tx.remote_sha(patch_branch_name):
+                tx.delete(patch_branch_name)
             self._repo.hop_state.add_to(tx, message.split('\n', 1)[0].replace('[HOP] ', ''))
             tx.publish(end_on=release_branch)
+            if self._repo.hgit.branch_exists(patch_branch_name):
+                # Gone from the origin already: only the local one was left.
+                self._repo.hgit.delete_local_branch(patch_branch_name)
         except LocalUpdateError as e:
             # The merge is published: nothing to roll back. .hop/ follows
             # what this clone knows of the origin, so that nothing is published again.
@@ -1824,6 +1837,25 @@ class PatchManager:
                 f"The patch may have already been closed or deleted."
             )
 
+        # The merged branch is kept as ho-staged/X, a reference until the
+        # production promotion removes it. One left by an earlier merge is
+        # replaced, unless it holds commits the patch branch does not have.
+        staged_branch = f"{STAGED_BRANCH_PREFIX}{patch_id}"
+        if self._repo.state_is_shared:
+            tx = self._repo.transaction()
+            leftover = tx.remote_sha(staged_branch)
+            if leftover and not tx.is_ancestor(leftover, tx.local_sha(patch_branch)):
+                raise PatchManagerError(
+                    f"Cannot merge {patch_branch}: it is renamed {staged_branch} once "
+                    f"merged, and origin/{staged_branch} already exists, with commits "
+                    f"that {patch_branch} does not have.\n"
+                    f"Look at them:\n"
+                    f"  git log {patch_branch}..origin/{staged_branch}\n"
+                    f"Bring those you need into {patch_branch}, delete {staged_branch}, "
+                    f"then merge again:\n"
+                    f"  git push origin --delete {staged_branch}"
+                )
+
         # 3. Validate patch before merge (apply + tests)
         self._validate_patch_before_merge(patch_id, version, release_branch, patch_branch)
 
@@ -1888,22 +1920,18 @@ class PatchManager:
         fixes_line = f"\nFixes #{issue_match.group(1)}." if issue_match else ""
         move_message = f"[HOP] move patch #{patch_id} from candidate to stage %{version}{fixes_line}"
         if self._repo.state_is_shared:
-            # 2.1 (#93): the release branch and ho-state only, in one push;
-            # nothing is copied to the other branches.
+            # 2.1 (#93, #94): the release branch, ho-state and the rename of
+            # the patch branch, in one push; nothing is copied to the other
+            # branches.
             self._publish_merge(patch_id, version, release_branch, release_head,
                                 current_branch, move_message)
         else:
             self._commit_and_sync_merge(patch_id, version, move_message)
-
-        # 8. Rename patch branch ho-patch/X → ho-staged/X (local + remote).
-        # The branch is preserved as a reference until production promotion,
-        # at which point _cleanup_release_branch removes all ho-staged/ branches.
-        staged_branch = f"ho-staged/{patch_id}"
-        try:
-            self._repo.hgit.rename_branch_with_remote(patch_branch, staged_branch)
-        except Exception as e:
-            # Non-critical — the patch is already merged and committed.
-            click.echo(f"⚠️  Warning: Failed to rename branch {patch_branch} → {staged_branch}: {e}")
+            try:
+                self._repo.hgit.rename_branch_with_remote(patch_branch, staged_branch)
+            except Exception as e:
+                # Non-critical — the patch is already merged and committed.
+                click.echo(f"⚠️  Warning: Failed to rename branch {patch_branch} → {staged_branch}: {e}")
 
         return {
             'version': version,
