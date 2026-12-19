@@ -16,7 +16,7 @@ _half_orm_conf_dir.mkdir(exist_ok=True)
 os.environ.setdefault("HALFORM_CONF_DIR", str(_half_orm_conf_dir))
 
 from half_orm_dev.database import Database
-from half_orm_dev.repo import Repo
+from half_orm_dev.schema_restore import SchemaRestore
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -93,12 +93,14 @@ def patch_manager(temp_repo):
     from half_orm_dev.patch_manager import PatchManager
 
     repo, temp_dir, patches_dir = temp_repo
-    repo.restore_database_from_schema = Repo.restore_database_from_schema.__get__(repo, type(repo))
-    repo._restore_snapshot = Repo._restore_snapshot.__get__(repo, type(repo))
+    # The real restore, up to the files it hands over.
+    repo.schema_restore = SchemaRestore(repo)
+    repo.schema_restore._replace_database_contents = repo._replace_database_contents
+    repo.restore_database_from_schema = repo.schema_restore.restore_database_from_schema
     mock_get_version = Mock(return_value=(16, 1))
     repo.database.get_postgres_version = mock_get_version
     # Mock _deduce_data_path to return (None, None) - no data file
-    repo._deduce_data_path = Mock(return_value=(None, None))
+    repo.schema_restore._deduce_data_path = Mock(return_value=(None, None))
     patch_mgr = PatchManager(repo)
     return patch_mgr, repo, temp_dir, patches_dir
 

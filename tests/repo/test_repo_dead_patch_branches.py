@@ -6,6 +6,7 @@ from unittest.mock import Mock
 import git
 import pytest
 
+from half_orm_dev.origin_sync import OriginSync
 from half_orm_dev.repo import Repo
 
 
@@ -36,7 +37,7 @@ def repo(tmp_path):
     r.base_dir = str(tmp_path)
     r.hgit = Mock()
     r.hgit._HGit__git_repo = git_repo
-    r.dead_patch_branches = Repo.dead_patch_branches.__get__(r, Repo)
+    r.dead_patch_branches = OriginSync(r).dead_patch_branches
     return r, git_repo, releases
 
 

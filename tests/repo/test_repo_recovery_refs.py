@@ -7,6 +7,7 @@ from unittest.mock import Mock
 import git
 import pytest
 
+from half_orm_dev.origin_sync import OriginSync
 from half_orm_dev.repo import Repo
 
 pytestmark = pytest.mark.compat("2.2.0a1")
@@ -26,7 +27,7 @@ def repo(tmp_path):
     r.base_dir = str(tmp_path)
     r.hgit = Mock()
     r.hgit._HGit__git_repo = git_repo
-    r.drop_leftover_recovery_refs = Repo.drop_leftover_recovery_refs.__get__(r, Repo)
+    r.drop_leftover_recovery_refs = OriginSync(r).drop_leftover_recovery_refs
     return r, git_repo, tmp_path
 
 

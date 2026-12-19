@@ -16,7 +16,7 @@ from unittest.mock import Mock, patch, call
 import subprocess
 
 from half_orm_dev.patch_manager import PatchManager
-from half_orm_dev.repo import Repo, RepoError
+from half_orm_dev.errors import RepoError
 
 
 @pytest.fixture
@@ -148,7 +148,7 @@ class TestRestoreDatabaseFromSchemaDataFile:
     def _versioned_model(self, patch_manager, with_data=True):
         patch_mgr, repo, temp_dir, patches_dir = patch_manager
         # Unmock _deduce_data_path (patch_manager fixture stubs it to (None, None))
-        repo._deduce_data_path = Repo._deduce_data_path.__get__(repo, type(repo))
+        del repo.schema_restore._deduce_data_path
         model_dir = _model_dir(temp_dir)
         (model_dir / "schema-1.0.0.sql").write_text("CREATE TABLE test (id SERIAL);")
         (model_dir / "schema.sql").symlink_to("schema-1.0.0.sql")
@@ -176,7 +176,7 @@ class TestRestoreDatabaseFromSchemaDataFile:
     def test_regular_schema_file_skips_data_loading(self, patch_manager):
         """A data file can't be matched without a version symlink."""
         patch_mgr, repo, temp_dir, patches_dir = patch_manager
-        repo._deduce_data_path = Repo._deduce_data_path.__get__(repo, type(repo))
+        del repo.schema_restore._deduce_data_path
         model_dir = _model_dir(temp_dir)
         (model_dir / "schema.sql").write_text("CREATE TABLE test (id SERIAL);")
         (model_dir / "data-1.0.0.sql").write_text("INSERT INTO test (id) VALUES (1);")

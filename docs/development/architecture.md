@@ -12,7 +12,9 @@ half_orm_dev/
 │   ├── main.py           # Hop (context), the `dev` group, version and mirror checks
 │   ├── reference.py      # every command, for the documentation
 │   └── commands/         # one module per command or group (patch, release, ...)
-├── repo.py               # Repo: the repository, its synchronization, hooks
+├── repo.py               # Repo: the repository, migrations, check, hooks; calls the five below
+├── origin_sync.py        # OriginSync: branches brought up to date, migrations published
+├── schema_restore.py     # SchemaRestore: the database from a snapshot or a dump
 ├── config.py             # Config (.hop/config), LocalConfig (.hop/local_config)
 ├── project_init.py       # ProjectInit: init, a new project
 ├── project_clone.py      # clone_project(): clone
@@ -68,12 +70,12 @@ context. Help texts are therefore documentation: keep them right.
 tree and gives access to `config`, `database`, `hgit`, `patch_manager`,
 `release_manager` and `model` (the halfORM model of the project).
 
-It also owns what spans the whole repository:
+It also gives access to what spans the whole repository:
 
 - **The state, `ho-state`** (#92): `.hop/` is the worktree of the orphan
   branch `ho-state` (`HopState`, `hop_state.py`), set up by `init`, `clone`,
   the migration 2.1.0a1 or, in any clone that lacks it, by `Repo()`.
-  `sync_with_origin()` brings it to `origin/ho-state` at the start of a
+  `sync_with_origin()` (`OriginSync`) brings it to `origin/ho-state` at the start of a
   command; a locked command publishes what it left in `.hop/` as one commit
   on `ho-state` (`HopState.publish()`, or `add_to()` in the command's own
   transaction). `HGit.add()` leaves the paths of `.hop/` to it; the code
@@ -94,8 +96,8 @@ It also owns what spans the whole repository:
   uses it (#87), with the commit of `ho-state` in the same push; a method
   that publishes the state itself is decorated with
   `with_dynamic_branch_lock(..., sync_hop=False)`.
-- **Database restore**: `restore_database_from_schema()` drops the user
-  schemas and loads `.hop/model/schema.sql` and its `data-X.Y.Z.sql` with
+- **Database restore** (`SchemaRestore`): `restore_database_from_schema()`
+  drops the user schemas and loads `.hop/model/schema.sql` and its `data-X.Y.Z.sql` with
   `psql`, in one transaction.
 - **Git hooks**: `install_git_hooks()` copies `templates/git-hooks/`.
 - **Projects**: `init_git_centric_project()` (`ProjectInit`) and `clone_repo()`

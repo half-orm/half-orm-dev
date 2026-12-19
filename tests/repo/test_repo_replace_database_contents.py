@@ -13,7 +13,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from half_orm_dev.repo import Repo, RepoError
+from half_orm_dev.errors import RepoError
+from half_orm_dev.schema_restore import SchemaRestore
 
 DROPS = ['DROP SCHEMA IF EXISTS "public" CASCADE', 'CREATE SCHEMA public']
 
@@ -24,9 +25,9 @@ def repo(tmp_path):
     script psql was given recorded (the temporary file is gone afterwards)."""
     repo = Mock()
     repo.database_name = 'test_database'
-    repo._replace_database_contents = (
-        Repo._replace_database_contents.__get__(repo, Repo))
-    repo._reset_schemas_statements = Mock(return_value=list(DROPS))
+    restore = SchemaRestore(repo)
+    restore._reset_schemas_statements = Mock(return_value=list(DROPS))
+    repo._replace_database_contents = restore._replace_database_contents
 
     repo.scripts = []
 
@@ -130,6 +131,6 @@ class TestResetSchemasStatementsQuoting:
         repo = Mock()
         repo.model.execute_query = Mock(return_value=[{'nspname': 'we"ird'}])
 
-        statements = Repo._reset_schemas_statements(repo)
+        statements = SchemaRestore(repo)._reset_schemas_statements()
 
         assert 'DROP SCHEMA IF EXISTS "we""ird" CASCADE' in statements

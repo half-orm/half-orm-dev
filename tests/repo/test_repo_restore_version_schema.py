@@ -11,7 +11,8 @@ import pytest
 from pathlib import Path
 from unittest.mock import Mock, patch, call
 
-from half_orm_dev.repo import Repo, RepoError
+from half_orm_dev.errors import RepoError
+from half_orm_dev.schema_restore import SchemaRestore
 
 
 @pytest.fixture
@@ -27,10 +28,9 @@ def mock_version_restore_environment(temp_repo):
     model_dir.mkdir(parents=True, exist_ok=True)
     repo.model_dir = str(model_dir)
 
-    repo.restore_database_from_version_schema = (
-        Repo.restore_database_from_version_schema.__get__(repo, type(repo))
-    )
-    repo._restore_snapshot = Repo._restore_snapshot.__get__(repo, type(repo))
+    restore = SchemaRestore(repo)
+    restore._replace_database_contents = repo._replace_database_contents
+    repo.restore_database_from_version_schema = restore.restore_database_from_version_schema
 
     mock_model = Mock()
     mock_model.desc = Mock(return_value=[])

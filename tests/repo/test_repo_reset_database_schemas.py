@@ -28,7 +28,7 @@ Bug scenario (observed in production on a real project):
 import pytest
 from unittest.mock import Mock
 
-from half_orm_dev.repo import Repo
+from half_orm_dev.schema_restore import SchemaRestore
 
 
 def _make_repo(catalog_schemas, relations=None):
@@ -40,7 +40,7 @@ def _make_repo(catalog_schemas, relations=None):
             to prove the method no longer depends on it
     """
     repo = Mock()
-    statements = Repo._reset_schemas_statements.__get__(repo, Repo)
+    statements = SchemaRestore(repo)._reset_schemas_statements
     # The statements are now returned, to run in the restore's transaction:
     # record them after the catalog query, in the order they would run.
     repo._reset_database_schemas = lambda: executed.extend(statements())

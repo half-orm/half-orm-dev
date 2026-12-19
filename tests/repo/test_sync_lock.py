@@ -8,6 +8,7 @@ from unittest.mock import Mock
 import pytest
 
 from half_orm_dev import sync_lock
+from half_orm_dev.origin_sync import OriginSync
 from half_orm_dev.repo import Repo, RepoError
 
 pytestmark = pytest.mark.compat("2.2.0a1")
@@ -60,10 +61,10 @@ def test_check_ready_to_change_origin_refuses(tmp_path, lock_file, migrated):
     repo = Mock(spec=Repo)
     repo.base_dir = str(tmp_path)
     repo.hgit = Mock()
-    repo._Repo__config = Mock(hop_version='2.1.0-a1')
+    repo.config = Mock(hop_version='2.1.0-a1')
     repo.needs_migration = Mock(return_value=not migrated)
 
     with pytest.raises(RepoError) as err:
-        Repo.check_ready_to_change_origin(repo)
+        OriginSync(repo).check_ready_to_change_origin()
 
     assert ('pip install half-orm-dev==2.1.0-a1' in str(err.value)) is not migrated

@@ -13,7 +13,7 @@ import pytest
 from pathlib import Path
 from unittest.mock import Mock
 
-from half_orm_dev.repo import Repo
+from half_orm_dev.schema_restore import SchemaRestore
 
 pytestmark = pytest.mark.compat("1.0.0a33")
 
@@ -45,7 +45,7 @@ def mock_repo(tmp_path):
     repo = Mock()
     repo.base_dir = str(tmp_path)
     repo.model_dir = str(model_dir)
-    repo._deduce_data_path = Repo._deduce_data_path.__get__(repo, type(repo))
+    repo._deduce_data_path = SchemaRestore(repo)._deduce_data_path
     repo.database._generate_data_sql = Mock(
         side_effect=lambda version, mdir: (mdir / f"data-{version}.sql").write_text("-- generated")
     )

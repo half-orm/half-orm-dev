@@ -13,29 +13,34 @@ from unittest.mock import Mock, patch
 import pytest
 
 from half_orm_dev.decorators import with_dynamic_branch_lock
+from half_orm_dev.origin_sync import OriginSync
 from half_orm_dev.repo import OutdatedHalfORMDevError, Repo, RepoError
 
 
 def _repo(sync_result, required='2.0.0a6', installed='2.0.0a6'):
     repo = Mock(spec=Repo)
     repo.state_is_shared = False  # before 2.1: .hop/ on every branch
-    repo._Repo__base_dir = '/nowhere'
+    repo.base_dir = '/nowhere'
     repo.hgit = Mock()
     repo.hgit.sync_active_branches.return_value = {
         'synced': [], 'created': [], 'skipped': [], 'errors': [],
         'current_branch': 'ho-release/0.1.0', **sync_result}
     repo.compare_versions = lambda a, b: Repo.compare_versions(repo, a, b)
+    repo.origin_sync = sync = OriginSync(repo)
+    for name in ('dead_patch_branches', '_dead_patch_branches_after_fetch',
+                 '_report_dead_patch_branches'):
+        setattr(sync, name, Mock())
     config = Mock(hop_version=required)
     patches = [
-        patch('half_orm_dev.repo.Config', return_value=config),
-        patch('half_orm_dev.repo.hop_version', return_value=installed),
+        patch('half_orm_dev.origin_sync.Config', return_value=config),
+        patch('half_orm_dev.origin_sync.hop_version', return_value=installed),
     ]
     return repo, patches
 
 
 def _sync(repo, patches):
     with patches[0], patches[1]:
-        Repo.sync_with_origin(repo)
+        repo.origin_sync.sync_with_origin()
 
 
 class TestSyncWithOrigin:
@@ -49,27 +54,26 @@ class TestSyncWithOrigin:
         repo.hgit.sync_active_branches.assert_called_once()
         # What the origin and this clone say is merged is not brought back (#82).
         assert (repo.hgit.sync_active_branches.call_args.kwargs['dead_branches']
-                == repo._dead_patch_branches_after_fetch)
-        dead = lambda: Repo._dead_patch_branches_after_fetch(repo)
-        repo.dead_patch_branches.side_effect = lambda ref=None: (
+                == repo.origin_sync._dead_patch_branches_after_fetch)
+        dead = lambda: OriginSync._dead_patch_branches_after_fetch(repo.origin_sync)
+        repo.origin_sync.dead_patch_branches.side_effect = lambda ref=None: (
             {'ho-patch/1-a': 'in release 0.1.0'} if ref else
             {'ho-patch/1-a': 'merged into release 0.2.0', 'ho-patch/2-b': 'in release 0.1.0'})
         assert dead() == {'ho-patch/1-a': 'in release 0.1.0',
                           'ho-patch/2-b': 'in release 0.1.0'}
-        repo.dead_patch_branches.assert_any_call('origin/ho-prod')
+        repo.origin_sync.dead_patch_branches.assert_any_call('origin/ho-prod')
 
     def test_dead_branches_on_the_origin_are_reported(self, capsys):
         repo, patches = _repo({
             'skipped': [('ho-patch/2-b', 'dead: in release 0.1.0')]})
-        repo._report_dead_patch_branches = (
-            lambda result: Repo._report_dead_patch_branches(repo, result))
+        del repo.origin_sync._report_dead_patch_branches  # the real one
         _sync(repo, patches)
         err = capsys.readouterr().err
         assert 'ho-patch/2-b (in release 0.1.0)' in err
         assert 'half_orm dev check' in err
         # Once per process.
-        Repo._report_dead_patch_branches(
-            repo, {'skipped': [('ho-patch/2-b', 'dead: in release 0.1.0')]})
+        repo.origin_sync._report_dead_patch_branches(
+            {'skipped': [('ho-patch/2-b', 'dead: in release 0.1.0')]})
         assert capsys.readouterr().err == ''
 
     @pytest.mark.parametrize('branch,status,expected', [

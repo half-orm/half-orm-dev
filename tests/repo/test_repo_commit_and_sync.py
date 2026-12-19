@@ -11,7 +11,7 @@ import git
 import pytest
 
 from half_orm_dev.git_transaction import GitTransaction
-from half_orm_dev.repo import Repo
+from half_orm_dev.origin_sync import OriginSync
 
 
 def _git(cwd, *args):
@@ -58,11 +58,11 @@ def _repo(clone, dead=None):
         get_active_branches_status=lambda: {
             'release_branches': [{'name': b} for b in BRANCHES if 'release' in b],
             'patch_branches': [{'name': b} for b in BRANCHES if 'patch' in b]})
-    repo.dead_patch_branches = lambda: dead or {}
     repo.transaction = lambda: GitTransaction(clone)
-    repo._moved_entries = Repo._moved_entries
+    sync = OriginSync(repo)
+    sync.dead_patch_branches = lambda: dead or {}
     for name in ('hop_sync_targets', 'commit_and_sync_to_active_branches'):
-        setattr(repo, name, getattr(Repo, name).__get__(repo))
+        setattr(repo, name, getattr(sync, name))
     return repo
 
 
