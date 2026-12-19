@@ -1412,9 +1412,9 @@ origin, and:</p>
   <code>ho-validate/&lt;id&gt;</code> (<code>_validate_patch_before_merge()</code>: merge, apply,
   no modified file, <code>_run_tests_if_available()</code>), merges into the release
   branch, marks the patch staged with its merge commit, moves its directory
-  to <code>Patches/staged/</code>, then publishes the release branch and <code>ho-state</code> in
-  one atomic push (<code>_publish_merge()</code>), and renames the branch
-  <code>ho-staged/&lt;id&gt;</code>.</li>
+  to <code>Patches/staged/</code>, then publishes the release branch, <code>ho-state</code> and
+  the patch branch renamed <code>ho-staged/&lt;id&gt;</code> in one atomic push
+  (<code>_publish_merge()</code>).</li>
 <li><strong><code>detach_patch()</code> / <code>attach_patch()</code></strong>: move between a release and
   <code>Patches/detached/</code>, renaming <code>ho-patch/&lt;id&gt;</code> ↔ <code>ho-detached/&lt;id&gt;</code>.</li>
 </ul>
