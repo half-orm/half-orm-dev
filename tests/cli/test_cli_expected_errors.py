@@ -23,6 +23,13 @@ from half_orm_dev.unstaging import UnstageError
 PACKAGE = Path(half_orm_dev.__file__).parent
 
 
+@pytest.fixture(autouse=True)
+def _no_extension_discovery(monkeypatch):
+    """halfORM looks for the installed extensions when it looks up a
+    command, and may warn about them: not what is tested here."""
+    monkeypatch.setattr('half_orm.cli.discover_extensions', dict)
+
+
 def _main_with(error):
     """`half_orm dev patch merge`, registered as halfORM does, raising `error`."""
     dev_group = ExpectedErrorsGroup('dev', callback=lambda: None)
