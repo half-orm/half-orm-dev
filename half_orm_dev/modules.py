@@ -34,6 +34,7 @@ from typing import Any
 from half_orm.pg_meta import camel_case
 
 from half_orm_dev import constraints, generated_tests
+from half_orm_dev.errors import HalfORMDevError
 from half_orm.model_errors import UnknownRelation
 from half_orm.sql_adapter import SQL_ADAPTER
 
@@ -425,7 +426,7 @@ def __gen_typedicts(package_dir: str, package_name: str) -> None:
             file_.write(f"\n{td}\n")
 
 
-class UncommittedModulesError(Exception):
+class UncommittedModulesError(HalfORMDevError):
     """generate() would delete modules holding work git cannot give back."""
 
     def __init__(self, modules):

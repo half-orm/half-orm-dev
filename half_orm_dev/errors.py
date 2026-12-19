@@ -3,7 +3,16 @@ The exceptions shared by several modules (a module of its own: no import cycle).
 """
 
 
-class ReleaseManagerError(Exception):
+class HalfORMDevError(Exception):
+    """
+    What half_orm_dev refuses or could not do, with a message for the user.
+
+    Every exception of half_orm_dev derives from it: the CLI shows its
+    message, without a traceback (cli/expected_errors.py).
+    """
+
+
+class ReleaseManagerError(HalfORMDevError):
     """Base exception for ReleaseManager operations."""
     pass
 
@@ -18,12 +27,12 @@ class ReleaseFileError(ReleaseManagerError):
     pass
 
 
-class PatchManagerError(Exception):
+class PatchManagerError(HalfORMDevError):
     """Base exception for PatchManager operations."""
     pass
 
 
-class RepoError(Exception):
+class RepoError(HalfORMDevError):
     pass
 
 

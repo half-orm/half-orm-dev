@@ -24,6 +24,8 @@ import tempfile
 from pathlib import Path
 from typing import Dict, Optional
 
+from half_orm_dev.errors import HalfORMDevError
+
 BRANCH = 'ho-state'
 
 README = """# The state of the project, written by half-orm-dev
@@ -51,7 +53,7 @@ GITIGNORE = """# Local files of .hop/, never shared
 LOCAL_FILES = ('local_config', 'alt_config', 'backups', 'production', 'staging', '.fetching')
 
 
-class HopStateError(Exception):
+class HopStateError(HalfORMDevError):
     """The state could not be read, set up or published."""
 
 

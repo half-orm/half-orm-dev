@@ -26,6 +26,8 @@ from pathlib import Path
 
 from pyflakes import checker, messages
 
+from half_orm_dev.errors import HalfORMDevError
+
 _CERTAIN = (messages.UndefinedName, messages.UndefinedLocal, messages.UndefinedExport)
 _NOQA = re.compile(r'#\s*noqa(?::\s*(?P<codes>[A-Z0-9, ]+))?\s*$', re.IGNORECASE)
 
@@ -120,7 +122,7 @@ def report(found, header='Undefined names in the Python code (certain to fail at
             + ['  A name injected at run time is marked `# noqa: F821` on its line.'])
 
 
-class UndefinedNamesError(Exception):
+class UndefinedNamesError(HalfORMDevError):
     "patch merge refuses code with undefined names."
 
     def __init__(self, found):

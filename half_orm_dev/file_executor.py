@@ -13,8 +13,10 @@ import sys
 from pathlib import Path
 from typing import Optional
 
+from half_orm_dev.errors import HalfORMDevError
 
-class FileExecutionError(Exception):
+
+class FileExecutionError(HalfORMDevError):
     """Raised when file execution fails."""
     pass
 

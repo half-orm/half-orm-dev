@@ -41,13 +41,14 @@ import tomllib
 
 import tomli_w
 
+from half_orm_dev.errors import HalfORMDevError
 from half_orm_dev.git_transaction import CherryPickConflictError
 from half_orm_dev.release_file import ReleaseFile
 
 REWRITES = 'rewrites.toml'
 
 
-class UnstageError(Exception):
+class UnstageError(HalfORMDevError):
     """The staged patches cannot be put back to candidates. Nothing was
     changed."""
 

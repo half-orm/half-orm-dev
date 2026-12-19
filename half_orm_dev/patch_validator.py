@@ -9,8 +9,10 @@ import re
 from typing import Optional
 from dataclasses import dataclass
 
+from half_orm_dev.errors import HalfORMDevError
 
-class InvalidPatchIdError(Exception):
+
+class InvalidPatchIdError(HalfORMDevError):
     """Raised when patch ID format is invalid."""
     pass
 

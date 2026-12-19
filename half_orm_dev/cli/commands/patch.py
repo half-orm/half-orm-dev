@@ -279,6 +279,9 @@ def patch_merge(force: bool) -> None:
         # Get all patch information from PatchManager
         info = repo.patch_manager.get_patch_close_info()
 
+        # The merge checks it too: say it before asking for a confirmation.
+        repo.check_ready_to_change_origin()
+
         # Display context
         click.echo(f"Current branch: {utils.Color.bold(info['current_branch'])}")
         click.echo(f"Patch: {utils.Color.bold(info['patch_id'])}")

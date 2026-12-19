@@ -32,13 +32,15 @@ import tempfile
 from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Tuple
 
+from half_orm_dev.errors import HalfORMDevError
+
 MINIMUM_GIT = (2, 38)
 
 # The mode and object of a path in a tree, or None to remove the path.
 Entry = Optional[Tuple[str, str]]
 
 
-class GitTransactionError(Exception):
+class GitTransactionError(HalfORMDevError):
     """A git command of the transaction failed. Nothing was published."""
 
 
@@ -57,7 +59,7 @@ class CherryPickConflictError(GitTransactionError):
         self.paths = paths
 
 
-class LocalUpdateError(Exception):
+class LocalUpdateError(HalfORMDevError):
     """Everything was published, but the clone could not follow (a local
     ref locked, a checkout refused...). Not a GitTransactionError: the
     command is done and nothing must be rolled back; the clone is only

@@ -29,13 +29,14 @@ from packaging import version
 from pathlib import Path
 from typing import List, Dict, Optional, Tuple
 from half_orm_dev.decorators import with_dynamic_branch_lock
+from half_orm_dev.errors import HalfORMDevError
 
 # Where half-orm documents what a major release requires of the code.
 HALF_ORM_BREAKING_CHANGES_URL = (
     'https://half-orm.github.io/half-orm/latest/breaking-changes/#breaking-{major}-0-0')
 
 
-class MigrationManagerError(Exception):
+class MigrationManagerError(HalfORMDevError):
     """Base exception for MigrationManager operations."""
 
 class MigrationManager:

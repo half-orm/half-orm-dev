@@ -21,13 +21,15 @@ import tomllib
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
+from half_orm_dev.errors import HalfORMDevError
+
 VENV_DIR = '.venv'
 DEPENDENCY_FILES = ('pyproject.toml', 'requirements.txt')
 # Fingerprint of DEPENDENCY_FILES at the last successful install.
 STAMP_FILE = '.hop-dependencies'
 
 
-class VenvSetupError(Exception):
+class VenvSetupError(HalfORMDevError):
     """Raised when creating or populating a project virtual environment fails."""
     pass
 

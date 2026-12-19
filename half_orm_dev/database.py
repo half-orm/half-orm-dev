@@ -13,12 +13,13 @@ from psycopg import OperationalError
 from half_orm.model import Model, CONF_DIR
 from half_orm.model_errors import UnknownRelation
 from half_orm import utils
+from half_orm_dev.errors import HalfORMDevError
 from .utils import HOP_PATH
 
 # Updates of half_orm_meta, idempotent (#68): see the file.
 HALF_ORM_META_UPDATES = os.path.join(HOP_PATH, 'patches', 'sql', 'half_orm_meta-updates.sql')
 
-class DockerNotAvailableError(Exception):
+class DockerNotAvailableError(HalfORMDevError):
     """
     Raised when Docker is not installed or not running.
 
@@ -35,7 +36,7 @@ class DockerNotAvailableError(Exception):
     pass
 
 
-class DockerContainerNotFoundError(Exception):
+class DockerContainerNotFoundError(HalfORMDevError):
     """
     Raised when specified Docker container does not exist.
 
@@ -52,7 +53,7 @@ class DockerContainerNotFoundError(Exception):
     pass
 
 
-class DockerContainerNotRunningError(Exception):
+class DockerContainerNotRunningError(HalfORMDevError):
     """
     Raised when Docker container exists but is not running.
 

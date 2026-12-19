@@ -10,15 +10,16 @@ from pathlib import Path
 from half_orm import utils
 from half_orm.model import Model
 from half_orm_dev.database import Database
+from half_orm_dev.errors import HalfORMDevError
 from half_orm_dev.repo import Repo
 
 
-class DatabaseExistsWithMetadataError(Exception):
+class DatabaseExistsWithMetadataError(HalfORMDevError):
     """Raised when database already has metadata (existing project)."""
     pass
 
 
-class ProjectDirectoryExistsError(Exception):
+class ProjectDirectoryExistsError(HalfORMDevError):
     """Raised when project directory already exists."""
     pass
 

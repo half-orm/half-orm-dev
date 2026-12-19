@@ -14,6 +14,7 @@ from half_orm_dev.utils import hop_version, is_production_checkout
 from half_orm_dev.repo import Repo, OutdatedHalfORMDevError
 from half_orm import utils
 from .commands import ALL_COMMANDS
+from .expected_errors import ExpectedErrorsGroup
 
 
 # What a mirror (a clone whose origin is not the reference repository, see
@@ -206,7 +207,7 @@ def create_cli_group():
         return wrapper
 
     # Create custom Group that auto-decorates commands
-    class VersionCheckGroup(click.Group):
+    class VersionCheckGroup(ExpectedErrorsGroup):
         def add_command(self, cmd, name=None):
             """Override to decorate all commands with version check."""
             if isinstance(cmd, click.Command) and cmd.callback:

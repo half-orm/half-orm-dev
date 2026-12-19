@@ -10,6 +10,7 @@ half_orm_dev/
 ├── cli_extension.py      # registers `dev` with the half_orm command
 ├── cli/
 │   ├── main.py           # Hop (context), the `dev` group, version and mirror checks
+│   ├── expected_errors.py  # an error of half-orm-dev ends a command with its message
 │   ├── reference.py      # every command, for the documentation
 │   └── commands/         # one module per command or group (patch, release, ...)
 ├── repo.py               # Repo: the repository, migrations, check, hooks; calls the five below
@@ -36,6 +37,7 @@ half_orm_dev/
 ├── modules.py            # code generation (package, base classes, tests)
 ├── file_executor.py      # runs .sql, .psql and .py files (patches, bootstrap)
 ├── venv_setup.py         # the project's .venv
+├── errors.py             # HalfORMDevError, the base of every exception, and the shared ones
 ├── decorators.py         # with_dynamic_branch_lock
 ├── migration_manager.py  # repository migrations between half-orm-dev versions
 ├── migrations/           # the migrations themselves, and breaking-change notes
@@ -56,6 +58,9 @@ half-orm-dev is an extension of halfORM: `cli_extension.py` adds the group
   mirror, half-orm-dev too old) instead of Click's "No such command".
 - `half_orm dev` alone prints the state of the repository and offers the
   pending migration.
+- An exception derived from `HalfORMDevError` ends any command with its message
+  and exit code 1. Any other exception is a defect and keeps its traceback.
+  Derive every new exception from it (a test checks it).
 
 Command modules stay thin: they parse options, call `Repo`, `PatchManager` or
 `ReleaseManager`, and print the result.

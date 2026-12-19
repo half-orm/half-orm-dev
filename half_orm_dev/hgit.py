@@ -18,8 +18,10 @@ from urllib.parse import urlparse, unquote
 
 from half_orm import utils
 
+from half_orm_dev.errors import HalfORMDevError
 
-class MirrorRepositoryError(Exception):
+
+class MirrorRepositoryError(HalfORMDevError):
     """An operation that writes to origin was attempted from a mirror.
 
     Deliberately not a GitCommandError: callers that treat a failed push as

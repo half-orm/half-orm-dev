@@ -11,6 +11,7 @@ Generates/Patches/Synchronizes a hop Python package with a PostgreSQL database.
 import sys
 from half_orm.cli import CustomGroup
 from .cli import create_cli_group
+from .cli.expected_errors import ExpectedErrorsGroup
 
 
 def add_commands(main_group):
@@ -24,7 +25,7 @@ def add_commands(main_group):
     # Create the dev CLI group with all commands
     dev_group = create_cli_group()
 
-    class DevGroup(CustomGroup):
+    class DevGroup(ExpectedErrorsGroup, CustomGroup):
         """The registered `dev` group, answering like dev_group does.
 
         Only commands, callback and options are copied below: a name

@@ -10,6 +10,8 @@ from typing import List, Optional, Dict
 
 import tomllib as tomli
 
+from half_orm_dev.errors import HalfORMDevError
+
 try:
     import tomli_w
 except ImportError:
@@ -19,7 +21,7 @@ except ImportError:
     )
 
 
-class ReleaseFileError(Exception):
+class ReleaseFileError(HalfORMDevError):
     """Raised when release file operations fail."""
     pass
 

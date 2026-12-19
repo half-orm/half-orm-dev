@@ -25,6 +25,7 @@ import re
 import subprocess
 from pathlib import Path
 
+from half_orm_dev.errors import HalfORMDevError
 from .utils import TEMPLATE_DIRS
 
 FINGERPRINT_PREFIX = '# half-orm-dev: sha256='
@@ -265,7 +266,7 @@ def write_honew(base_dir, modified):
     return sorted(str(Path(path).relative_to(base_dir)) for path in modified)
 
 
-class ModifiedGeneratedTestsError(Exception):
+class ModifiedGeneratedTestsError(HalfORMDevError):
     """Generated test files were changed by hand: `patch merge` refuses the
     patch (#95); the generation itself goes on, see honew_warning()."""
 
