@@ -16,7 +16,9 @@ half_orm_dev/
 ├── hop_state.py          # HopState: .hop/ as the worktree of ho-state (#92)
 ├── hgit.py               # HGit: Git operations, locks, mirror detection
 ├── git_transaction.py    # GitTransaction: commits off the working tree, one atomic push
-├── patch_manager.py      # PatchManager: patch create/apply/merge/detach/attach
+├── patch_manager.py      # PatchManager: patch create/apply/detach/attach; calls PatchMerge
+├── patch_merge.py        # PatchMerge: validation of a patch and merge into its release
+├── patch_names.py        # branch prefixes and directories of the patches
 ├── release_manager.py    # ReleaseManager: releases (create, hotfix, apply); calls the four below
 ├── promotion.py          # Promotion: promote rc, prod, hotfix
 ├── prod_merge.py         # ProdMerge: ho-prod into the releases in preparation, quick-fix
@@ -124,7 +126,7 @@ origin, and:
   (`ReleaseContext.get_release_context_patches()`: the releases in
   preparation up to it, from `Patches/staged/`), then the patch, and
   regenerates the package (`modules.generate()`).
-- **`merge_patch()`**: checks the release order, validates on
+- **`merge_patch()`** (`PatchMerge`): checks the release order, validates on
   `ho-validate/<id>` (`_validate_patch_before_merge()`: merge, apply,
   no modified file, `_run_tests_if_available()`), merges into the release
   branch, marks the patch staged with its merge commit, moves its directory

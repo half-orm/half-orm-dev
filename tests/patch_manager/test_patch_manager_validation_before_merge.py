@@ -22,7 +22,7 @@ class TestValidatePatchBeforeMerge:
     @pytest.fixture(autouse=True)
     def mock_modules_generate(self):
         """Mock modules.generate to avoid filesystem issues in tests."""
-        with patch('half_orm_dev.patch_manager.modules.generate'):
+        with patch('half_orm_dev.patch_merge.modules.generate'):
             yield
 
     @pytest.fixture(autouse=True)
@@ -88,7 +88,7 @@ class TestValidatePatchBeforeMerge:
         """Test creates temporary validation branch."""
         patch_mgr, mock_hgit, mock_database, tmp_path = patch_manager_basic
 
-        patch_mgr._validate_patch_before_merge(
+        patch_mgr.patch_merge._validate_patch_before_merge(
             "42-feature",
             "0.17.0",
             "ho-release/0.17.0",
@@ -104,7 +104,7 @@ class TestValidatePatchBeforeMerge:
         patch_mgr, mock_hgit, mock_database, tmp_path = patch_manager_basic
 
         with patch('click.echo'):
-            patch_mgr._validate_patch_before_merge(
+            patch_mgr.patch_merge._validate_patch_before_merge(
                 "42-feature",
                 "0.17.0",
                 "ho-release/0.17.0",
@@ -121,7 +121,7 @@ class TestValidatePatchBeforeMerge:
         patch_mgr, mock_hgit, mock_database, tmp_path = patch_manager_basic
 
         with patch('click.echo'):
-            patch_mgr._validate_patch_before_merge(
+            patch_mgr.patch_merge._validate_patch_before_merge(
                 "42-feature",
                 "0.17.0",
                 "ho-release/0.17.0",
@@ -143,7 +143,7 @@ class TestValidatePatchBeforeMerge:
 
         with patch('half_orm_dev.file_executor.execute_bootstrap_files') as mock_bootstrap:
             with patch('click.echo'):
-                patch_mgr._validate_patch_before_merge(
+                patch_mgr.patch_merge._validate_patch_before_merge(
                     "42-feature",
                     "0.17.0",
                     "ho-release/0.17.0",
@@ -161,7 +161,7 @@ class TestValidatePatchBeforeMerge:
         patch_dir.mkdir(parents=True)
 
         with patch('click.echo'):
-            patch_mgr._validate_patch_before_merge(
+            patch_mgr.patch_merge._validate_patch_before_merge(
                 "42-feature",
                 "0.17.0",
                 "ho-release/0.17.0",
@@ -183,7 +183,7 @@ class TestValidatePatchBeforeMerge:
         patch_dir.mkdir(parents=True)
 
         with patch('click.echo'):
-            patch_mgr._validate_patch_before_merge(
+            patch_mgr.patch_merge._validate_patch_before_merge(
                 "42-feature",
                 "0.17.0",
                 "ho-release/0.17.0",
@@ -207,7 +207,7 @@ class TestValidatePatchBeforeMerge:
 
         with patch('click.echo'):
             with pytest.raises(PatchManagerError, match="Patch validation failed: patch apply modified files"):
-                patch_mgr._validate_patch_before_merge(
+                patch_mgr.patch_merge._validate_patch_before_merge(
                     "42-feature",
                     "0.17.0",
                     "ho-release/0.17.0",
@@ -219,7 +219,7 @@ class TestValidatePatchBeforeMerge:
         patch_mgr, mock_hgit, mock_database, tmp_path = patch_manager_basic
 
         with patch('click.echo'):
-            patch_mgr._validate_patch_before_merge(
+            patch_mgr.patch_merge._validate_patch_before_merge(
                 "42-feature",
                 "0.17.0",
                 "ho-release/0.17.0",
@@ -245,7 +245,7 @@ class TestValidatePatchBeforeMerge:
 
         with patch('click.echo'):
             with pytest.raises(PatchManagerError):
-                patch_mgr._validate_patch_before_merge(
+                patch_mgr.patch_merge._validate_patch_before_merge(
                     "42-feature",
                     "0.17.0",
                     "ho-release/0.17.0",
@@ -263,7 +263,7 @@ class TestValidatePatchBeforeMerge:
         mock_hgit.branch = "ho-patch/42-feature"
 
         with patch('click.echo'):
-            patch_mgr._validate_patch_before_merge(
+            patch_mgr.patch_merge._validate_patch_before_merge(
                 "42-feature",
                 "0.17.0",
                 "ho-release/0.17.0",
@@ -296,7 +296,7 @@ class TestValidatePatchBeforeMerge:
         (tmp_path / "Patches" / "42-feature").mkdir(parents=True)
 
         with patch('click.echo'):
-            patch_mgr._validate_patch_before_merge(
+            patch_mgr.patch_merge._validate_patch_before_merge(
                 "42-feature",
                 "0.17.0",
                 "ho-release/0.17.0",
@@ -331,7 +331,7 @@ class TestValidatePatchBeforeMerge:
         (tmp_path / "Patches" / "42-feature").mkdir(parents=True)
 
         with patch('click.echo'):
-            patch_mgr._validate_patch_before_merge(
+            patch_mgr.patch_merge._validate_patch_before_merge(
                 "42-feature",
                 "0.17.0",
                 "ho-release/0.17.0",
@@ -355,7 +355,7 @@ class TestValidatePatchBeforeMerge:
 
         with patch('click.echo'):
             with pytest.raises(PatchManagerError, match="Failed to merge.*during validation"):
-                patch_mgr._validate_patch_before_merge(
+                patch_mgr.patch_merge._validate_patch_before_merge(
                     "42-feature",
                     "0.17.0",
                     "ho-release/0.17.0",
@@ -376,7 +376,7 @@ class TestValidatePatchBeforeMerge:
         patch_dir.mkdir(parents=True)
 
         with patch('click.echo'):
-            patch_mgr._validate_patch_before_merge(
+            patch_mgr.patch_merge._validate_patch_before_merge(
                 "42-feature",
                 "0.17.0",
                 "ho-release/0.17.0",
@@ -406,7 +406,7 @@ class TestValidatePatchBeforeMerge:
 
         with patch('click.echo'):
             try:
-                patch_mgr._validate_patch_before_merge(
+                patch_mgr.patch_merge._validate_patch_before_merge(
                     "42-feature",
                     "0.17.0",
                     "ho-release/0.17.0",
@@ -426,7 +426,7 @@ class TestValidatePatchBeforeMerge:
     # Generated code that moves during validation (#58)
 
     def _validate(self, patch_mgr):
-        patch_mgr._validate_patch_before_merge(
+        patch_mgr.patch_merge._validate_patch_before_merge(
             "42-feature", "0.17.0", "ho-release/0.17.0", "ho-patch/42-feature")
 
     def test_validation_refuses_stale_generated_code(self, patch_manager_basic):
@@ -454,7 +454,7 @@ class TestValidatePatchBeforeMerge:
         is behind the release, and must merge it before regenerating."""
         patch_mgr, mock_hgit, _, _ = patch_manager_basic
         mock_hgit.merge.side_effect = Exception("Merge conflict")
-        patch_mgr._auto_resolve_generated_conflicts = Mock(return_value=True)
+        patch_mgr.patch_merge._auto_resolve_generated_conflicts = Mock(return_value=True)
         mock_hgit.repos_is_clean.return_value = False
         mock_hgit.get_modified_files.return_value = ['test_project/ho_baseclasses.py']
 

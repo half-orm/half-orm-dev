@@ -103,7 +103,7 @@ class TestClosePatch:
         release_file.add_patch('123-test')
 
         # Mock _validate_patch_before_merge to avoid complex setup
-        with patch.object(pm, '_validate_patch_before_merge'):
+        with patch.object(pm.patch_merge, '_validate_patch_before_merge'):
             result = pm.merge_patch()
 
         assert result['version'] == '0.17.0'
@@ -122,7 +122,7 @@ class TestClosePatch:
         release_file.add_patch('123-test')
 
         # Mock validation and sync
-        with patch.object(pm, '_validate_patch_before_merge'):
+        with patch.object(pm.patch_merge, '_validate_patch_before_merge'):
             result = pm.merge_patch()
 
         # Verify checkout to release branch was called
@@ -149,7 +149,7 @@ class TestClosePatch:
         release_file.add_patch('456-other')
 
         # Mock validation and sync
-        with patch.object(pm, '_validate_patch_before_merge'):
+        with patch.object(pm.patch_merge, '_validate_patch_before_merge'):
             result = pm.merge_patch()
 
         # Verify patch moved to staged
@@ -172,7 +172,7 @@ class TestClosePatch:
         release_file.add_patch('123-test')
 
         # Mock validation and sync
-        with patch.object(pm, '_validate_patch_before_merge'):
+        with patch.object(pm.patch_merge, '_validate_patch_before_merge'):
             result = pm.merge_patch()
 
         # Verify commit with correct message
@@ -194,7 +194,7 @@ class TestClosePatch:
         release_file.add_patch('123-test')
 
         # Mock validation and sync
-        with patch.object(pm, '_validate_patch_before_merge'):
+        with patch.object(pm.patch_merge, '_validate_patch_before_merge'):
             result = pm.merge_patch()
 
         # Verify branch was renamed, not deleted
@@ -247,7 +247,7 @@ class TestClosePatch:
         )
 
         # Mock validation
-        with patch.object(pm, '_validate_patch_before_merge'):
+        with patch.object(pm.patch_merge, '_validate_patch_before_merge'):
             with pytest.raises(PatchManagerError, match="Failed to merge"):
                 pm.merge_patch()
 
@@ -264,7 +264,7 @@ class TestClosePatch:
         release_file.add_patch('123-test')
 
         # Mock validation and sync
-        with patch.object(pm, '_validate_patch_before_merge'):
+        with patch.object(pm.patch_merge, '_validate_patch_before_merge'):
             result = pm.merge_patch()
 
         # Verify return structure
@@ -293,7 +293,7 @@ class TestClosePatch:
         release_file.add_patch('124-add-user-auth')
 
         # Mock validation and sync
-        with patch.object(pm, '_validate_patch_before_merge'):
+        with patch.object(pm.patch_merge, '_validate_patch_before_merge'):
             result = pm.merge_patch()
 
         assert result['patch_id'] == '124-add-user-auth'
@@ -320,7 +320,7 @@ class TestMergePatchPreflightCleanup:
         release_file.create_empty()
         release_file.add_patch('123-test')
 
-        with patch.object(pm, '_validate_patch_before_merge'):
+        with patch.object(pm.patch_merge, '_validate_patch_before_merge'):
             pm.merge_patch()
 
         assert call_order.index('prune') < call_order.index('checkout')
@@ -339,7 +339,7 @@ class TestMergePatchPreflightCleanup:
         release_file.create_empty()
         release_file.add_patch('123-test')
 
-        with patch.object(pm, '_validate_patch_before_merge'):
+        with patch.object(pm.patch_merge, '_validate_patch_before_merge'):
             pm.merge_patch()
 
         out = capsys.readouterr().out
@@ -374,7 +374,7 @@ class TestMergePatchExistingStagedCopy:
         git_repo.head.commit.hexsha = 'releasehead'
         repo.hgit.mv = Mock()
 
-        with patch.object(pm, '_validate_patch_before_merge'):
+        with patch.object(pm.patch_merge, '_validate_patch_before_merge'):
             with pytest.raises(PatchManagerError, match="two directories") as e:
                 pm.merge_patch()
 
@@ -394,7 +394,7 @@ class TestMergePatchExistingStagedCopy:
         (patches_dir / 'staged' / '123-test').mkdir(parents=True)
         repo.hgit.mv = Mock()
 
-        with patch.object(pm, '_validate_patch_before_merge'):
+        with patch.object(pm.patch_merge, '_validate_patch_before_merge'):
             pm.merge_patch()
 
         repo.hgit.mv.assert_not_called()
