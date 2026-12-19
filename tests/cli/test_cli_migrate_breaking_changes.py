@@ -60,8 +60,8 @@ class TestMigrateCLIBreakingChanges:
         repo.run_migrations_if_needed.assert_called_once()
 
     def test_breaking_changes_are_titles_and_a_link(self, runner):
-        """The title of each change and the link to the note, at the tag of
-        the installed version, are printed before the confirmation prompt.
+        """The title of each change and the link to the note, on the site
+        of the installed X.Y, are printed before the confirmation prompt.
 
         A note named after a final version (1.0.0) shown when migrating to
         one of its pre-releases is headed with the version installed.
@@ -88,14 +88,14 @@ class TestMigrateCLIBreakingChanges:
         assert 'explanation' not in result.output
         assert 'not a title' not in result.output
         assert 'half-orm-dev 1.0.0-a1' in result.output
-        link = ('https://github.com/half-orm/half-orm-dev/blob/1.0.0-a1/'
-                'half_orm_dev/migrations/hop/BREAKING_CHANGES-1.0.0.md\n')
+        link = 'https://half-orm.github.io/half-orm-dev/1.0/breaking-changes/1.0.0/\n'
         assert result.output.index(link) < result.output.index('Proceed?')
 
     def test_each_note_is_headed_with_its_own_version(self, runner):
         """From 2.0.0-a9 to 2.1.0-a1: three notes, each under its own
-        version, oldest first. They used to be all headed with the installed version, in a pager
-        that quitting on the first screen closed for all of them (#96)."""
+        version, oldest first. They used to be all headed with the installed
+        version, in a pager that quitting on the first screen closed for all
+        of them (#96)."""
         repo = _make_mock_repo('2.0.0-a9', '2.1.0-a1')
         bc = [{'component': 'hop', 'version': v, 'content': f'## Change of {v}'}
               for v in ('2.0.0-a10', '2.0.0-a11', '2.1.0-a1')]
@@ -115,7 +115,7 @@ class TestMigrateCLIBreakingChanges:
         positions = []
         for v in ('2.0.0-a10', '2.0.0-a11', '2.1.0-a1'):
             positions += [out.index(f'  half-orm-dev {v}\n'), out.index(f'• Change of {v}\n'),
-                          out.index(f'/blob/2.1.0-a1/half_orm_dev/migrations/hop/BREAKING_CHANGES-{v}.md')]
+                          out.index(f'/half-orm-dev/2.1/breaking-changes/{v}/\n')]
         assert positions == sorted(positions)
         assert 'BREAKING_CHANGES-<version>.md' in out
         assert 'Synced .hop/' not in out
@@ -255,3 +255,19 @@ def test_every_note_of_the_package_has_titles():
         'BREAKING_CHANGES-*.md'))
     assert notes
     assert [n.name for n in notes if not note_titles(n.read_text(encoding='utf-8'))] == []
+
+
+def test_every_note_of_the_package_has_its_page_on_the_site():
+    """`migrate` links to it: a page that includes the note, in the menu."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    names = [n.stem.removeprefix('BREAKING_CHANGES-') for n in
+             (root / 'half_orm_dev' / 'migrations' / 'hop').glob('BREAKING_CHANGES-*.md')]
+    pages = {p.stem: p.read_text(encoding='utf-8')
+             for p in (root / 'docs' / 'breaking-changes').glob('*.md')}
+    assert pages == {
+        v: f'--8<-- "half_orm_dev/migrations/hop/BREAKING_CHANGES-{v}.md"\n' for v in names}
+
+    menu = (root / 'mkdocs.yml').read_text(encoding='utf-8')
+    assert [v for v in names if f'- {v}: breaking-changes/{v}.md\n' not in menu] == []

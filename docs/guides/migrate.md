@@ -43,7 +43,8 @@ The 2.1 moves `.hop/` out of the code branches (see
 
 When the migration crosses versions with breaking changes, the title of each
 change and a link to the note that explains them are shown before the
-question. Read the notes, then type `yes` (not just `y`) to go on:
+question. Read the notes, then type `yes` (not just `y`) to go on (they are
+also in the *Breaking changes* menu of this site, to be read beforehand):
 
 ```
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -53,7 +54,7 @@ question. Read the notes, then type `yes` (not just `y`) to go on:
   half-orm-dev 2.2.0-a1
     • `half_orm dev recover` is gone
     • ...
-    https://github.com/half-orm/half-orm-dev/blob/...
+    https://half-orm.github.io/half-orm-dev/2.2/breaking-changes/2.2.0-a1/
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   Read them before going on. Without a network, they are in

@@ -107,7 +107,7 @@ def test_project_of_2_0_migrates_to_ho_state(project_of_2_0):
     out = migrated.stdout
     title = '  half-orm-dev 2.1.0-a1\n    • `.hop/` is the branch `ho-state`\n'
     assert title in out, out
-    assert out.index(title) < out.index('BREAKING_CHANGES-2.1.0-a1.md') < out.index('Proceed?'), out
+    assert out.index(title) < out.index('/breaking-changes/2.1.0-a1/') < out.index('Proceed?'), out
     assert 'Synced .hop/' not in out, out
 
     # ho-state on the origin holds the state of the project, at its root.

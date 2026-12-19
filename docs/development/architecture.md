@@ -219,12 +219,15 @@ installed version, in order, on `ho-prod`, records the migration with a tag
 branches.
 
 The notes announced before a migration with breaking changes (the `##` titles of
-each, and its link on GitHub at the tag of the installed version) are
+each, and the link to its page on this site, under the X.Y of the installed
+version) are
 `migrations/hop/BREAKING_CHANGES-X.Y.Z.md`, those of the versions in
 ]current, installed]: compared with the full versions for the note of a
 pre-release (`2.0.0-a7` is shown from `2.0.0-a6`), with the base versions
 for the note of a release (`1.0.0` is shown when migrating to `1.0.0-a1`).
 A title must tell the change by itself: it is all the terminal shows.
+Each note has its page, `docs/breaking-changes/<version>.md`, which includes
+it, and an entry in the menu (`mkdocs.yml`).
 halfORM's own breaking changes are linked when its major version changes.
 
 ## Tests

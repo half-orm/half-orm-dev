@@ -91,7 +91,7 @@ def notes_text(notes: list, installed_version: str) -> str:
         lines.append(f"\n  half-orm-dev {note_label(note, installed_version)}")
         lines.extend(f"    • {title}" for title in note_titles(note['content']))
         url = BREAKING_CHANGES_NOTE_URL.format(
-            installed=installed_version, version=note['version'])
+            line='.'.join(installed_version.split('.')[:2]), version=note['version'])
         lines.append(f"    {url}")
     lines.append(f"\n{'━' * width}")
     notes_dir = Path(migration_manager_module.__file__).parent / 'migrations' / 'hop'

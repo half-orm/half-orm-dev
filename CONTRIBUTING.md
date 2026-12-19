@@ -103,7 +103,9 @@ ships within the current major version, with:
   `tests/migration_manager/`;
 - if users must know, a note `half_orm_dev/migrations/hop/BREAKING_CHANGES-X.Y.Z.md`
   (`BREAKING_CHANGES-X.Y.Z-aN.md` for an alpha), which `half_orm dev migrate`
-  shows before migrating, asking for an explicit "yes".
+  announces before migrating, asking for an explicit "yes": the `##` titles
+  and a link to the page of the note on the site. Add that page,
+  `docs/breaking-changes/<version>.md`, and its entry in `mkdocs.yml`.
 
 ### Transitional code
 

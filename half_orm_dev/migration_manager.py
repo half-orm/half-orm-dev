@@ -31,13 +31,12 @@ from typing import List, Dict, Optional, Tuple
 from half_orm_dev.decorators import with_dynamic_branch_lock
 from half_orm_dev.errors import HalfORMDevError
 
-# Where half-orm documents what a major release requires of the code.
-# half_orm_dev's own notes, as they are in the installed version: its tag is on
-# GitHub before it is published (`make publish` checks it).
+# half_orm_dev's own notes, on its documentation site: {line} is the X.Y of the
+# installed version, which the site publishes when its tag is pushed.
 BREAKING_CHANGES_NOTE_URL = (
-    'https://github.com/half-orm/half-orm-dev/blob/{installed}/'
-    'half_orm_dev/migrations/hop/BREAKING_CHANGES-{version}.md')
+    'https://half-orm.github.io/half-orm-dev/{line}/breaking-changes/{version}/')
 
+# Where half-orm documents what a major release requires of the code.
 HALF_ORM_BREAKING_CHANGES_URL = (
     'https://half-orm.github.io/half-orm/latest/breaking-changes/#breaking-{major}-0-0')
 
