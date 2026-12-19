@@ -1313,16 +1313,18 @@ described in <a href="../../concepts/">Concepts</a>; this page says where it is 
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>├── hgit.py               # HGit: Git operations, locks, mirror detection
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>├── git_transaction.py    # GitTransaction: commits off the working tree, one atomic push
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>├── patch_manager.py      # PatchManager: patch create/apply/merge/detach/attach
-<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>├── release_manager.py    # ReleaseManager: releases, promotion, upgrade, rollback
-<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>├── release_file.py       # ReleaseFile: X.Y.Z-patches.toml
-<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>├── database.py           # Database: connection, schema restore, dumps, snapshots
-<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>├── modules.py            # code generation (package, base classes, tests)
-<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>├── file_executor.py      # runs .sql, .psql and .py files (patches, bootstrap)
-<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>├── venv_setup.py         # the project's .venv
-<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>├── decorators.py         # with_dynamic_branch_lock
-<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>├── migration_manager.py  # repository migrations between half-orm-dev versions
-<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>├── migrations/           # the migrations themselves, and breaking-change notes
-<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>└── templates/            # generated files: modules, tests, hooks, pyproject...
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>├── release_manager.py    # ReleaseManager: releases, promotion
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>├── release_context.py    # ReleaseContext: release files, production version, replay of the patches
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>├── production.py         # Production: upgrade, rollback, staging server
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>├── release_file.py       # ReleaseFile: X.Y.Z-patches.toml
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>├── database.py           # Database: connection, schema restore, dumps, snapshots
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>├── modules.py            # code generation (package, base classes, tests)
+<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>├── file_executor.py      # runs .sql, .psql and .py files (patches, bootstrap)
+<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>├── venv_setup.py         # the project's .venv
+<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>├── decorators.py         # with_dynamic_branch_lock
+<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>├── migration_manager.py  # repository migrations between half-orm-dev versions
+<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>├── migrations/           # the migrations themselves, and breaking-change notes
+<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>└── templates/            # generated files: modules, tests, hooks, pyproject...
 </code></pre></div>
 <h2 id="the-command-line">The command line<a class="headerlink" href="#the-command-line" title="Permanent link">¶</a></h2>
 <p>half-orm-dev is an extension of halfORM: <code>cli_extension.py</code> adds the group
@@ -1405,7 +1407,7 @@ origin, and:</p>
   the tag is pushed rolls everything back.</li>
 <li><strong><code>apply_patch_complete_workflow()</code></strong>: restores the database, applies the
   release context of the patch's release
-  (<code>ReleaseManager.get_release_context_patches()</code>: the releases in
+  (<code>ReleaseContext.get_release_context_patches()</code>: the releases in
   preparation up to it, from <code>Patches/staged/</code>), then the patch, and
   regenerates the package (<code>modules.generate()</code>).</li>
 <li><strong><code>merge_patch()</code></strong>: checks the release order, validates on
@@ -1444,7 +1446,8 @@ origin, and:</p>
 <li><strong><code>restore_to_release()</code></strong>: <code>restore</code>, chaining the releases in preparation
   (<code>_release_chain()</code>: a hotfix in progress is in no other release's chain).</li>
 <li><strong><code>update_production()</code> / <code>upgrade_production()</code> / <code>rollback_production()</code></strong>:
-  the production side (see <a href="../../guides/production/">Production</a>); release
+  the production side, in <code>Production</code> (<code>production.py</code>), which the manager
+  calls (see <a href="../../guides/production/">Production</a>); release
   candidates on a staging server (<code>Repo.staging</code>), and
   <code>replace_staging_database()</code> for <code>upgrade --from-dump</code>
   (see <a href="../../guides/staging/">Staging server</a>).</li>
