@@ -24,12 +24,11 @@ from half_orm_dev.file_executor import (
     execute_sql_file, execute_sql_file_psql, execute_python_file,
     FileExecutionError
 )
-from half_orm_dev.errors import PatchManagerError, PatchStructureError
-from half_orm_dev.patch_create import PatchCreate, patch_readme
+from half_orm_dev.errors import PatchManagerError
+from half_orm_dev.patch_create import PatchCreate
 from half_orm_dev.patch_merge import PatchMerge
 from half_orm_dev.patch_moves import PatchMoves
 from half_orm_dev.patch_names import DETACHED_DIR
-from .patch_validator import PatchValidator
 
 
 @dataclass
@@ -63,9 +62,7 @@ class PatchManager:
     directories following the patch-centric workflow specifications.
 
     Examples:
-        # Create new patch directory
         patch_mgr = PatchManager(repo)
-        patch_mgr.create_patch_directory("456-user-authentication")
 
         # Validate existing patch
         structure = patch_mgr.get_patch_structure("456-user-authentication")
@@ -137,78 +134,8 @@ class PatchManager:
         except PermissionError:
             raise PatchManagerError(f"Permission denied: cannot access Patches directory")
 
-        # Initialize PatchValidator
-        self._validator = PatchValidator()
-
         # Cache for patch status map (lazy loaded)
         self._patch_status_map: Optional[Dict[str, Dict]] = None
-
-    def create_patch_directory(self, patch_id: str) -> Path:
-        """
-        Create complete patch directory structure.
-
-        Creates Patches/patch-name/ directory with minimal README.md template
-        following the patch-centric workflow specifications.
-
-        Args:
-            patch_id: Patch identifier (validated and normalized)
-
-        Returns:
-            Path to created patch directory
-
-        Raises:
-            PatchManagerError: If directory creation fails
-            PatchStructureError: If patch directory already exists
-
-        Examples:
-            # Create with numeric ID
-            path = patch_mgr.create_patch_directory("456")
-            # Creates: Patches/456/ with README.md
-
-            # Create with full ID
-            path = patch_mgr.create_patch_directory("456-user-auth")
-            # Creates: Patches/456-user-auth/ with README.md
-        """
-        # Validate patch ID format
-        try:
-            patch_info = self._validator.validate_patch_id(patch_id)
-        except Exception as e:
-            raise PatchManagerError(f"Invalid patch ID: {e}")
-
-        # Get patch directory path
-        patch_path = self.get_patch_directory_path(patch_info.normalized_id)
-
-        # Check if directory already exists (handle permission errors)
-        try:
-            path_exists = patch_path.exists()
-        except PermissionError:
-            raise PatchManagerError(f"Permission denied: cannot access patch directory {patch_info.normalized_id}")
-
-        if path_exists:
-            raise PatchStructureError(f"Patch directory already exists: {patch_info.normalized_id}")
-
-        # Create the patch directory
-        try:
-            patch_path.mkdir(parents=True, exist_ok=False)
-        except PermissionError:
-            raise PatchManagerError(f"Permission denied: cannot create patch directory {patch_info.normalized_id}")
-        except OSError as e:
-            raise PatchManagerError(f"Failed to create patch directory {patch_info.normalized_id}: {e}")
-
-        # Create minimal README.md template
-        try:
-            readme_content = patch_readme(patch_info.normalized_id)
-            readme_path = patch_path / "README.md"
-            readme_path.write_text(readme_content, encoding='utf-8')
-        except Exception as e:
-            # If README creation fails, clean up the directory
-            try:
-                shutil.rmtree(patch_path)
-            except OSError:
-                pass  # Best effort cleanup
-            raise PatchManagerError(f"Failed to create README.md for patch {patch_info.normalized_id}: {e}")
-
-        return patch_path
 
     def get_patch_structure(self, patch_id: str, status: Optional[str] = None) -> PatchStructure:
         """

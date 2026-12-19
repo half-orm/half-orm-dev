@@ -111,7 +111,7 @@ half_orm dev --help
 ### Error Handling
 ```python
 RepoError → OutdatedHalfORMDevError
-PatchManagerError → PatchStructureError
+PatchManagerError
 ReleaseManagerError → ReleaseVersionError, ReleaseFileError
 ```
 

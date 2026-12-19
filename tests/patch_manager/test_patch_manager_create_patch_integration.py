@@ -13,7 +13,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch, call
 from git.exc import GitCommandError
 
-from half_orm_dev.patch_manager import PatchManager, PatchManagerError, PatchStructureError
+from half_orm_dev.patch_manager import PatchManager, PatchManagerError
 
 
 class TestCreatePatchIntegration:

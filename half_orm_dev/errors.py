@@ -21,8 +21,3 @@ class ReleaseFileError(ReleaseManagerError):
 class PatchManagerError(Exception):
     """Base exception for PatchManager operations."""
     pass
-
-
-class PatchStructureError(PatchManagerError):
-    """Raised when patch directory structure is invalid."""
-    pass

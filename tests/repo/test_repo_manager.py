@@ -15,7 +15,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from half_orm_dev.repo import Repo
-from half_orm_dev.patch_manager import PatchManager, PatchManagerError, patch_readme
+from half_orm_dev.patch_manager import PatchManager, PatchManagerError
 
 
 # Fixtures au niveau module (accessibles à toutes les classes)
@@ -111,6 +111,14 @@ def non_devel_repo(temp_non_devel_repo):
 
             repo = Repo()
             yield repo
+
+
+def _patch_directory(repo, patch_id):
+    """Patches/<patch_id>/ with its README.md."""
+    directory = Path(repo.base_dir) / "Patches" / patch_id
+    directory.mkdir(parents=True)
+    (directory / "README.md").write_text(f"# Patch {patch_id}\n")
+    return directory
 
 
 class TestRepoPatchManagerIntegration:
@@ -211,30 +219,12 @@ class TestPatchManagerFunctionalIntegration:
         """Clear singleton instances after each test."""
         Repo.clear_instances()
 
-    def test_create_patch_directory_integration(self, devel_repo):
-        """Test création de patch directory via Repo."""
-        repo = devel_repo
-
-        # Create patch directory
-        patch_path = repo.patch_manager.create_patch_directory("456-user-auth")
-
-        # Verify creation
-        expected_path = Path(repo.base_dir) / "Patches" / "456-user-auth"
-        assert patch_path == expected_path
-        assert patch_path.exists()
-        assert patch_path.is_dir()
-
-        # Verify README.md
-        readme_path = patch_path / "README.md"
-        assert readme_path.exists()
-        assert readme_path.read_text() == patch_readme("456-user-auth")
-
     def test_get_patch_structure_integration(self, devel_repo):
         """Test analyse de structure de patch via Repo."""
         repo = devel_repo
 
         # Create patch with files
-        patch_path = repo.patch_manager.create_patch_directory("789-test")
+        patch_path = _patch_directory(repo, "789-test")
         (patch_path / "01_create.sql").write_text("CREATE TABLE test (id INTEGER);")
         (patch_path / "02_script.py").write_text("print('test')")
 
@@ -248,28 +238,12 @@ class TestPatchManagerFunctionalIntegration:
         assert structure.files[1].name == "02_script.py"
         assert structure.files[1].is_python is True
 
-    def test_create_multiple_patches_integration(self, devel_repo):
-        """Test creating multiple patches via Repo."""
-        repo = devel_repo
-
-        # Create multiple patches
-        patch_ids = ["123-first", "456-second", "789-third"]
-        for patch_id in patch_ids:
-            repo.patch_manager.create_patch_directory(patch_id)
-
-        # Verify all patches exist as directories
-        patches_dir = repo.patch_manager._schema_patches_dir
-        for patch_id in patch_ids:
-            patch_path = patches_dir / patch_id
-            assert patch_path.exists()
-            assert patch_path.is_dir()
-
     def test_apply_patch_files_integration(self, devel_repo):
         """Test application de patches via Repo."""
         repo = devel_repo
 
         # Create patch with SQL and Python files
-        patch_path = repo.patch_manager.create_patch_directory("999-apply-test")
+        patch_path = _patch_directory(repo, "999-apply-test")
         (patch_path / "01_table.sql").write_text("CREATE TABLE users (id INTEGER);")
         (patch_path / "02_data.sql").write_text("INSERT INTO users VALUES (1);")
         (patch_path / "03_script.py").write_text("print('Migration complete')")
@@ -291,10 +265,6 @@ class TestPatchManagerFunctionalIntegration:
     def test_patch_manager_error_propagation(self, devel_repo):
         """Test propagation des erreurs PatchManager."""
         repo = devel_repo
-
-        # Test création patch avec ID invalide
-        with pytest.raises(PatchManagerError, match="Invalid patch ID"):
-            repo.patch_manager.create_patch_directory("invalid@patch")
 
         # Test structure patch inexistant
         with pytest.raises(PatchManagerError, match="Cannot apply invalid patch"):
@@ -329,10 +299,6 @@ class TestPatchManagerIntegrationEdgeCases:
             patch_mgr = repo.patch_manager
             assert isinstance(patch_mgr, PatchManager)
 
-            # But creating patches should fail
-            with pytest.raises(PatchManagerError, match="Permission denied"):
-                patch_mgr.create_patch_directory("456-permission-test")
-
         finally:
             # Restore permissions for cleanup
             patches_dir.chmod(0o755)
@@ -363,7 +329,7 @@ class TestPatchManagerIntegrationEdgeCases:
         # Patch the underlying database.model instead of repo.model
         with patch.object(repo.database, 'model', mock_model):
             # Create and apply patch
-            patch_path = repo.patch_manager.create_patch_directory("777-model-test")
+            patch_path = _patch_directory(repo, "777-model-test")
             (patch_path / "01_test.sql").write_text("SELECT 1;")
 
             # Apply using repo.model (which delegates to database.model)
@@ -388,8 +354,7 @@ class TestPatchManagerDocumentationExamples:
         repo = devel_repo
 
         # Example from repo.py docstring
-        # Create new patch directory
-        repo.patch_manager.create_patch_directory("456-user-auth")
+        _patch_directory(repo, "456-user-auth")
 
         # Apply patch files using repo's model
         mock_model = Mock()
@@ -417,4 +382,4 @@ class TestPatchManagerDocumentationExamples:
 
         # Example from repo.py docstring - should raise PatchManagerError
         with pytest.raises(PatchManagerError, match="development mode"):
-            repo.patch_manager.create_patch_directory("456-user-auth")
+            repo.patch_manager

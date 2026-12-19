@@ -36,7 +36,7 @@ class TestPatchDirectoryInitialization:
         assert patch_mgr._base_dir == temp_dir
 
         # Should have PatchValidator instance
-        assert hasattr(patch_mgr, '_validator')
+        assert hasattr(patch_mgr.patch_create, '_validator')
 
     def test_init_with_none_repo(self):
         """Test initialization with None repository."""
@@ -150,12 +150,12 @@ class TestPatchDirectoryInitialization:
         patch_mgr = PatchManager(repo)
 
         # Should have validator instance
-        assert hasattr(patch_mgr, '_validator')
-        assert patch_mgr._validator is not None
+        assert hasattr(patch_mgr.patch_create, '_validator')
+        assert patch_mgr.patch_create._validator is not None
 
         # Validator should be functional
         # Test basic validation call
-        patch_info = patch_mgr._validator.validate_patch_id("456")
+        patch_info = patch_mgr.patch_create._validator.validate_patch_id("456")
         assert patch_info.ticket_number == 456
 
     def test_init_with_repo_name_storage(self, temp_repo):

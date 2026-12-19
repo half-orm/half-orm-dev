@@ -1269,9 +1269,6 @@ class Repo:
             RuntimeError: If repository not properly initialized
 
         Examples:
-            # Create new patch directory
-            repo.patch_manager.create_patch_directory("456-user-auth")
-
             # Apply patch files using repo's model
             applied = repo.patch_manager.apply_patch_files("456-user-auth", repo.model)
 
