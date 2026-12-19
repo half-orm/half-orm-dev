@@ -457,6 +457,9 @@ def release_attach_patch(patch_id: str, force: bool) -> None:
             if patch_id.startswith(prefix):
                 patch_id = patch_id[len(prefix):]
 
+        # Checked again under the lock: say it before asking for a confirmation.
+        repo.check_ready_to_change_origin()
+
         # Confirmation
         if not force:
             click.echo(f"Attaching patch '{patch_id}' to release {version}")

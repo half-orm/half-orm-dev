@@ -279,7 +279,7 @@ def patch_merge(force: bool) -> None:
         # Get all patch information from PatchManager
         info = repo.patch_manager.get_patch_close_info()
 
-        # The merge checks it too: say it before asking for a confirmation.
+        # Checked again under the lock: say it before asking for a confirmation.
         repo.check_ready_to_change_origin()
 
         # Display context
@@ -424,6 +424,9 @@ def patch_detach(patch_id: Optional[str], force: bool) -> None:
             click.echo(utils.Color.red(f"Patch '{patch_id}' is already detached."))
             raise click.Abort()
 
+        # Checked again under the lock: say it before asking for a confirmation.
+        repo.check_ready_to_change_origin()
+
         # Confirmation
         if not force:
             click.echo(f"Detaching patch '{utils.Color.bold(patch_id)}' from release {utils.Color.bold(version)}")
@@ -492,6 +495,10 @@ def patch_unstage(patch_id: Optional[str], force: bool) -> None:
                 patch_id = patch_id[len(prefix):]
 
         version, patches = repo.patch_manager.unstage_plan(patch_id)
+
+        # Checked again under the lock: say it before asking for a confirmation.
+        repo.check_ready_to_change_origin()
+
         if not force:
             click.echo(f"Putting back to candidates in {utils.Color.bold(version)}:")
             for unstaged in patches:
