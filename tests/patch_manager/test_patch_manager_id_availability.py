@@ -102,67 +102,6 @@ class TestPatchManagerTagReservation:
         # Branch creation should NOT be called
         assert not mock_hgit_complete.checkout.called
 
-    def test_create_patch_creates_tag_after_branch(self, patch_manager, mock_hgit_complete):
-        """Test create_patch creates reservation tag after branch."""
-        patch_mgr, repo, temp_dir, patches_dir = patch_manager
-
-        # Use complete mock with tag methods
-        repo.hgit = mock_hgit_complete
-
-        # Create patch
-        result = patch_mgr.create_patch("456-user-auth")
-
-        # Verify tag check happened
-        mock_hgit_complete.fetch_tags.assert_called_once()
-        mock_hgit_complete.tag_exists.assert_called()
-
-        # Verify tag creation happened
-        mock_hgit_complete.create_tag.assert_called_once()
-        mock_hgit_complete.push_tag.assert_called_once_with("ho-patch/456")
-
-        # Verify workflow completed
-        assert result['patch_id'] == "456-user-auth"
-        expected_dir = patches_dir / "456-user-auth"
-        assert expected_dir.exists()
-
-    def test_create_patch_workflow_with_tag_reservation(self, patch_manager, mock_hgit_complete):
-        """Test complete workflow includes tag-based reservation."""
-        patch_mgr, repo, temp_dir, patches_dir = patch_manager
-
-        # Use complete mock
-        repo.hgit = mock_hgit_complete
-
-        # Create patch with description
-        description = "Add user authentication"
-        result = patch_mgr.create_patch("456-user-auth", description=description)
-
-        # Verify complete workflow:
-        # 1. Tag check
-        mock_hgit_complete.fetch_tags.assert_called_once()
-        mock_hgit_complete.tag_exists.assert_called_with("ho-patch/456")
-
-        # 2. Branch creation (only one checkout now, sync handled by commit_and_sync)
-        assert mock_hgit_complete.checkout.call_count >= 1  # create branch
-
-        # 3. Tag creation with description
-        mock_hgit_complete.create_tag.assert_called_once_with(
-            "ho-patch/456",
-            "Patch 456: Add user authentication"
-        )
-
-        # 4. Tag push
-        mock_hgit_complete.push_tag.assert_called_once_with("ho-patch/456")
-
-        # 5. Branch push
-        calls = mock_hgit_complete.push_branch.call_args_list
-        patch_branch_pushes = [c for c in calls if 'ho-patch/456-user-auth' in str(c)]
-        assert len(patch_branch_pushes) >= 1
-        assert patch_branch_pushes[0] == call("ho-patch/456-user-auth", set_upstream=True)
-
-        # 6. Directory created
-        expected_dir = patches_dir / "456-user-auth"
-        assert expected_dir.exists()
-
     def test_create_patch_validation_order_with_tag_check(self, patch_manager, mock_hgit_complete):
         """Test validation order includes tag check at right time."""
         patch_mgr, repo, temp_dir, patches_dir = patch_manager

@@ -161,3 +161,35 @@ def test_nothing_is_written_on_another_patch_branch(candidate):
     assert _origin_sha(env, 'refs/heads/ho-patch/2-second') == second
     assert _current(env) == 'ho-patch/2-second'
     _assert_clean(env)
+
+
+def test_a_patch_without_its_directory(candidate):
+    "Nothing to move: the release file and the branch follow all the same."
+    env, run = candidate, candidate['run']
+    run(['git', 'rm', '-rq', 'Patches/1-first'])
+    run(['git', 'commit', '-m', 'no directory'])
+
+    result = _detach(env, '1-first')
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert '1-first' not in _toml(env, '0.1.0')
+    assert _origin_sha(env, 'refs/heads/ho-detached/1-first')
+    assert _origin_sha(env, 'refs/heads/ho-patch/1-first') is None
+
+
+def test_attach_a_patch_whose_branch_kept_its_name(candidate):
+    "A patch detached before ho-detached/ existed: its branch is ho-patch/<id>."
+    env, run = candidate, candidate['run']
+    assert _detach(env, '1-first').returncode == 0
+    run(['git', 'push', '--no-verify', 'origin',
+         'origin/ho-detached/1-first:refs/heads/ho-patch/1-first', ':ho-detached/1-first'])
+    run(['git', 'checkout', 'ho-release/0.1.0'])
+    run(['git', 'branch', '-D', 'ho-detached/1-first'])
+    run(['git', 'fetch', '--prune'])
+
+    result = run(['half_orm', 'dev', 'release', 'attach-patch', '1-first'],
+                 input_text='y\n', check=False)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert '1-first' in _toml(env, '0.1.0')
+    assert _show(env, 'ho-patch/1-first', 'Patches/1-first/NOTES.md') == 'not pushed\n'

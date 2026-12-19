@@ -1,12 +1,7 @@
 """
-Tests for ReleaseManager._cleanup_release_branch() — staged branch deletion.
-
-The bug: after production promotion the X.Y.Z-patches.toml file is deleted
-(replaced by X.Y.Z.txt).  _cleanup_release_branch() used to read the .toml
-to find staged patch IDs, so release_file.exists() returned False and NO
-ho-staged/* branches were ever deleted.
-
-The fix: read the production .txt file instead.
+Tests for the deletion of the branches of the patches in production:
+ho-staged/<id>, and a ho-patch/<id> left behind (#82). Their IDs are those of
+X.Y.Z.txt: X.Y.Z-patches.toml is gone once the release is promoted.
 """
 
 import pytest
@@ -22,7 +17,7 @@ from half_orm_dev.release_manager import ReleaseManager
 
 @pytest.fixture
 def release_mgr_cleanup(tmp_path):
-    """Minimal ReleaseManager wired for _cleanup_release_branch tests."""
+    """Minimal ReleaseManager wired for the cleanup tests."""
     releases_dir = tmp_path / ".hop" / "releases"
     releases_dir.mkdir(parents=True, exist_ok=True)
 
@@ -47,83 +42,6 @@ def release_mgr_cleanup(tmp_path):
 # ---------------------------------------------------------------------------
 # Tests
 # ---------------------------------------------------------------------------
-
-class TestCleanupReleaseStagedBranches:
-    """_cleanup_release_branch must delete ho-staged/* using the .txt file."""
-
-    def test_no_toml_no_txt_deletes_release_branch_only(
-        self, release_mgr_cleanup
-    ):
-        """No release file at all → only the release branch itself is deleted."""
-        mgr, _, mock_hgit, _ = release_mgr_cleanup
-        deleted = mgr._cleanup_release_branch('ho-release/0.2.0')
-        assert 'ho-release/0.2.0' in deleted
-        mock_hgit.delete_local_branch.assert_not_called()
-
-    def test_toml_present_but_no_txt_skips_staged(
-        self, release_mgr_cleanup
-    ):
-        """TOML exists (pre-production) — no .txt yet → no staged branches deleted.
-
-        This is the case during RC promotion: the .txt hasn't been created yet,
-        so ho-staged/* branches are intentionally kept alive.
-        """
-        mgr, _, mock_hgit, releases_dir = release_mgr_cleanup
-        # Only TOML, no .txt
-        (releases_dir / "0.2.0-patches.toml").write_text(
-            '[patches]\n"42-foo" = {status = "staged", merge_commit = "aabbcc"}\n'
-        )
-        deleted = mgr._cleanup_release_branch('ho-release/0.2.0')
-        mock_hgit.delete_local_branch.assert_not_called()
-
-    def test_txt_present_deletes_staged_branches(
-        self, release_mgr_cleanup
-    ):
-        """BUG REPRO: .txt exists (post-prod), .toml already deleted.
-
-        _cleanup_release_branch must read the .txt file and delete every
-        ho-staged/<patch_id> branch listed there.
-        """
-        mgr, _, mock_hgit, releases_dir = release_mgr_cleanup
-        # Production .txt — TOML already deleted
-        (releases_dir / "0.2.0.txt").write_text("42-foo\n99-bar\n")
-
-        deleted = mgr._cleanup_release_branch('ho-release/0.2.0')
-
-        mock_hgit.delete_local_branch.assert_any_call('ho-staged/42-foo')
-        mock_hgit.delete_local_branch.assert_any_call('ho-staged/99-bar')
-        mock_hgit.delete_remote_branch.assert_any_call('ho-staged/42-foo')
-        mock_hgit.delete_remote_branch.assert_any_call('ho-staged/99-bar')
-        assert 'ho-staged/42-foo' in deleted
-        assert 'ho-staged/99-bar' in deleted
-
-    def test_txt_with_nonexistent_local_branch_still_deletes_remote(
-        self, release_mgr_cleanup
-    ):
-        """Local branch may already be gone; remote must still be deleted."""
-        mgr, _, mock_hgit, releases_dir = release_mgr_cleanup
-        mock_hgit.branch_exists.return_value = False
-        (releases_dir / "0.2.0.txt").write_text("42-foo\n")
-
-        mgr._cleanup_release_branch('ho-release/0.2.0')
-
-        mock_hgit.delete_local_branch.assert_not_called()
-        mock_hgit.delete_remote_branch.assert_any_call('ho-staged/42-foo')
-
-    def test_txt_with_empty_lines_ignored(
-        self, release_mgr_cleanup
-    ):
-        """Empty lines in the .txt file must not produce invalid branch names."""
-        mgr, _, mock_hgit, releases_dir = release_mgr_cleanup
-        (releases_dir / "0.2.0.txt").write_text("\n42-foo\n\n")
-
-        deleted = mgr._cleanup_release_branch('ho-release/0.2.0')
-
-        assert 'ho-staged/42-foo' in deleted
-        # No call with an empty string
-        for c in mock_hgit.delete_local_branch.call_args_list:
-            assert c.args[0] != 'ho-staged/'
-
 
 class TestCleanupOrphanedStagedBranches:
     """cleanup_orphaned_staged_branches() deletes ho-staged/* whose patch is
@@ -207,29 +125,25 @@ class TestCleanupOrphanedStagedBranches:
 class TestCleanupLeftoverPatchBranches:
     """A ho-patch/X left for a promoted patch is deleted with the release (#82)."""
 
-    def test_leftover_patch_branches_deleted_where_they_exist(
+    def test_the_branches_of_the_release_go_in_the_push_where_they_exist(
         self, release_mgr_cleanup
     ):
-        mgr, _, mock_hgit, releases_dir = release_mgr_cleanup
-        (releases_dir / "0.2.0.txt").write_text("2-feature\n3-other\n4-gone\n")
-        mock_hgit.branch = 'ho-prod'
-        local = {'ho-staged/2-feature', 'ho-patch/2-feature'}
-        on_origin = {'ho-patch/2-feature', 'ho-patch/3-other'}
-        mock_hgit.branch_exists.side_effect = lambda b: b in local
-        mock_hgit._HGit__git_repo.git.ls_remote.side_effect = (
-            lambda *args: 'abc\trefs/heads/x' if args[-1][len('refs/heads/'):] in on_origin
-            else '')
+        mgr, repo, _, releases_dir = release_mgr_cleanup
+        (releases_dir / "0.2.0.txt").write_text("2-feature\n\n3-other\n4-gone\n")
+        local = {'ho-prod', 'ho-release/0.2.0', 'ho-staged/2-feature', 'ho-patch/2-feature'}
+        on_origin = {'ho-prod', 'ho-release/0.2.0', 'ho-patch/2-feature', 'ho-patch/3-other'}
+        tx = repo.transaction.return_value
+        tx.local_sha.side_effect = lambda b: 'sha' if b in local else None
+        tx.remote_sha.side_effect = lambda b: 'sha' if b in on_origin else None
 
-        deleted = mgr._cleanup_release_branch('ho-release/0.2.0')
+        ended = mgr._promote_publish(
+            'v0.2.0', 'Production release', 'prod', 'ho-release/0.2.0', [], '0.2.0')
 
-        assert 'ho-patch/2-feature' in deleted
-        assert 'ho-patch/3-other' in deleted
-        assert 'ho-patch/4-gone' not in deleted
-        mock_hgit.delete_branch.assert_any_call('ho-patch/2-feature', force=True)
-        assert call('ho-patch/3-other', force=True) not in mock_hgit.delete_branch.call_args_list
-        mock_hgit.delete_remote_branch.assert_any_call('ho-patch/2-feature')
-        mock_hgit.delete_remote_branch.assert_any_call('ho-patch/3-other')
-        assert call('ho-patch/4-gone') not in mock_hgit.delete_remote_branch.call_args_list
+        assert [c.args[0] for c in tx.delete.call_args_list] == [
+            'ho-release/0.2.0', 'ho-patch/2-feature', 'ho-patch/3-other']
+        # Deleted in this clone afterwards: those it has only.
+        assert set(ended) == {'ho-release/0.2.0', 'ho-staged/2-feature',
+                              'ho-patch/2-feature', 'ho-patch/3-other'}
 
     def test_current_branch_is_not_deleted(self, release_mgr_cleanup):
         mgr, _, mock_hgit, _ = release_mgr_cleanup

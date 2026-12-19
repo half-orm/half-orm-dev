@@ -11,7 +11,6 @@ import os
 import re
 import shutil
 import subprocess
-import time
 from pathlib import Path
 from typing import List, Dict, Optional, Tuple
 from dataclasses import dataclass
@@ -386,67 +385,6 @@ class PatchManager:
         # Return validation results
         is_valid = len(errors) == 0
         return is_valid, errors
-
-    def _commit_and_sync_merge(self, patch_id: str, version: str, message: str) -> None:
-        """patch merge, before 2.1: the move to Patches/staged/ committed on
-        the release branch and synced, with .hop/, to every active branch;
-        all pushed at the end, or every branch reset."""
-        original_branch = self._repo.hgit.branch
-        modified_branches = []
-        original_shas = {}
-
-        try:
-            # 7a. Save SHA of all active branches for potential rollback
-            branches_status = self._repo.hgit.get_active_branches_status()
-            all_branches = ['ho-prod']
-            all_branches.extend([b['name'] for b in branches_status.get('release_branches', [])])
-            all_branches.extend([b['name'] for b in branches_status.get('patch_branches', [])])
-
-            for branch in all_branches:
-                if self._repo.hgit.branch_exists(branch):
-                    try:
-                        sha = self._repo.hgit._HGit__git_repo.git.rev_parse(branch)
-                        original_shas[branch] = sha
-                    except Exception:
-                        pass
-
-            # 7b. Commit and sync locally (no push yet)
-
-            # Propagate the patch directory along with the release file
-            # that references it. Rebuilding the release context replays
-            # every staged patch, so a branch told "this patch is staged"
-            # needs the files to replay - and needs the stale candidate
-            # copy gone, since it predates whatever the patch became when
-            # it was merged.
-            self._repo.commit_and_sync_to_active_branches(
-                message=message,
-                files=[f"Patches/staged/{patch_id}"],
-                removed_files=[f"Patches/{patch_id}"],
-                defer_push=True,
-                modified_branches=modified_branches
-            )
-
-            # 7c. COMMIT POINT: Push all modified branches atomically
-            for branch in modified_branches:
-                self._repo.push_synced_branch(branch)
-
-        except Exception as e:
-            # ROLLBACK: Reset all branches to original state
-            click.echo(f"⚠️  Transaction failed, rolling back...")
-            for branch, original_sha in original_shas.items():
-                try:
-                    self._repo.hgit.checkout(branch)
-                    self._repo.hgit._HGit__git_repo.git.reset('--hard', original_sha)
-                except Exception as rollback_error:
-                    click.echo(f"  Warning: Failed to rollback {branch}: {rollback_error}")
-
-            # Return to original branch
-            try:
-                self._repo.hgit.checkout(original_branch)
-            except Exception:
-                pass
-
-            raise PatchManagerError(f"Failed to commit/push changes (rolled back): {e}") from e
 
     def _publish_merge(self, patch_id: str, version: str, release_branch: str,
                        release_head: str, patch_branch_name: str, message: str) -> None:
@@ -919,282 +857,6 @@ class PatchManager:
                 f"Check network connection and remote access."
             )
 
-    def _create_local_tag(self, patch_id: str, description: Optional[str] = None) -> None:
-        """
-        Create local git tag without pushing to remote.
-
-        Creates tag ho-patch/{number} pointing to current HEAD (which should be
-        the commit containing the Patches/ directory). Tag is created locally only;
-        push happens separately as the atomic reservation operation.
-
-        Args:
-            patch_id: Patch identifier (e.g., "456-user-auth")
-            description: Optional description for tag message
-
-        Raises:
-            PatchManagerError: If tag creation fails
-
-        Examples:
-            self._create_local_tag("456-user-auth")
-            # Creates local tag: ho-patch/456 with message "Patch 456 reserved"
-
-            self._create_local_tag("456-user-auth", "Add user authentication")
-            # Creates local tag: ho-patch/456 with message "Patch 456: Add user authentication"
-        """
-        # Extract patch number
-        patch_number = patch_id.split('-')[0]
-        tag_name = f"ho-patch/{patch_number}"
-
-        # Create tag message
-        if description:
-            tag_message = f"Patch {patch_number}: {description}"
-        else:
-            tag_message = f"Patch {patch_number} reserved"
-
-        try:
-            # Create tag locally (no push)
-            self._repo.hgit.create_tag(tag_name, tag_message)
-        except Exception as e:
-            raise PatchManagerError(
-                f"Failed to create local tag {tag_name}: {e}"
-            )
-
-    def _push_tag_to_reserve_number(self, patch_id: str) -> None:
-        """
-        Push tag to remote for atomic global reservation.
-
-        This is the point of no return in the patch creation workflow. Once the
-        tag is successfully pushed, the patch number is reserved globally and
-        cannot be rolled back. This must happen BEFORE pushing the branch to
-        prevent race conditions between developers.
-
-        Tag-first strategy prevents race conditions:
-        - Developer A pushes tag ho-patch/456 → reservation complete
-        - Developer B fetches tags, sees 456 reserved → cannot create
-        - Developer A pushes branch → content available
-
-        vs. branch-first (problematic):
-        - Developer A pushes branch → visible but not reserved
-        - Developer B checks (no tag yet) → appears available
-        - Developer B creates patch → conflict when pushing tag
-
-        Args:
-            patch_id: Patch identifier (e.g., "456-user-auth")
-
-        Raises:
-            PatchManagerError: If tag push fails
-
-        Examples:
-            self._push_tag_to_reserve_number("456-user-auth")
-            # Pushes tag ho-patch/456 to remote
-            # After this succeeds, patch number is globally reserved
-        """
-        # Extract patch number
-        patch_number = patch_id.split('-')[0]
-        tag_name = f"ho-patch/{patch_number}"
-
-        try:
-            # Push tag to reserve globally (ATOMIC OPERATION)
-            self._repo.hgit.push_tag(tag_name)
-        except Exception as e:
-            raise PatchManagerError(
-                f"Failed to push reservation tag {tag_name}: {e}\n"
-                f"Patch number reservation failed."
-            )
-
-    def _push_branch_to_remote(self, branch_name: str, retry_count: int = 3) -> None:
-        """
-        Push branch to remote with automatic retry on failure.
-
-        Attempts to push branch to remote with exponential backoff retry strategy.
-        If tag was already pushed successfully, branch push failure is not critical
-        as the patch number is already reserved. Retries help handle transient
-        network issues.
-
-        Retry strategy:
-        - Attempt 1: immediate
-        - Attempt 2: 1 second delay
-        - Attempt 3: 2 seconds delay
-        - Attempt 4: 4 seconds delay (if retry_count allows)
-
-        Args:
-            branch_name: Full branch name (e.g., "ho-patch/456-user-auth")
-            retry_count: Number of retry attempts (default: 3)
-
-        Raises:
-            PatchManagerError: If all retry attempts fail
-
-        Examples:
-            self._push_branch_to_remote("ho-patch/456-user-auth")
-            # Tries to push branch, retries up to 3 times with backoff
-
-            self._push_branch_to_remote("ho-patch/456-user-auth", retry_count=5)
-            # Custom retry count for unreliable networks
-        """
-        last_error = None
-
-        for attempt in range(retry_count):
-            try:
-                # Attempt to push branch
-                self._repo.hgit.push_branch(branch_name, set_upstream=True)
-                return  # Success!
-
-            except Exception as e:
-                last_error = e
-
-                # If not last attempt, wait before retry
-                if attempt < retry_count - 1:
-                    delay = 2 ** attempt  # Exponential backoff: 1, 2, 4 seconds
-                    time.sleep(delay)
-
-        # All retries failed
-        raise PatchManagerError(
-            f"Failed to push branch {branch_name} after {retry_count} attempts: {last_error}\n"
-            "Check network connection and remote access permissions."
-        )
-
-    def _update_readme_with_description(
-        self,
-        patch_dir: Path,
-        patch_id: str,
-        description: str
-    ) -> None:
-        """
-        Update README.md in patch directory with description.
-
-        Helper method to update the README.md file with user-provided description.
-        Separated from main workflow for clarity and testability.
-
-        Args:
-            patch_dir: Path to patch directory
-            patch_id: Patch identifier for README header
-            description: Description text to add
-
-        Raises:
-            PatchManagerError: If README update fails
-
-        Examples:
-            patch_dir = Path("Patches/456-user-auth")
-            self._update_readme_with_description(
-                patch_dir,
-                "456-user-auth",
-                "Add user authentication system"
-            )
-            # Updates README.md with description
-        """
-        try:
-            readme_path = patch_dir / "README.md"
-            readme_content = patch_readme(patch_id, description)
-            readme_path.write_text(readme_content, encoding='utf-8')
-
-        except Exception as e:
-            raise PatchManagerError(
-                f"Failed to update README for patch {patch_id}: {e}"
-            )
-
-
-    def _rollback_patch_creation(
-        self,
-        initial_branch: str,
-        branch_name: str,
-        patch_id: str,
-        patch_dir: Optional[Path] = None,
-        commit_created: bool = False  # DEFAULT: False pour rétrocompatibilité
-    ) -> None:
-        """
-        Rollback patch creation to initial state on failure.
-
-        Performs complete cleanup of all local changes made during patch creation
-        when an error occurs BEFORE the tag is pushed to remote. This ensures a
-        clean repository state for retry.
-
-        UPDATED FOR NEW WORKFLOW (v0.17.2+): Patches/ directories are now created
-        on patch branches only, not on ho-release. The rollback must handle:
-        - Commit on ho-release (only patches file metadata)
-        - Potential commit on patch branch (Patches/ directory)
-        - Potential branch not yet created
-
-        Rollback operations (best-effort, continues on individual failures):
-        1. Try to checkout patch branch if exists and remove Patches/ directory
-        2. Return to initial branch (ho-release)
-        3. Reset commit if it was created (git reset --hard HEAD~1)
-        4. Delete patch branch if it was created
-        5. Delete patch tag (local)
-
-        Note: This method is only called when tag push has NOT succeeded yet.
-        Once tag is pushed, rollback is not performed as the patch number is
-        already globally reserved.
-
-        Args:
-            initial_branch: Branch to return to (usually "ho-release/X.Y.Z")
-            branch_name: Patch branch name (e.g., "ho-patch/456-user-auth")
-            patch_id: Patch identifier for tag/directory cleanup
-            patch_dir: Path to patch directory if it was created (may be on branch)
-            commit_created: Whether commit was created on ho-release (metadata)
-
-        Examples:
-            # NEW WORKFLOW (v0.17.2+): Rollback with metadata commit on ho-release
-            self._rollback_patch_creation(
-                "ho-release/0.17.0",
-                "ho-patch/456-user-auth",
-                "456-user-auth",
-                Path("Patches/456-user-auth"),  # Created on branch
-                commit_created=True  # Metadata commit on ho-release
-            )
-            # Cleans patch branch, reverts metadata commit on ho-release
-        """
-        # Best-effort cleanup - continue even if individual operations fail
-
-        # Track which branch we're currently on for cleanup
-        current_branch = None
-        try:
-            current_branch = self._repo.hgit.branch
-        except TypeError:
-            # active_branch raises TypeError when HEAD is detached
-            pass
-
-        # 1. If patch directory exists, delete it (wherever it is)
-        # In new workflow, it may be on patch branch or not created yet
-        if patch_dir and patch_dir.exists():
-            try:
-                shutil.rmtree(patch_dir)
-            except OSError:
-                # Directory deletion may fail (permissions, etc.) - continue
-                pass
-
-        # 2. Ensure we're on initial branch (ho-release)
-        try:
-            self._repo.hgit.checkout(initial_branch)
-        except GitCommandError:
-            # Continue cleanup even if checkout fails
-            pass
-
-        # 3. Reset commit if it was created on ho-release (metadata commit)
-        if commit_created:
-            try:
-                # Hard reset to remove the commit
-                # Using git reset --hard HEAD~1
-                self._repo.hgit._HGit__git_repo.git.reset('--hard', 'HEAD~1')
-            except GitCommandError:
-                # Continue cleanup even if reset fails
-                pass
-
-        # 4. Delete patch branch (may not exist if failure before branch creation)
-        try:
-            self._repo.hgit.delete_local_branch(branch_name)
-        except GitCommandError:
-            # Branch may not exist yet or deletion may fail - continue
-            pass
-
-        # 5. Delete local tag
-        patch_number = patch_id.split('-')[0]
-        tag_name = f"ho-patch/{patch_number}"
-        try:
-            self._repo.hgit.delete_local_tag(tag_name)
-        except GitCommandError:
-            # Tag may not exist yet or deletion may fail - continue
-            pass
-
     def select_release_for_new_patch(
         self,
         patch_id: str,
@@ -1395,14 +1057,6 @@ class PatchManager:
             normalized_id = patch_info.normalized_id
         except Exception as e:
             raise PatchManagerError(f"Invalid patch ID: {e}")
-        lock_tag = None
-        # Save initial state for rollback
-        initial_branch = self._repo.hgit.branch  # Should be ho-release/X.Y.Z
-        patch_dir = None
-        commit_created = False
-        tag_pushed = False
-        modifications_started = False  # Track if we started making changes
-        branch_name = f"ho-patch/{normalized_id}"
         try:
             # Step 6: Fetch all references from remote (branches + tags) - with lock held
             self._fetch_from_remote()
@@ -1413,100 +1067,11 @@ class PatchManager:
             # Step 7: Check patch number available (via tag, with up-to-date state)
             self._check_patch_id_available(normalized_id)
 
-            if self._repo.state_is_shared:
-                # 2.1 (#94): one atomic push, nothing to roll back.
-                return self._create_patch_atomically(
-                    normalized_id, release_branch, release_version, description, before)
-
-            # === LOCAL OPERATIONS ON HO-RELEASE (rollback on failure) ===
-            modifications_started = True  # From here, rollback is needed on failure
-
-            # Step 8: Add patch to candidates.txt (only metadata on ho-release)
-            self._add_patch_to_candidates(normalized_id, release_version, before=before)
-
-            # Step 9: Commit patches file ON HO-RELEASE (without Patches/ directory)
-            # Build commit message
-            msg = f"[HOP] Add patch #{normalized_id} to %{release_version} candidates"
-            if description:
-                msg += f"\n\n{description}"
-
-            # Commit using unified commit and sync (TOML file is in .hop/releases/)
-            self._repo.commit_and_sync_to_active_branches(message=msg)
-            commit_created = True  # Track that commit was made
-
-            # Step 10: Create local tag (points to commit on ho-release without Patches/)
-            self._create_local_tag(normalized_id, description)
-
-            # === REMOTE OPERATIONS (point of no return) ===
-
-            # Step 11: Push tag FIRST → ATOMIC RESERVATION
-            self._push_tag_to_reserve_number(normalized_id)
-            tag_pushed = True  # Tag pushed = point of no return
-            # ✅ If we reach here: patch number globally reserved!
-
-            # === BRANCH CREATION (after reservation) ===
-
-            # Step 12: Create branch FROM current commit (after tag push)
-            self._create_git_branch(branch_name)
-
-            # Step 13: Push empty branch to remote FIRST (required by git hooks)
-            # This allows the pre-commit hook to verify the branch exists on origin
-            try:
-                self._push_branch_to_remote(branch_name)
-            except PatchManagerError as e:
-                # Tag already pushed = success, just warn about branch
-                click.echo(f"⚠️  Warning: Branch push failed after 3 attempts")
-                click.echo(f"⚠️  Patch {normalized_id} is reserved (tag pushed successfully)")
-                click.echo(f"⚠️  Push branch manually: git push -u origin {branch_name}")
-                # Don't raise - tag pushed means success
-
-            # Step 14: Create patch directory ON PATCH BRANCH ONLY (isolation!)
-            patch_dir = self.create_patch_directory(normalized_id)
-            self._repo.hgit.add(patch_dir)
-
-            # Step 14b: Update README if description provided
-            if description:
-                self._update_readme_with_description(patch_dir, normalized_id, description)
-                # Add the updated README to staging
-                readme_path = patch_dir / "README.md"
-                self._repo.hgit.add(readme_path)
-
-            # Step 14c: Commit patch directory ON PATCH BRANCH
-            # Now the pre-commit hook will find the branch on origin
-            self._commit_patch_directory_to_branch(normalized_id, description)
-
-            # Step 15: Push the commit
-            try:
-                self._repo.hgit.push()
-            except Exception as e:
-                # Commit was created, just warn about push failure
-                click.echo(f"⚠️  Warning: Failed to push commit: {e}")
-                click.echo(f"⚠️  Push manually: git push")
-
-            # Note: Already on branch after _create_git_branch()
-
+            # One atomic push (#94): nothing to roll back.
+            return self._create_patch_atomically(
+                normalized_id, release_branch, release_version, description, before)
         except Exception as e:
-            # Only rollback if tag NOT pushed yet AND modifications started
-            # modifications_started=False means failure during validation (steps 1-7)
-            # modifications_started=True means failure during creation (steps 8+)
-            if not tag_pushed and modifications_started:
-                self._rollback_patch_creation(
-                    initial_branch,
-                    branch_name,
-                    normalized_id,
-                    patch_dir,
-                    commit_created=commit_created  # Pass commit status
-                )
             raise PatchManagerError(f"Patch creation failed: {e}")
-
-        # Return result
-        return {
-            'patch_id': normalized_id,
-            'branch_name': branch_name,
-            'patch_dir': patch_dir,
-            'on_branch': branch_name,
-            'version': release_version,  # NEW: include release version
-        }
 
     def _create_patch_atomically(self, patch_id: str, release_branch: str, version: str,
                                  description: Optional[str], before: Optional[str]) -> dict:
@@ -1776,10 +1341,7 @@ class PatchManager:
             # Merges into ho-release/0.17.0, moves to stage
         """
         # 0. Remove stale local ho-* branches before any state change.
-        #    A stale branch (local but no longer on remote) causes
-        #    sync_hop_to_active_branches to leave staged-but-uncommitted
-        #    .hop/ changes that block subsequent checkouts, silently
-        #    skipping branches that should receive the TOML update.
+        #    One that is no longer on the origin is a leftover.
         try:
             stale_result = self._repo.hgit.prune_local_branches(
                 pattern="ho-*",
@@ -1841,8 +1403,7 @@ class PatchManager:
         # production promotion removes it. One left by an earlier merge is
         # replaced, unless it holds commits the patch branch does not have.
         staged_branch = f"{STAGED_BRANCH_PREFIX}{patch_id}"
-        if self._repo.state_is_shared:
-            self._ensure_name_is_free(self._repo.transaction(), patch_branch, staged_branch, "merge")
+        self._ensure_name_is_free(self._repo.transaction(), patch_branch, staged_branch, "merge")
 
         # 3. Validate patch before merge (apply + tests)
         self._validate_patch_before_merge(patch_id, version, release_branch, patch_branch)
@@ -1907,19 +1468,10 @@ class PatchManager:
         issue_match = re.match(r'^(\d+)', patch_id)
         fixes_line = f"\nFixes #{issue_match.group(1)}." if issue_match else ""
         move_message = f"[HOP] move patch #{patch_id} from candidate to stage %{version}{fixes_line}"
-        if self._repo.state_is_shared:
-            # 2.1 (#93, #94): the release branch, ho-state and the rename of
-            # the patch branch, in one push; nothing is copied to the other
-            # branches.
-            self._publish_merge(patch_id, version, release_branch, release_head,
-                                current_branch, move_message)
-        else:
-            self._commit_and_sync_merge(patch_id, version, move_message)
-            try:
-                self._repo.hgit.rename_branch_with_remote(patch_branch, staged_branch)
-            except Exception as e:
-                # Non-critical — the patch is already merged and committed.
-                click.echo(f"⚠️  Warning: Failed to rename branch {patch_branch} → {staged_branch}: {e}")
+        # The release branch, ho-state and the rename of the patch branch, in
+        # one push (#93, #94); nothing is copied to the other branches.
+        self._publish_merge(patch_id, version, release_branch, release_head,
+                            current_branch, move_message)
 
         return {
             'version': version,
@@ -2266,8 +1818,6 @@ class PatchManager:
         Returns:
             {patch_id: directory of its files}
         """
-        if not self._repo.state_is_shared:
-            return {}
         import tempfile
         git = self._repo.hgit._HGit__git_repo.git
         current = self._repo.hgit.branch or ''
@@ -2324,8 +1874,7 @@ class PatchManager:
         if self.get_patch_directory_path(patch_id, "staged").exists():
             return
 
-        if self._repo.state_is_shared and \
-                (self._repo.hgit.branch or '').startswith('ho-patch/'):
+        if (self._repo.hgit.branch or '').startswith('ho-patch/'):
             raise PatchManagerError(
                 f"Patch {patch_id} is staged for release {version}, but "
                 f"Patches/staged/{patch_id}/ is not on ho-release/{version}.\n\n"
@@ -2357,23 +1906,12 @@ class PatchManager:
             Staged patch IDs in file order, empty if the release file
             doesn't exist on that branch (hotfix workflow)
         """
-        if self._repo.state_is_shared:
-            # 2.1 (#92): the release files are in ho-state, at .hop/, brought
-            # to the origin's at the start of the command: the record.
-            path = Path(self._repo.releases_dir) / f"{version}-patches.toml"
-            if not path.is_file():
-                return []
-            return ReleaseFile.parse_patches(path.read_text(encoding='utf-8'), status="staged")
-
-        git = self._repo.hgit._HGit__git_repo.git
-        toml_path = f".hop/releases/{version}-patches.toml"
-
-        try:
-            content = git.show(f"{branch}:{toml_path}")
-        except GitCommandError:
+        # The release files are in ho-state, at .hop/, brought to the origin's
+        # at the start of the command: the record (#92).
+        path = Path(self._repo.releases_dir) / f"{version}-patches.toml"
+        if not path.is_file():
             return []
-
-        return ReleaseFile.parse_patches(content, status="staged")
+        return ReleaseFile.parse_patches(path.read_text(encoding='utf-8'), status="staged")
 
     def constraints_warning(self, release_branch: Optional[str] = None) -> List[str]:
         """
@@ -2539,35 +2077,6 @@ class PatchManager:
             raise PatchManagerError(
                 "Repository has uncommitted changes. "
                 "Commit or stash changes before creating patch."
-            )
-
-    def _create_git_branch(self, branch_name: str) -> None:
-        """
-        Create new git branch from current HEAD.
-
-        Creates the patch branch in git repository. Branch name follows
-        the convention: ho-patch/PATCH_ID
-
-        Args:
-            branch_name: Full branch name to create (e.g., "ho-patch/456-user-auth")
-
-        Raises:
-            PatchManagerError: If branch creation fails or branch already exists
-
-        Examples:
-            self._create_git_branch("ho-patch/456-user-auth")
-            # Creates branch from current HEAD but doesn't checkout to it
-        """
-        try:
-            # Use HGit checkout proxy to create branch
-            self._repo.hgit.checkout('-b', branch_name)
-        except GitCommandError as e:
-            if "already exists" in str(e):
-                raise PatchManagerError(
-                    f"Branch already exists: {branch_name}"
-                )
-            raise PatchManagerError(
-                f"Failed to create branch {branch_name}: {e}"
             )
 
     def _validate_has_remote(self) -> None:
@@ -2764,42 +2273,6 @@ class PatchManager:
             self._add_patch_to_status_cache(patch_id, "candidate", version)
         except ReleaseFileError as e:
             raise PatchManagerError(str(e))
-
-    def _commit_patch_directory_to_branch(
-        self,
-        patch_id: str,
-        description: Optional[str] = None
-    ) -> None:
-        """
-        Commit Patches/PATCH_ID directory on patch branch.
-
-        This is the second commit that happens on the ho-patch/PATCH_ID branch,
-        creating the actual Patches/PATCH_ID directory structure isolated to this branch.
-
-        Args:
-            patch_id: Normalized patch identifier
-            description: Optional description for commit message
-
-        Raises:
-            PatchManagerError: If commit fails
-
-        Examples:
-            self._commit_patch_directory_to_branch("456-user-auth", "Add auth")
-            # Commits with message: "[HOP] Create patch directory for 456-user-auth"
-        """
-        try:
-            # Construct commit message
-            msg = f"[HOP] Create patch directory for {patch_id}"
-            if description:
-                msg += f"\n\n{description}"
-
-            # Commit the Patches/ directory on patch branch
-            self._repo.hgit.commit("-m", msg)
-
-        except Exception as e:
-            raise PatchManagerError(
-                f"Failed to commit patch directory to branch: {e}"
-            )
 
     def _find_version_for_candidate(self, patch_id: str) -> Optional[str]:
         """
@@ -3017,53 +2490,7 @@ class PatchManager:
                  self._relative(detached_path)])
 
         release_file = ReleaseFile(version, self._releases_dir)
-        if self._repo.state_is_shared:
-            return self._detach_patch_atomically(patch_id, version, release_file)
-
-        # 3. Remove from TOML
-        release_file.remove_patch(patch_id)
-        self._repo.hgit.add(str(release_file.file_path))
-
-        # 4. Move directory to detached/
-        old_path = self.get_patch_directory_path(patch_id)
-        detached_dir = self._schema_patches_dir / DETACHED_DIR
-        new_path = detached_dir / patch_id
-
-        # Detached from another branch (the release): the directory, with
-        # the patch's work, is on the patch branch only. Taken from there,
-        # or the release would not know the patch is detached.
-        if not old_path.exists():
-            self._take_patch_directory_from(patch_branch, [old_path])
-
-        if old_path.exists():
-            self._move_patch_directory(patch_id, old_path, new_path)
-
-        # 5. Update cache
-        self._update_patch_status_cache(patch_id, "detached")
-
-        # 6. Commit, and propagate the move: the new path is copied to the
-        # other active branches and the old one removed from them (copying
-        # all of Patches/ left both paths on every branch).
-        self._repo.commit_and_sync_to_active_branches(
-            message=f"[HOP] detach patch #{patch_id} from release %{version}",
-            files=[self._relative(new_path)],
-            removed_files=[self._relative(old_path)],
-            # Since 2.1 (#93), of the patch branches only its own, frozen next.
-            patch_branch=f"ho-patch/{patch_id}",
-        )
-
-        # 7. Freeze the branch: ho-patch/<id> → ho-detached/<id>. Out of the
-        # active branches, it no longer receives the .hop/ sync commits.
-        detached_branch = self._rename_patch_branch(
-            patch_branch, f"{DETACHED_BRANCH_PREFIX}{patch_id}"
-        )
-
-        return {
-            'patch_id': patch_id,
-            'version': version,
-            'detached_path': str(new_path),
-            'branch': detached_branch,
-        }
+        return self._detach_patch_atomically(patch_id, version, release_file)
 
     def _detach_patch_atomically(self, patch_id: str, version: str,
                                  release_file: ReleaseFile) -> dict:
@@ -3166,10 +2593,6 @@ class PatchManager:
                 state is older than 2.1.
         """
         from half_orm_dev.unstaging import UnstageError, reset_point, staging_mark
-        if not self._repo.state_is_shared:
-            raise PatchManagerError(
-                "patch unstage needs the state of half-orm-dev 2.1 (ho-state): "
-                "run half_orm dev migrate first.")
         info = self.get_patch_status_map().get(patch_id)
         if info is None:
             raise PatchManagerError(f"Patch '{patch_id}' not found.")
@@ -3322,68 +2745,13 @@ class PatchManager:
             )
 
         detached_path = self._schema_patches_dir / DETACHED_DIR / patch_id
-        legacy_path = self._schema_patches_dir / LEGACY_DETACHED_DIR / patch_id
         new_path = self._schema_patches_dir / patch_id
         if detached_path.exists() and new_path.exists():
             raise self._two_copies_error(
                 patch_id, [self._relative(new_path), self._relative(detached_path)])
 
-        if self._repo.state_is_shared:
-            return self._attach_patch_atomically(
-                patch_id, version, release_file, detached_branch or patch_branch)
-
-        release_file.add_patch(patch_id)
-        self._repo.hgit.add(str(release_file.file_path))
-
-        # 4. Move directory from detached/ to root
-        # compat(2.0.0a5, #61): not recorded on this branch (detached before
-        # the fix of #61 from another branch): taken from the patch's own
-        # branch.
-        if not detached_path.exists() and not new_path.exists():
-            # Patches/<id> when the branch was never told it was detached.
-            self._take_patch_directory_from(
-                detached_branch or patch_branch,
-                [detached_path, legacy_path, new_path]
-            )
-            # compat(2.0.0a7, #66): a branch frozen before 2.0.0a7 has it
-            # under the old name.
-            if legacy_path.exists():
-                self._move_patch_directory(patch_id, legacy_path, detached_path)
-            if new_path.exists() and not detached_path.exists():
-                self._repo.hgit.add(self._relative(new_path))
-
-        if detached_path.exists():
-            self._move_patch_directory(patch_id, detached_path, new_path)
-
-        # 5. Update cache
-        self._update_patch_status_cache(patch_id, "candidate")
-
-        # 6. Commit, and propagate the move (cf. _detach_patch). Since 2.1
-        # (#93), on this release branch only: Patches/<id> belongs to no
-        # other branch, and the Patches/detached/<id> they keep follows the
-        # release's move (to Patches/staged/<id> at merge) when it reaches
-        # them; the copy of a move that patch merge no longer copies made
-        # the promotion conflict.
-        self._repo.commit_and_sync_to_active_branches(
-            message=f"[HOP] attach patch #{patch_id} to release %{version}",
-            files=[self._relative(new_path)],
-            removed_files=[self._relative(detached_path)],
-            others=not self._repo.state_is_shared,
-        )
-
-        # 7. Thaw the branch, then bring it up to date with the release it
-        # now belongs to (it was frozen since its detachment).
-        if detached_branch:
-            self._rename_patch_branch(detached_branch, patch_branch)
-        merge = self._update_attached_patch_branch(patch_id, version)
-
-        return {
-            'patch_id': patch_id,
-            'version': version,
-            'patch_path': str(new_path),
-            'branch': patch_branch,
-            'merge': merge,
-        }
+        return self._attach_patch_atomically(
+            patch_id, version, release_file, detached_branch or patch_branch)
 
     def _attach_patch_atomically(self, patch_id: str, version: str,
                                  release_file: ReleaseFile, branch: str) -> dict:
@@ -3536,7 +2904,7 @@ class PatchManager:
                                      patch_id: str, version: str, root: str,
                                      sources: List[str]) -> tuple:
         """The merge of release_commit into the branch of an attached patch
-        (at tip), built with git merge-tree (cf. _update_attached_patch_branch).
+        (at tip), built with git merge-tree.
 
         Returns:
             (new tip, {'status': 'merged' | 'up-to-date' | 'conflict'[, 'message']})
@@ -3603,27 +2971,6 @@ class PatchManager:
     def _relative(self, path: Path) -> str:
         """Path relative to the repository root, as git takes it."""
         return str(Path(path).resolve().relative_to(Path(self._repo.base_dir).resolve()))
-
-    def _take_patch_directory_from(self, branch: str, paths: List[Path]) -> None:
-        """
-        Check out, from `branch`, the first of `paths` it has (best effort).
-
-        The local branch is used when there is one, origin's otherwise. A
-        branch without any of the paths leaves the working tree unchanged.
-        """
-        hgit = self._repo.hgit
-        if hgit.branch_exists(branch):
-            ref = branch
-        elif f"origin/{branch}" in hgit.get_remote_branches():
-            ref = f"origin/{branch}"
-        else:
-            return
-        for path in paths:
-            try:
-                hgit._HGit__git_repo.git.checkout(ref, '--', self._relative(path))
-                return
-            except GitCommandError:
-                continue
 
     def _branch_exists_anywhere(self, branch: str) -> bool:
         """True if the branch exists locally or on origin."""
@@ -3698,108 +3045,3 @@ class PatchManager:
             return None
         return new
 
-    def _update_attached_patch_branch(self, patch_id: str, version: str) -> dict:
-        """
-        Merge ho-release/<version> into the patch branch just attached.
-
-        The branch was frozen since its detachment: it lacks what the release
-        received meanwhile, starting with its own move from Patches/detached/
-        back to Patches/. .hop/ is taken from the release (the branch's copy
-        is stale by construction). Any other conflict is left to the
-        developer: the merge is aborted and the patch stays attached.
-
-        Returns:
-            dict with 'status' ('merged', 'up-to-date' or 'conflict') and,
-            for a conflict, 'message'.
-        """
-        hgit = self._repo.hgit
-        git_repo = hgit._HGit__git_repo
-        release_branch = f"ho-release/{version}"
-        patch_branch = f"{PATCH_BRANCH_PREFIX}{patch_id}"
-        if not hgit.branch_exists(patch_branch):
-            return {'status': 'no-branch'}
-
-        current = hgit.branch
-        try:
-            hgit.checkout(patch_branch)
-            before = git_repo.head.commit.hexsha
-            try:
-                hgit.merge(
-                    release_branch, no_commit=True,
-                )
-            except GitCommandError:
-                unmerged = [
-                    f for f in git_repo.git.diff('--name-only', '--diff-filter=U').splitlines()
-                    if f.strip()
-                ]
-                if not unmerged or any(not f.startswith('.hop/') for f in unmerged):
-                    self._abort_merge_in_progress()
-                    return {
-                        'status': 'conflict',
-                        'message': (
-                            f"{patch_branch} conflicts with {release_branch}"
-                            f" ({', '.join(unmerged) or 'merge failed'}).\n"
-                            f"The patch is attached; merge the release into it by hand:\n"
-                            f"  git checkout {patch_branch}\n"
-                            f"  git merge {release_branch}\n"
-                            f"  # resolve, commit, push"
-                        ),
-                    }
-            base = Path(self._repo.base_dir)
-            try:
-                # .hop/ is the release's, conflict or not (before 2.1: since
-                # 2.1, #92, the code branches have no .hop/).
-                if not self._repo.state_is_shared:
-                    git_repo.git.checkout(release_branch, '--', '.hop/')
-                    hgit.add('.hop/')
-                # The patch directory belongs at Patches/<id> again. When the
-                # branch never had it there, both sides added it at different
-                # paths: the release at Patches/<id> (attach), the branch at
-                # Patches/detached/<id> (detach). The branch's copy is the
-                # patch's own work: it replaces the release's.
-                # compat(2.0.0a7, #66): Patches/orphaned/<id> on a branch
-                # frozen before 2.0.0a7.
-                root_dir = Path('Patches') / patch_id
-                for name in (DETACHED_DIR, LEGACY_DETACHED_DIR):
-                    detached_dir = Path('Patches') / name / patch_id
-                    if (base / detached_dir).exists():
-                        if (base / root_dir).exists():
-                            git_repo.git.rm('-r', '-q', '-f', '--', str(root_dir))
-                        hgit.mv(str(detached_dir), str(root_dir))
-
-                merging = (base / '.git' / 'MERGE_HEAD').exists()
-                if merging or git_repo.git.status('--porcelain', '--untracked-files=no').strip():
-                    hgit.commit('-m', f'[HOP] Merge %{version} into #{patch_id} (attach)')
-            except GitCommandError as e:
-                # Back to the branch as it was, nothing half done.
-                if (base / '.git' / 'MERGE_HEAD').exists():
-                    self._abort_merge_in_progress()
-                git_repo.git.reset('--hard', before)
-                return {
-                    'status': 'conflict',
-                    'message': (
-                        f"Could not merge {release_branch} into {patch_branch}: {e}\n"
-                        f"The patch is attached; merge the release into it by hand:\n"
-                        f"  git checkout {patch_branch}\n"
-                        f"  git merge {release_branch}\n"
-                        f"  # resolve, commit, push"
-                    ),
-                }
-            if git_repo.head.commit.hexsha == before:
-                return {'status': 'up-to-date'}
-            try:
-                hgit.push_branch(patch_branch)
-            except GitCommandError as e:
-                return {
-                    'status': 'conflict',
-                    'message': (
-                        f"{patch_branch} was updated with {release_branch} but not "
-                        f"pushed: {e}\n  git push origin {patch_branch}"
-                    ),
-                }
-            return {'status': 'merged'}
-        finally:
-            try:
-                hgit.checkout(current)
-            except GitCommandError:
-                pass

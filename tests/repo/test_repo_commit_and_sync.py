@@ -1,233 +1,195 @@
 """
-Tests for Repo.commit_and_sync_to_active_branches() method.
-
-Tests the unified commit + push + sync operation.
+Repo.commit_and_sync_to_active_branches(): what a migration changed is
+published in one atomic push (#94). On real git repositories; the migration
+itself, refused or not, is tested end to end (test_migration_atomic.py).
 """
+import subprocess
+from types import SimpleNamespace
+from unittest.mock import Mock
 
+import git
 import pytest
-from pathlib import Path
-from unittest.mock import Mock, patch
+
+from half_orm_dev.git_transaction import GitTransaction
 from half_orm_dev.repo import Repo
 
 
-class TestRepoCommitAndSync:
-    """Test Repo.commit_and_sync_to_active_branches() method."""
+def _git(cwd, *args):
+    return subprocess.run(['git', *args], cwd=cwd, check=True,
+                          capture_output=True, text=True).stdout.strip()
 
-    @pytest.fixture
-    def mock_repo(self, tmp_path):
-        """Create a mock Repo with necessary structure."""
-        # Create .hop directory
-        hop_dir = tmp_path / '.hop'
-        hop_dir.mkdir()
-        (hop_dir / 'config').write_text('[halfORM]\nhop_version = "0.17.0"\n')
 
-        # Mock Repo instance
-        repo = Mock(spec=Repo)
-        repo.state_is_shared = False  # before 2.1: .hop/ on every branch
-        repo.base_dir = str(tmp_path)
-        repo.config = Mock()
-        repo.config.hop_version = "0.17.0"
+def _commit(cwd, path, text, message='change'):
+    (cwd / path).parent.mkdir(parents=True, exist_ok=True)
+    (cwd / path).write_text(text)
+    _git(cwd, 'add', '-A')
+    _git(cwd, 'commit', '-q', '-m', message)
 
-        # Mock HGit
-        repo.hgit = Mock()
-        repo.hgit.branch = 'ho-release/0.17.0'
-        repo.hgit.add = Mock()
-        repo.hgit.commit = Mock(return_value='abc123')
-        repo.hgit.push_branch = Mock()
 
-        # Mock sync method
-        repo.sync_hop_to_active_branches = Mock(return_value={
-            'synced_branches': ['ho-prod', 'ho-patch/123-test'],
-            'skipped_branches': [],
-            'errors': []
-        })
+BRANCHES = ('ho-release/1.0.0', 'ho-release/2.0.0', 'ho-patch/1-a')
 
-        # Bind the real method to the mock
-        repo.commit_and_sync_to_active_branches = Repo.commit_and_sync_to_active_branches.__get__(repo, Repo)
 
-        return repo, tmp_path
+@pytest.fixture
+def clone(tmp_path):
+    "ho-prod, two releases and a patch branch, all on the origin; on ho-prod."
+    origin = tmp_path / 'origin.git'
+    _git(tmp_path, 'init', '-q', '--bare', '-b', 'ho-prod', str(origin))
+    _git(tmp_path, 'clone', '-q', str(origin), 'a')
+    a = tmp_path / 'a'
+    for key, value in (('user.email', 't@example.com'), ('user.name', 'T'),
+                       ('commit.gpgsign', 'false')):
+        _git(a, 'config', key, value)
+    _git(a, 'checkout', '-q', '-B', 'ho-prod')
+    _commit(a, 'pyproject.toml', 'old\n')
+    _git(a, 'push', '-q', '-u', 'origin', 'ho-prod')
+    for branch in BRANCHES:
+        _git(a, 'branch', branch)
+        _git(a, 'push', '-q', '-u', 'origin', branch)
+    return a
 
-    def test_commit_and_sync_basic(self, mock_repo):
-        """Test basic commit and sync with .hop/ only."""
-        repo, tmp_path = mock_repo
 
-        result = repo.commit_and_sync_to_active_branches(
-            message="[HOP] Test commit"
-        )
+def _repo(clone, dead=None):
+    repo = SimpleNamespace(base_dir=str(clone), hop_state=Mock())
+    repo.hop_state.add_to.return_value = None
+    git_repo = git.Repo(clone)
+    repo.hgit = SimpleNamespace(
+        branch=git_repo.active_branch.name, _HGit__git_repo=git_repo,
+        add=git_repo.git.add, commit=git_repo.git.commit, update_snapshot=Mock(),
+        get_active_branches_status=lambda: {
+            'release_branches': [{'name': b} for b in BRANCHES if 'release' in b],
+            'patch_branches': [{'name': b} for b in BRANCHES if 'patch' in b]})
+    repo.dead_patch_branches = lambda: dead or {}
+    repo.transaction = lambda: GitTransaction(clone)
+    repo._moved_entries = Repo._moved_entries
+    for name in ('hop_sync_targets', 'commit_and_sync_to_active_branches'):
+        setattr(repo, name, getattr(Repo, name).__get__(repo))
+    return repo
 
-        # Verify .hop/ was added
-        repo.hgit.add.assert_called_once_with('.hop/')
 
-        # Verify commit was created
-        repo.hgit.commit.assert_called_once_with("-m", "[HOP] Test commit")
-        assert result['commit_hash'] == 'abc123'
+def _on_origin(clone, branch, path):
+    return _git(clone.parent / 'origin.git', 'show', f'{branch}:{path}')
 
-        # Verify push
-        repo.hgit.push_branch.assert_called_once_with('ho-release/0.17.0')
-        assert result['pushed_branch'] == 'ho-release/0.17.0'
 
-        # Verify sync was called with extracted reason
-        repo.sync_hop_to_active_branches.assert_called_once()
-        call_kwargs = repo.sync_hop_to_active_branches.call_args[1]
-        assert 'reason' in call_kwargs
-        assert call_kwargs['reason'] == 'Test commit'
+def _files(clone, branch):
+    return _git(clone.parent / 'origin.git', 'ls-tree', '-r', '--name-only', branch).split()
 
-        # Verify sync result
-        assert result['sync_result']['synced_branches'] == ['ho-prod', 'ho-patch/123-test']
 
-    def test_commit_and_sync_with_additional_files(self, mock_repo):
-        """Test commit and sync with additional files beyond .hop/."""
-        repo, tmp_path = mock_repo
+def test_the_files_reach_ho_prod_and_the_releases(clone):
+    _git(clone, 'checkout', '-q', 'ho-patch/1-a')
+    (clone / 'pyproject.toml').write_text('new\n')
+    repo = _repo(clone)
 
-        result = repo.commit_and_sync_to_active_branches(
-            message="[HOP] Create release branch",
-            files=['Patches/0.17.0-candidates.txt', 'README.md']
-        )
+    result = repo.commit_and_sync_to_active_branches(
+        '[HOP] Migration from 1 to 2\n\ndetails', files=['pyproject.toml'])
 
-        # Verify all files were added (.hop/ + additional files)
-        assert repo.hgit.add.call_count == 3
-        repo.hgit.add.assert_any_call('.hop/')
-        repo.hgit.add.assert_any_call('Patches/0.17.0-candidates.txt')
-        repo.hgit.add.assert_any_call('README.md')
+    for branch in ('ho-prod', *BRANCHES):
+        assert _on_origin(clone, branch, 'pyproject.toml') == 'new', branch
+        assert _git(clone, 'rev-parse', branch) == _git(clone, 'rev-parse', f'origin/{branch}')
+    commits = result['sync_result']['branch_commits']
+    assert set(commits) == {'ho-prod', 'ho-release/1.0.0', 'ho-release/2.0.0'}
+    assert _git(clone, 'log', '-1', '--format=%s', commits['ho-prod']) == \
+        '[HOP] Sync from ho-patch/1-a (Migration from 1 to 2)'
+    assert result['commit_hash'] == _git(clone, 'rev-parse', 'HEAD')
+    assert _git(clone, 'status', '--porcelain') == ''
 
-        # Verify commit
-        repo.hgit.commit.assert_called_once_with("-m", "[HOP] Create release branch")
-        assert result['commit_hash'] == 'abc123'
 
-        # Verify sync
-        assert result['sync_result'] is not None
+def test_no_commit_on_a_patch_branch(clone):
+    "#93: it is the developer's only."
+    before = _git(clone, 'rev-parse', 'origin/ho-patch/1-a')
+    (clone / 'pyproject.toml').write_text('new\n')
 
-    def test_commit_and_sync_with_explicit_reason(self, mock_repo):
-        """Test commit and sync with explicit reason parameter."""
-        repo, tmp_path = mock_repo
+    _repo(clone).commit_and_sync_to_active_branches('m', files=['pyproject.toml'])
 
-        result = repo.commit_and_sync_to_active_branches(
-            message="[HOP] Update configuration for migration 0.17.0 → 0.17.1",
-            reason="migration 0.17.0 → 0.17.1"
-        )
+    assert _git(clone, 'rev-parse', 'ho-patch/1-a') == before
+    assert _git(clone.parent / 'origin.git', 'rev-parse', 'ho-patch/1-a') == before
 
-        # Verify sync was called with explicit reason
-        repo.sync_hop_to_active_branches.assert_called_once_with(
-            reason="migration 0.17.0 → 0.17.1",
-            additional_files=None,
-            removed_files=None,
-            defer_push=False,
-            modified_branches=None,
-            moved_paths=None,
-            patch_branch=None
-        )
 
-    def test_commit_and_sync_reason_extraction_with_period(self, mock_repo):
-        """Test reason extraction from message with period."""
-        repo, tmp_path = mock_repo
+def test_nothing_changed_no_commit(clone):
+    before = _git(clone, 'rev-parse', 'HEAD')
 
-        result = repo.commit_and_sync_to_active_branches(
-            message="[HOP] Create release branch. Additional details here."
-        )
+    result = _repo(clone).commit_and_sync_to_active_branches('m', files=['pyproject.toml'])
 
-        # Verify sync was called with extracted reason (first sentence)
-        call_kwargs = repo.sync_hop_to_active_branches.call_args[1]
-        assert call_kwargs['reason'] == 'Create release branch'
+    assert result['commit_hash'] is None
+    assert result['sync_result']['branch_commits'] == {}
+    assert _git(clone, 'rev-parse', 'HEAD', *BRANCHES).split() == [before] * 4
 
-    def test_commit_and_sync_reason_extraction_long_message(self, mock_repo):
-        """Test reason extraction from long message without period."""
-        repo, tmp_path = mock_repo
 
-        long_message = "[HOP] " + "A" * 100  # Very long message
+def test_the_commits_a_migration_left_on_a_branch_are_published(clone):
+    "Migrations 1.0.0a35 and a36 commit on each branch without the push."
+    _git(clone, 'checkout', '-q', 'ho-release/1.0.0')
+    _commit(clone, 'cleaned.txt', 'x\n')
+    _git(clone, 'checkout', '-q', 'ho-prod')
 
-        result = repo.commit_and_sync_to_active_branches(
-            message=long_message
-        )
+    _repo(clone).commit_and_sync_to_active_branches('m', files=['pyproject.toml'])
 
-        # Verify sync was called with truncated reason (50 chars)
-        call_kwargs = repo.sync_hop_to_active_branches.call_args[1]
-        assert len(call_kwargs['reason']) == 50
-        assert call_kwargs['reason'] == "A" * 50
+    assert _on_origin(clone, 'ho-release/1.0.0', 'cleaned.txt') == 'x'
 
-    def test_commit_and_sync_from_patch_branch(self, mock_repo):
-        """Test commit and sync from patch branch."""
-        repo, tmp_path = mock_repo
-        repo.hgit.branch = 'ho-patch/123-test'
 
-        result = repo.commit_and_sync_to_active_branches(
-            message="[HOP] Update patch configuration"
-        )
+def test_a_diverged_branch_is_left_out_and_reported(clone):
+    _git(clone, 'checkout', '-q', 'ho-release/1.0.0')
+    _commit(clone, 'theirs.txt', 'x\n')
+    _git(clone, 'push', '-q')
+    theirs = _git(clone, 'rev-parse', 'HEAD')
+    _git(clone, 'reset', '-q', '--hard', 'HEAD^')
+    _commit(clone, 'mine.txt', 'x\n')
+    mine = _git(clone, 'rev-parse', 'HEAD')
+    _git(clone, 'checkout', '-q', 'ho-prod')
+    (clone / 'pyproject.toml').write_text('new\n')
 
-        # Verify push on patch branch
-        repo.hgit.push_branch.assert_called_once_with('ho-patch/123-test')
-        assert result['pushed_branch'] == 'ho-patch/123-test'
+    result = _repo(clone).commit_and_sync_to_active_branches('m', files=['pyproject.toml'])
 
-    def test_commit_and_sync_from_ho_prod(self, mock_repo):
-        """Test commit and sync from ho-prod branch."""
-        repo, tmp_path = mock_repo
-        repo.hgit.branch = 'ho-prod'
+    [error] = result['sync_result']['errors']
+    assert 'ho-release/1.0.0' in error and 'diverged' in error
+    assert _git(clone, 'rev-parse', 'ho-release/1.0.0') == mine
+    assert _git(clone, 'rev-parse', 'origin/ho-release/1.0.0') == theirs
+    assert _on_origin(clone, 'ho-release/2.0.0', 'pyproject.toml') == 'new'
 
-        result = repo.commit_and_sync_to_active_branches(
-            message="[HOP] Update production configuration"
-        )
 
-        # Verify push on ho-prod
-        repo.hgit.push_branch.assert_called_once_with('ho-prod')
-        assert result['pushed_branch'] == 'ho-prod'
+def test_a_directory_is_moved_with_the_content_of_each_branch(clone):
+    """An entry already at the destination is left where it is, and reported."""
+    _git(clone, 'checkout', '-q', 'ho-release/1.0.0')
+    _commit(clone, 'Patches/old/1-x/a.sql', 'of 1.0.0\n')
+    _commit(clone, 'Patches/old/2-y/b.sql', 'old\n')
+    _commit(clone, 'Patches/new/2-y/b.sql', 'new\n')
+    _git(clone, 'push', '-q')
+    _git(clone, 'checkout', '-q', 'ho-prod')
 
-    def test_commit_and_sync_empty_files_list(self, mock_repo):
-        """Test commit and sync with empty files list (should still include .hop/)."""
-        repo, tmp_path = mock_repo
+    result = _repo(clone).commit_and_sync_to_active_branches(
+        'm', files=['pyproject.toml'], moved_paths=[('Patches/old', 'Patches/new')])
 
-        result = repo.commit_and_sync_to_active_branches(
-            message="[HOP] Test",
-            files=[]
-        )
+    assert _on_origin(clone, 'ho-release/1.0.0', 'Patches/new/1-x/a.sql') == 'of 1.0.0'
+    files = _files(clone, 'ho-release/1.0.0')
+    assert 'Patches/old/1-x/a.sql' not in files
+    assert 'Patches/old/2-y/b.sql' in files
+    assert _on_origin(clone, 'ho-release/1.0.0', 'Patches/new/2-y/b.sql') == 'new'
+    assert result['sync_result']['errors'] == [
+        'ho-release/1.0.0: Patches/old/2-y not moved: Patches/new/2-y exists']
 
-        # Verify only .hop/ was added (empty list doesn't prevent it)
-        repo.hgit.add.assert_called_once_with('.hop/')
 
-    def test_commit_and_sync_none_files_list(self, mock_repo):
-        """Test commit and sync with None files list (should still include .hop/)."""
-        repo, tmp_path = mock_repo
+class TestHopSyncTargets:
 
-        result = repo.commit_and_sync_to_active_branches(
-            message="[HOP] Test",
-            files=None
-        )
+    def test_from_ho_prod_the_releases(self, clone):
+        assert _repo(clone).hop_sync_targets('ho-prod') == (
+            ['ho-release/1.0.0', 'ho-release/2.0.0'], [])
 
-        # Verify only .hop/ was added
-        repo.hgit.add.assert_called_once_with('.hop/')
+    def test_from_a_release_not_the_later_ones(self, clone):
+        targets, skipped = _repo(clone).hop_sync_targets('ho-release/1.0.0')
+        assert targets == ['ho-prod']
+        assert skipped == ['ho-release/2.0.0 (version > 1.0.0)']
 
-    def test_commit_and_sync_preserves_phase2_push_errors(self, mock_repo):
-        """Phase 2 push errors are collected in result but do not raise an exception."""
-        repo, tmp_path = mock_repo
+    def test_the_branch_of_the_patch_moved(self, clone):
+        targets, _ = _repo(clone).hop_sync_targets('ho-release/2.0.0', 'ho-patch/1-a')
+        assert targets == ['ho-prod', 'ho-release/1.0.0', 'ho-patch/1-a']
 
-        # Simulate Phase 2 (push) errors — lock is held so these are unexpected
-        # but non-fatal; the local commits already succeeded.
-        repo.sync_hop_to_active_branches.return_value = {
-            'synced_branches': ['ho-prod'],
-            'skipped_branches': [],
-            'errors': ['ho-patch/456-test: push failed: remote rejected']
-        }
+    def test_the_branch_of_a_merged_patch_is_left_alone(self, clone):
+        "Pushing it would bring it back on every clone (#82)."
+        repo = _repo(clone, dead={'ho-patch/1-a': 'merged'})
+        targets, skipped = repo.hop_sync_targets('ho-prod', 'ho-patch/1-a')
+        assert 'ho-patch/1-a' not in targets
+        assert skipped == ['ho-patch/1-a (merged)']
 
-        result = repo.commit_and_sync_to_active_branches(message="[HOP] Test")
-
-        # Push errors land in sync_result but no exception is raised
-        assert result['sync_result']['errors'] == [
-            'ho-patch/456-test: push failed: remote rejected'
-        ]
-        assert result['commit_hash'] == 'abc123'
-
-    def test_commit_and_sync_return_structure(self, mock_repo):
-        """Test that return structure is complete and correct."""
-        repo, tmp_path = mock_repo
-
-        result = repo.commit_and_sync_to_active_branches(
-            message="[HOP] Test commit"
-        )
-
-        # Verify return structure
-        assert 'commit_hash' in result
-        assert 'pushed_branch' in result
-        assert 'sync_result' in result
-
-        assert result['commit_hash'] == 'abc123'
-        assert result['pushed_branch'] == 'ho-release/0.17.0'
-        assert isinstance(result['sync_result'], dict)
-        assert 'synced_branches' in result['sync_result']
+    def test_a_branch_no_longer_on_the_origin_is_left_alone(self, clone):
+        repo = _repo(clone)
+        repo.hgit.get_active_branches_status = lambda: {
+            'release_branches': [{'name': 'ho-release/1.0.0', 'exists_on_remote': False}]}
+        assert repo.hop_sync_targets('ho-prod') == ([], [])

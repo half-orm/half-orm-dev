@@ -66,7 +66,8 @@ def release_manager(tmp_path):
 
     # Mock Repo
     mock_repo = Mock()
-    mock_repo.state_is_shared = False
+    mock_repo.state_is_shared = True
+    mock_repo.transaction.return_value.entries.return_value = {}  # no .hop/ of before 2.1
     mock_repo.base_dir = str(tmp_path)
     mock_repo.releases_dir = str(releases_dir)
     mock_repo.model_dir = str(model_dir)
@@ -96,39 +97,6 @@ def release_manager(tmp_path):
 class TestReleaseIntegrationWorkflow:
     """Test the new workflow with release branches for patch integration."""
 
-    def test_new_release_creates_branch(self, release_manager, mock_hgit_complete):
-        """'release create' publishes in one transaction (#87): ho-prod with
-        the empty release file, the release branch created from it, the
-        .hop/ sync of the active branches; then ends on the release branch.
-        Nothing is written in the working tree before the push."""
-        rel_mgr, repo, temp_dir, releases_dir = release_manager
-        repo.hgit = mock_hgit_complete
-        mock_hgit_complete.branch_exists.side_effect = lambda branch: branch == "ho-prod"
-        rel_mgr._calculate_next_version = Mock(return_value="0.1.0")
-        tx = Mock()
-        tx.local_sha.return_value = 'prod-sha'
-        tx.blob.return_value = ('100644', 'blob-sha')
-        tx.commit.return_value = 'new-prod-sha'
-        repo.transaction = Mock(return_value=tx)
-        repo.state_is_shared = False  # before 2.1: the release file on ho-prod
-
-        result = rel_mgr.create_release("minor")
-
-        message = tx.commit.call_args.args[1]
-        assert tx.commit.call_args.args[0] == 'prod-sha'
-        assert '0.1.0' in message
-        assert tx.commit.call_args.args[2] == {
-            '.hop/releases/0.1.0-patches.toml': ('100644', 'blob-sha')}
-        tx.blob.assert_called_once_with(b'[patches]\n')
-        tx.update.assert_called_once_with('ho-prod', 'new-prod-sha')
-        tx.create.assert_called_once_with('ho-release/0.1.0', 'new-prod-sha')
-        repo.add_hop_sync.assert_called_once_with(tx, 'ho-prod', 'new-prod-sha', 'new release 0.1.0')
-        tx.publish.assert_called_once_with(end_on='ho-release/0.1.0')
-        mock_hgit_complete.push_branch.assert_not_called()
-        assert not (releases_dir / "0.1.0-patches.toml").exists()
-        assert result == {'version': '0.1.0', 'branch': 'ho-release/0.1.0',
-                          'patches_file': '.hop/releases/0.1.0-patches.toml'}
-
     def test_new_release_with_the_shared_state(self, release_manager, mock_hgit_complete):
         """2.1 (#92): the release file is written in .hop/ (ho-state); one
         push creates the release branch on ho-prod as it is and publishes
@@ -140,7 +108,6 @@ class TestReleaseIntegrationWorkflow:
         tx = Mock()
         tx.local_sha.return_value = 'prod-sha'
         repo.transaction = Mock(return_value=tx)
-        repo.state_is_shared = True
 
         result = rel_mgr.create_release("minor")
 
@@ -161,7 +128,6 @@ class TestReleaseIntegrationWorkflow:
         tx = Mock()
         tx.publish.side_effect = PushRefusedError("someone pushed in between", [], True)
         repo.transaction = Mock(return_value=tx)
-        repo.state_is_shared = False
         with pytest.raises(ReleaseManagerError, match="Release 0.1.0 not created: someone pushed"):
             rel_mgr.create_release("minor")
 
@@ -215,8 +181,8 @@ class TestReleaseIntegrationWorkflow:
         # Should create tag on release branch
         mock_hgit_complete.create_tag.assert_called_once_with('v0.1.0-rc1', 'Release Candidate %0.1.0')
 
-        # Should push tag
-        mock_hgit_complete.push_tag.assert_called_once_with('v0.1.0-rc1')
+        # Should publish tag
+        assert repo.transaction.return_value.create_tag.call_args.args[0] == 'v0.1.0-rc1'
 
         # Should create RC snapshot and keep TOML patches file
         rc_file = releases_dir / "0.1.0-rc1.txt"
@@ -253,8 +219,7 @@ class TestReleaseIntegrationWorkflow:
         # Should create prod tag on ho-prod
         mock_hgit_complete.create_tag.assert_called_once_with('v0.1.0', 'Production release %0.1.0')
 
-        # Push is handled by commit_and_sync_to_active_branches
-        mock_hgit_complete.push_tag.assert_called_once_with("v0.1.0")
+        assert repo.transaction.return_value.create_tag.call_args.args[0] == "v0.1.0"
 
         # Should create production file
         prod_file = releases_dir / "0.1.0.txt"
@@ -276,13 +241,9 @@ class TestReleaseIntegrationWorkflow:
         # Promote to prod
         rel_mgr.promote_to_prod()
 
-        # Should delete patch branches (local and remote)
-        delete_branch_calls = mock_hgit_complete.delete_branch.call_args_list
-        delete_remote_calls = mock_hgit_complete.delete_remote_branch.call_args_list
-
-        # Should delete release branch
-        assert call("ho-release/0.1.0", force=True) in delete_branch_calls
-        assert call("ho-release/0.1.0") in delete_remote_calls
+        # Should delete the release branch (in the atomic push, then locally)
+        assert call("ho-release/0.1.0") in repo.transaction.return_value.delete.call_args_list
+        assert call("ho-release/0.1.0", force=True) in mock_hgit_complete.delete_branch.call_args_list
 
 
 class TestApplyReleasePatches:

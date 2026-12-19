@@ -70,8 +70,8 @@ It also owns what spans the whole repository:
 - **Files every shared branch has**: a migration changes some
   (`pyproject.toml`...). `commit_and_sync_to_active_branches()` commits them
   on `ho-prod` and the release branches, never on a patch branch (#93), and
-  publishes them with `ho-state` in one atomic push
-  (`_commit_and_publish()`). `patch merge` copies nothing: `patch apply`
+  publishes them with `ho-state` in one atomic push.
+  `patch merge` copies nothing: `patch apply`
   reads the merged patches of its release context on their release branch
   (`_staged_from_release_branches()`).
 - **Atomic writes** (#84): `transaction()` returns a

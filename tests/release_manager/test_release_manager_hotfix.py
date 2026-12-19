@@ -22,7 +22,8 @@ class TestReopenForHotfix:
     def release_manager_with_tag(self, tmp_path):
         """Create ReleaseManager with mocked Git operations."""
         mock_repo = Mock()
-        mock_repo.state_is_shared = False
+        mock_repo.state_is_shared = True
+        mock_repo.transaction.return_value.entries.return_value = {}  # no .hop/ of before 2.1
         mock_repo.base_dir = str(tmp_path)
 
         # Create releases/ directory
@@ -65,10 +66,10 @@ class TestReopenForHotfix:
 
         # Verify Git operations
         mock_hgit.tag_exists.assert_called_once_with("v1.3.5")
-        mock_hgit.create_branch_from_tag.assert_called_once_with("ho-release/1.3.5", "v1.3.5")
-        mock_hgit.push_branch.assert_called()
-        mock_hgit.checkout.assert_called_with("ho-release/1.3.5")
-        mock_repo.commit_and_sync_to_active_branches.assert_called_once()
+        tx = mock_repo.transaction.return_value
+        tx._out.assert_called_once_with('rev-parse', 'v1.3.5^{commit}')
+        tx.update.assert_called_once_with("ho-release/1.3.5", tx._out.return_value)
+        tx.publish.assert_called_once_with(end_on="ho-release/1.3.5")
 
         # Verify TOML file created
         toml_file = releases_dir / "1.3.5-patches.toml"
@@ -93,8 +94,8 @@ class TestReopenForHotfix:
 
         assert result['branch'] == "ho-release/1.3.5"
         mock_hgit.tag_exists.assert_called_once_with("v1.3.5.post1")
-        mock_hgit.create_branch_from_tag.assert_called_once_with(
-            "ho-release/1.3.5", "v1.3.5.post1")
+        mock_repo.transaction.return_value._out.assert_called_once_with(
+            'rev-parse', 'v1.3.5.post1^{commit}')
 
     def test_reopen_specific_version(self, release_manager_with_tag):
         """Test reopening specific version."""
@@ -133,22 +134,6 @@ class TestReopenForHotfix:
         with pytest.raises(ReleaseManagerError, match="Production tag v1.3.5 does not exist"):
             release_mgr.reopen_for_hotfix()
 
-    def test_reopen_deletes_existing_branch(self, release_manager_with_tag):
-        """Test deletes existing ho-release/X.Y.Z branch if exists."""
-        release_mgr, releases_dir, mock_hgit, _ = release_manager_with_tag
-
-        # Branch already exists
-        mock_hgit.branch_exists.return_value = True
-
-        result = release_mgr.reopen_for_hotfix()
-
-        # Verify branch deletion
-        mock_hgit.delete_branch.assert_called_once_with("ho-release/1.3.5", force=True)
-        mock_hgit.delete_remote_branch.assert_called_once_with("ho-release/1.3.5")
-
-        # Verify new branch created
-        mock_hgit.create_branch_from_tag.assert_called_once_with("ho-release/1.3.5", "v1.3.5")
-
     def test_reopen_commit_message(self, release_manager_with_tag):
         """Test commit message format."""
         release_mgr, _, mock_hgit, mock_repo = release_manager_with_tag
@@ -156,7 +141,8 @@ class TestReopenForHotfix:
         release_mgr.reopen_for_hotfix()
 
         # Verify commit message
-        mock_repo.commit_and_sync_to_active_branches.assert_called_once()
+        mock_repo.hop_state.add_to.assert_called_once_with(
+            mock_repo.transaction.return_value, "release hotfix 1.3.5")
 
     def test_reopen_return_values(self, release_manager_with_tag):
         """Test return dictionary structure."""
@@ -182,7 +168,8 @@ class TestPromoteToHotfix:
     def release_manager_hotfix_ready(self, tmp_path):
         """1.3.5 in production, reopened by `release hotfix`, one staged patch."""
         mock_repo = Mock()
-        mock_repo.state_is_shared = False
+        mock_repo.state_is_shared = True
+        mock_repo.transaction.return_value.entries.return_value = {}  # no .hop/ of before 2.1
         mock_repo.base_dir = str(tmp_path)
         model_dir = tmp_path / ".hop" / "model"
         model_dir.mkdir(parents=True)
@@ -222,7 +209,8 @@ class TestPromoteToHotfix:
         assert result['branch'] == "ho-release/1.3.5"
         mock_hgit.merge.assert_called_once_with("ho-release/1.3.5", no_commit=True)
         mock_hgit.create_tag.assert_called_once_with("v1.3.5.post1", "Hotfix release %1.3.5.post1")
-        mock_hgit.push_tag.assert_called_once_with("v1.3.5.post1")
+        tx = release_mgr._repo.transaction.return_value
+        assert tx.create_tag.call_args.args[0] == "v1.3.5.post1"
         mock_hgit.commit.assert_any_call("-m", "[HOP] Promote hotfix %1.3.5.post1 to production")
         assert (releases_dir / "1.3.5.post1.txt").read_text() == "42-fix\n"
         assert not (releases_dir / "1.3.5-patches.toml").exists()
@@ -245,9 +233,8 @@ class TestPromoteToHotfix:
 
         release_mgr._repo.database.register_release.assert_called_once_with(
             1, 3, 5, pre_release='post', pre_release_num='1')
-        mock_hgit.create_branch_from_tag.assert_called_once_with(
-            "ho-prod-1.3.5.post1", "v1.3.5.post1")
-        mock_hgit.push_branch.assert_any_call("ho-prod-1.3.5.post1")
+        tx = release_mgr._repo.transaction.return_value
+        tx.create.assert_called_once_with("ho-prod-1.3.5.post1", tx.local_sha.return_value)
         assert result['prod_branch'] == "ho-prod-1.3.5.post1"
 
     def test_promote_second_hotfix(self, release_manager_hotfix_ready):
@@ -303,7 +290,8 @@ class TestDetermineHotfixNumber:
     def release_manager_basic(self, tmp_path):
         """Create basic ReleaseManager."""
         mock_repo = Mock()
-        mock_repo.state_is_shared = False
+        mock_repo.state_is_shared = True
+        mock_repo.transaction.return_value.entries.return_value = {}  # no .hop/ of before 2.1
         mock_repo.base_dir = str(tmp_path)
         mock_repo.model_dir = str(tmp_path / ".hop" / "model")
 
@@ -436,7 +424,8 @@ class TestHotfixTomlFile:
     def release_manager_with_tag(self, tmp_path):
         """Create ReleaseManager for testing TOML file."""
         mock_repo = Mock()
-        mock_repo.state_is_shared = False
+        mock_repo.state_is_shared = True
+        mock_repo.transaction.return_value.entries.return_value = {}  # no .hop/ of before 2.1
         mock_repo.base_dir = str(tmp_path)
 
         # Create releases/ directory

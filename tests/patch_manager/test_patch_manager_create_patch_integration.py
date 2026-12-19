@@ -19,57 +19,6 @@ from half_orm_dev.patch_manager import PatchManager, PatchManagerError, PatchStr
 class TestCreatePatchIntegration:
     """Test complete workflow and integration scenarios."""
 
-    def test_create_patch_complete_workflow(self, patch_manager, mock_hgit_complete):
-        """Test complete successful create_patch workflow."""
-        patch_mgr, repo, temp_dir, patches_dir = patch_manager
-
-        # Mock HGit for valid context
-        repo.hgit = mock_hgit_complete
-
-        # Execute complete workflow
-        result = patch_mgr.create_patch("456-user-auth")
-
-        # Verify all steps executed
-        # 1. Validations passed (no exceptions)
-        # 2. Branch created
-        # Note: Only one checkout now (create branch), sync is handled by commit_and_sync_to_active_branches
-        assert mock_hgit_complete.checkout.call_count >= 1  # Create branch
-
-        # 3. Directory created
-        expected_dir = patches_dir / "456-user-auth"
-        assert expected_dir.exists()
-
-        # 4. Checkout to new branch
-        mock_hgit_complete.checkout.assert_any_call("-b", "ho-patch/456-user-auth")
-
-        # Verify patch branch was pushed with set_upstream
-        # Note: There may be other pushes (ho-release, ho-prod sync) before the patch branch push
-        calls = mock_hgit_complete.push_branch.call_args_list
-        patch_branch_pushes = [c for c in calls if 'ho-patch/456-user-auth' in str(c)]
-        assert len(patch_branch_pushes) >= 1
-        assert patch_branch_pushes[0] == call("ho-patch/456-user-auth", set_upstream=True)
-
-        # 5. Return value complete
-        assert result['patch_id'] == "456-user-auth"
-        assert result['branch_name'] == "ho-patch/456-user-auth"
-        assert result['on_branch'] == "ho-patch/456-user-auth"
-
-    def test_create_patch_workflow_with_description(self, patch_manager, mock_hgit_complete):
-        """Test complete workflow with optional description."""
-        patch_mgr, repo, temp_dir, patches_dir = patch_manager
-
-        # Mock HGit for valid context
-        repo.hgit = mock_hgit_complete
-
-        # Create with description
-        description = "Implement user authentication with JWT"
-        result = patch_mgr.create_patch("456-user-auth", description=description)
-
-        # Verify description passed through
-        readme_path = patches_dir / "456-user-auth" / "README.md"
-        readme_content = readme_path.read_text()
-        assert description in readme_content
-
     def test_create_patch_stops_on_validation_error(self, patch_manager, mock_hgit_complete):
         """Test that workflow stops at validation errors."""
         patch_mgr, repo, temp_dir, patches_dir = patch_manager
@@ -116,42 +65,6 @@ class TestCreatePatchIntegration:
             # Restore permissions
             patches_dir.chmod(0o755)
 
-    def test_create_patch_multiple_patches_sequential(self, patch_manager, mock_hgit_complete):
-        """Test creating multiple patches sequentially."""
-        patch_mgr, repo, temp_dir, patches_dir = patch_manager
-
-        # Mock HGit for valid context
-        repo.hgit = mock_hgit_complete
-
-        # Create multiple patches
-        patches = ["123-first", "456-second", "789-third"]
-
-        for patch_id in patches:
-            # Reset to ho-prod for each patch
-
-            result = patch_mgr.create_patch(patch_id)
-
-            # Verify each patch created
-            assert result['patch_id'] == patch_id
-            expected_dir = patches_dir / patch_id
-            assert expected_dir.exists()
-
-    def test_create_patch_special_characters_in_description(self, patch_manager, mock_hgit_complete):
-        """Test handling special characters in description."""
-        patch_mgr, repo, temp_dir, patches_dir = patch_manager
-
-        # Mock HGit for valid context
-        repo.hgit = mock_hgit_complete
-
-        # Description with special characters
-        description = "Add user's authentication & authorization (OAuth2.0)"
-        result = patch_mgr.create_patch("456-user-auth", description=description)
-
-        # Should handle special characters correctly
-        readme_path = patches_dir / "456-user-auth" / "README.md"
-        readme_content = readme_path.read_text()
-        assert description in readme_content
-
     def test_create_patch_very_long_patch_id(self, patch_manager):
         """Test handling of very long patch IDs."""
         patch_mgr, repo, temp_dir, patches_dir = patch_manager
@@ -193,44 +106,3 @@ class TestCreatePatchIntegration:
         with pytest.raises(PatchManagerError):
             patch_mgr.create_patch("456-user-auth")
 
-    def test_create_patch_preserves_existing_patches(self, patch_manager, mock_hgit_complete):
-        """Test that creating new patch doesn't affect existing patches."""
-        patch_mgr, repo, temp_dir, patches_dir = patch_manager
-
-        # Create first patch manually
-        existing_patch = patches_dir / "123-existing"
-        existing_patch.mkdir()
-        (existing_patch / "README.md").write_text("# Existing patch")
-        (existing_patch / "script.sql").write_text("SELECT 1;")
-
-        # Mock HGit for valid context
-        repo.hgit = mock_hgit_complete
-
-        # Create new patch
-        result = patch_mgr.create_patch("456-new")
-
-        # Existing patch should be unchanged
-        assert existing_patch.exists()
-        assert (existing_patch / "README.md").exists()
-        assert (existing_patch / "script.sql").exists()
-
-        # New patch should exist
-        new_patch = patches_dir / "456-new"
-        assert new_patch.exists()
-
-    def test_create_patch_git_operations_order(self, patch_manager, mock_hgit_complete):
-        """Test that git operations happen in correct order."""
-        patch_mgr, repo, temp_dir, patches_dir = patch_manager
-
-        # Mock HGit for valid context
-        repo.hgit = mock_hgit_complete
-
-        # Create patch
-        result = patch_mgr.create_patch("456-user-auth", None)
-
-        # Verify call order: only create patch branch (sync handled by commit_and_sync)
-        calls = mock_hgit_complete.checkout.call_args_list
-        assert len(calls) == 1
-
-        # Only call: create patch branch (git checkout -b)
-        assert calls[0] == call('-b', 'ho-patch/456-user-auth')

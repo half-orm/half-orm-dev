@@ -87,9 +87,6 @@ def notes_text(notes: list, installed_version: str) -> str:
     return '\n'.join(lines) + '\n'
 
 
-    return bool(major_change or notes)
-
-
 def confirm_breaking_migration() -> bool:
     "Ask for the explicit \"yes\" a breaking migration calls for."
     click.echo("Type \"yes\" to confirm you have read the breaking changes and want to proceed.")

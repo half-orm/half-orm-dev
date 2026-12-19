@@ -46,7 +46,6 @@ def patch_manager(tmp_path):
 
     # Mock Repo
     repo = Mock(spec=Repo)
-    repo.state_is_shared = False  # the merge before 2.1; since 2.1 (#93): e2e
     repo.base_dir = str(base_dir)
     repo.releases_dir = str(releases_dir)
 
@@ -177,10 +176,10 @@ class TestClosePatch:
             result = pm.merge_patch()
 
         # Verify commit with correct message
-        repo.commit_and_sync_to_active_branches.assert_called_once()
-        commit_call = repo.commit_and_sync_to_active_branches.call_args
+        commit_call = repo.hgit.commit.call_args
         assert '123-test' in str(commit_call)
         assert 'candidate to stage' in str(commit_call)
+        repo.transaction.return_value.publish.assert_called_once()
 
     def test_merge_patch_renames_branch_to_staged(self, patch_manager):
         """Test that merge_patch renames ho-patch/X to ho-staged/X instead of deleting."""
@@ -199,29 +198,10 @@ class TestClosePatch:
             result = pm.merge_patch()
 
         # Verify branch was renamed, not deleted
-        repo.hgit.rename_branch_with_remote.assert_called_once_with(
-            'ho-patch/123-test', 'ho-staged/123-test'
-        )
+        tx = repo.transaction.return_value
+        assert 'ho-staged/123-test' in [c.args[0] for c in tx.update.call_args_list]
+        tx.delete.assert_called_once_with('ho-patch/123-test')
         assert result['staged_branch'] == 'ho-staged/123-test'
-
-    def test_merge_patch_uses_commit_and_sync(self, patch_manager):
-        """Test that merge_patch uses commit_and_sync_to_active_branches."""
-        pm, repo, tmp_path, releases_dir, patches_dir = patch_manager
-
-        # Setup
-        candidates_file = releases_dir / '0.17.0-candidates.txt'
-        candidates_file.write_text('123-test\n')
-
-        release_file = ReleaseFile('0.17.0', releases_dir)
-        release_file.create_empty()
-        release_file.add_patch('123-test')
-
-        # Mock validation
-        with patch.object(pm, '_validate_patch_before_merge'):
-            result = pm.merge_patch()
-
-        # Verify commit_and_sync was called (sync is automatic via decorator)
-        repo.commit_and_sync_to_active_branches.assert_called_once()
 
     def test_merge_patch_fails_if_patch_not_in_candidates(self, patch_manager):
         """Test that merge_patch fails if patch not found in any candidates file."""

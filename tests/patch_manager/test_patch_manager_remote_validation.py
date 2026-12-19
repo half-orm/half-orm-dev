@@ -67,22 +67,6 @@ class TestPatchManagerRemoteValidation:
         # Branch creation should NOT be called
         assert not mock_hgit_complete.checkout.called
 
-    def test_create_patch_pushes_branch_after_creation(self, patch_manager, mock_hgit_complete):
-        """Test that branch is pushed after creation."""
-        patch_mgr, repo, temp_dir, patches_dir = patch_manager
-
-        # Mock HGit with valid setup
-        repo.hgit = mock_hgit_complete
-
-        # Create patch
-        result = patch_mgr.create_patch("456")
-
-        # Should have pushed branch
-        calls = mock_hgit_complete.push_branch.call_args_list
-        patch_branch_pushes = [c for c in calls if 'ho-patch/456' in str(c)]
-        assert len(patch_branch_pushes) >= 1
-        assert patch_branch_pushes[0] == call("ho-patch/456", set_upstream=True)
-
     def test_create_patch_validation_order_with_remote(self, patch_manager, mock_hgit_complete):
         """Test validation order includes remote check."""
         patch_mgr, repo, temp_dir, patches_dir = patch_manager
@@ -97,83 +81,3 @@ class TestPatchManagerRemoteValidation:
         with pytest.raises(PatchManagerError, match="Must be on ho-release/X.Y.Z branch to create patch."):
             patch_mgr.create_patch("456")
 
-    def test_create_patch_network_error_on_push(self, patch_manager, mock_hgit_complete, capsys):
-        """Test handling of network errors during branch push after tag push succeeds."""
-        patch_mgr, repo, temp_dir, patches_dir = patch_manager
-
-        # Mock push_branch: ho-release succeeds, branch patch fails
-        def push_branch_side_effect(branch_name, set_upstream=True):
-            if branch_name == 'ho-release/0.17.0':
-                return None  # Success for ho-release
-            else:
-                raise GitCommandError("git push", 1, stderr="Could not resolve host")
-
-        mock_hgit_complete.push_branch.side_effect = push_branch_side_effect
-        repo.hgit = mock_hgit_complete
-
-        # Should NOT raise - tag was pushed successfully, patch is reserved
-        result = patch_mgr.create_patch("456")
-
-        # Patch should be created successfully
-        assert result['patch_id'] == "456"
-        assert result['branch_name'] == "ho-patch/456"
-
-        # Directory should exist
-        expected_dir = patches_dir / "456"
-        assert expected_dir.exists()
-
-        # Tag should have been pushed (reservation complete)
-        mock_hgit_complete.push_tag.assert_called_once_with("ho-patch/456")
-
-        # Should have attempted branch push 3 times (no ho-prod push, handled by commit_and_sync)
-        assert mock_hgit_complete.push_branch.call_count == 3
-
-        # Should display warning about branch push failure
-        captured = capsys.readouterr()
-        assert "Warning: Branch push failed after 3 attempts" in captured.out
-        assert "Patch 456 is reserved (tag pushed successfully)" in captured.out
-        assert "Push branch manually: git push -u origin ho-patch/456" in captured.out
-
-    def test_create_patch_complete_workflow_with_remote(self, patch_manager, mock_hgit_complete):
-        """Test complete workflow includes remote push and tag reservation."""
-        patch_mgr, repo, temp_dir, patches_dir = patch_manager
-
-        # Mock HGit with valid setup
-        repo.hgit = mock_hgit_complete
-
-        # Create patch
-        result = patch_mgr.create_patch("456-user-auth")
-
-        # Verify complete workflow executed
-        # 1. Validations passed
-        mock_hgit_complete.has_remote.assert_called()
-
-        # 2. Tag availability check
-        mock_hgit_complete.fetch_tags.assert_called_once()
-        mock_hgit_complete.tag_exists.assert_called_with("ho-patch/456")
-
-        # 3. Branch created (only one checkout, sync handled by commit_and_sync)
-        assert mock_hgit_complete.checkout.call_count >= 1  # create branch
-
-        # 4. Reservation tag created and pushed
-        mock_hgit_complete.create_tag.assert_called_once_with(
-            "ho-patch/456",
-            "Patch 456 reserved"
-        )
-        mock_hgit_complete.push_tag.assert_called_once_with("ho-patch/456")
-
-        # 5. Branch pushed for tracking
-        # Note: ho-release push is handled by commit_and_sync_to_active_branches
-        calls = mock_hgit_complete.push_branch.call_args_list
-        # Verify patch branch was pushed with set_upstream
-        patch_branch_pushes = [c for c in calls if 'ho-patch/456-user-auth' in str(c)]
-        assert len(patch_branch_pushes) >= 1
-        assert patch_branch_pushes[0] == call("ho-patch/456-user-auth", set_upstream=True)
-
-        # 6. Directory created
-        expected_dir = patches_dir / "456-user-auth"
-        assert expected_dir.exists()
-
-        # 7. Result returned
-        assert result['patch_id'] == "456-user-auth"
-        assert result['branch_name'] == "ho-patch/456-user-auth"

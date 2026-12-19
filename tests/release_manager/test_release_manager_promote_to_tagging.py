@@ -47,7 +47,8 @@ def release_manager_for_rc_tagging(tmp_path):
 
     # Mock Repo
     mock_repo = Mock()
-    mock_repo.state_is_shared = False  # the promotion before 2.1; since 2.1 (#94): e2e
+    mock_repo.state_is_shared = True
+    mock_repo.transaction.return_value.entries.return_value = {}  # no .hop/ of before 2.1
     # Merge commits checked out as they are (none of before 2.1).
     mock_repo.transaction.return_value.entries.return_value = {}
     mock_repo.base_dir = str(tmp_path)
@@ -115,7 +116,8 @@ def release_manager_for_prod_tagging(tmp_path):
 
     # Mock Repo
     mock_repo = Mock()
-    mock_repo.state_is_shared = False  # the promotion before 2.1; since 2.1 (#94): e2e
+    mock_repo.state_is_shared = True
+    mock_repo.transaction.return_value.entries.return_value = {}  # no .hop/ of before 2.1
     # Merge commits checked out as they are (none of before 2.1).
     mock_repo.transaction.return_value.entries.return_value = {}
     mock_repo.base_dir = str(tmp_path)
@@ -184,8 +186,10 @@ class TestPromoteToRCTagging:
 
         mock_hgit.create_tag.assert_called_once_with(expected_tag, expected_message)
 
-        # Verify tag was pushed to origin
-        mock_hgit.push_tag.assert_called_once_with(expected_tag)
+        # Verify tag is in the atomic push
+        tx = release_mgr._repo.transaction.return_value
+        assert tx.create_tag.call_args.args[0] == expected_tag
+        tx.publish.assert_called_once()
 
     def test_rc_tag_in_result(self, release_manager_for_rc_tagging):
         """Test that tag is included in promotion result."""
@@ -235,28 +239,6 @@ class TestPromoteToRCTagging:
         mock_hgit.create_tag.assert_called_once_with(expected_tag, expected_message)
         assert result['tag'] == "v1.3.6-rc2"
 
-    def test_rc_tags_pushed_immediately_after_creation(self, release_manager_for_rc_tagging):
-        """Test that push_tag is called immediately after create_tag."""
-        release_mgr, releases_dir, mock_hgit = release_manager_for_rc_tagging
-
-        # Execute promotion
-        result = release_mgr.promote_to_rc()
-
-        # Verify order: create_tag then push_tag
-        calls = mock_hgit.method_calls
-        create_tag_index = None
-        push_tag_index = None
-
-        for i, call_item in enumerate(calls):
-            if call_item[0] == 'create_tag':
-                create_tag_index = i
-            elif call_item[0] == 'push_tag':
-                push_tag_index = i
-
-        assert create_tag_index is not None, "create_tag should be called"
-        assert push_tag_index is not None, "push_tag should be called"
-        assert push_tag_index > create_tag_index, "push_tag should follow create_tag"
-
     def test_rc_checkout_release_branch_before_tagging(self, release_manager_for_rc_tagging):
         """Test that release branch is checked out before creating tag."""
         release_mgr, releases_dir, mock_hgit = release_manager_for_rc_tagging
@@ -289,8 +271,10 @@ class TestPromoteToProdTagging:
 
         mock_hgit.create_tag.assert_called_once_with(expected_tag, expected_message)
 
-        # Verify tag was pushed
-        mock_hgit.push_tag.assert_called_once_with(expected_tag)
+        # Verify tag is in the atomic push
+        tx = release_mgr._repo.transaction.return_value
+        assert tx.create_tag.call_args.args[0] == expected_tag
+        tx.publish.assert_called_once()
 
     def test_prod_tag_in_result(self, release_manager_for_prod_tagging):
         """Test that production tag is included in result."""

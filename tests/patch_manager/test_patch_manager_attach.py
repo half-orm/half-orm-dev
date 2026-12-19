@@ -62,9 +62,7 @@ def patch_manager_for_attach(tmp_path):
     repo = Mock(spec=Repo)
     repo.base_dir = str(base_dir)
     repo.releases_dir = str(releases_dir)
-    # The state of before 2.1 (.hop/ on the branches): attach-patch in 2.1
-    # is atomic, tested end to end.
-    repo.state_is_shared = False
+    # What attach-patch publishes: end to end (test_detached_patch_branch.py).
 
     # Mock HGit
     repo.hgit = Mock()
@@ -89,48 +87,6 @@ def patch_manager_for_attach(tmp_path):
 
 class TestAttachPatch:
     """Test PatchManager.attach_patch() method."""
-
-    def test_attach_detached_patch_success(self, patch_manager_for_attach):
-        """Test successfully attaching an detached patch."""
-        pm, repo, tmp_path, releases_dir, patches_dir = patch_manager_for_attach
-
-        result = pm.attach_patch('123-feature', '0.17.0')
-        print(result)
-
-        assert result['patch_id'] == '123-feature'
-        assert result['version'] == '0.17.0'
-        assert '123-feature' in result['patch_path']
-        assert '/detached/' not in result['patch_path']
-
-        # Verify git operations were called
-        repo.hgit.add.assert_called()
-        repo.hgit.mv.assert_called_once()
-
-        # Verify commit_and_sync was called
-        repo.commit_and_sync_to_active_branches.assert_called_once()
-        call_args = repo.commit_and_sync_to_active_branches.call_args
-        assert 'attach' in call_args[1]['message'].lower()
-        assert '123-feature' in call_args[1]['message']
-
-    def test_attach_renames_branch_back_to_ho_patch(self, patch_manager_for_attach):
-        pm, repo, *_ = patch_manager_for_attach
-
-        result = pm.attach_patch('123-feature', '0.17.0')
-
-        repo.hgit.rename_branch_with_remote.assert_called_once_with(
-            'ho-detached/123-feature', 'ho-patch/123-feature')
-        assert result['branch'] == 'ho-patch/123-feature'
-
-    def test_attach_legacy_ho_patch_branch(self, patch_manager_for_attach):
-        """A patch detached before ho-detached/ existed keeps its ho-patch/
-        branch: attached without rename."""
-        pm, repo, *_ = patch_manager_for_attach
-        repo.hgit.get_remote_branches.return_value = ['origin/ho-patch/123-feature']
-
-        pm.attach_patch('123-feature', '0.17.0')
-
-        repo.hgit.rename_branch_with_remote.assert_not_called()
-        repo.commit_and_sync_to_active_branches.assert_called_once()
 
     def test_attach_without_any_branch_fails(self, patch_manager_for_attach):
         pm, repo, *_ = patch_manager_for_attach
@@ -157,20 +113,6 @@ class TestAttachPatch:
         repo.hgit.rename_branch_with_remote.assert_not_called()
         assert '123-feature' not in ReleaseFile('0.17.0', releases_dir).get_patches()
 
-    def test_attach_adds_patch_to_toml(self, patch_manager_for_attach):
-        """Test that attach adds the patch to TOML file as candidate."""
-        pm, repo, tmp_path, releases_dir, patches_dir = patch_manager_for_attach
-
-        # Verify patch is NOT in release before attach
-        release_file = ReleaseFile('0.17.0', releases_dir)
-        assert '123-feature' not in release_file.get_patches()
-
-        pm.attach_patch('123-feature', '0.17.0')
-
-        # Verify patch is added to release as candidate
-        release_file = ReleaseFile('0.17.0', releases_dir)
-        assert release_file.get_patch_status('123-feature') == 'candidate'
-
     def test_attach_candidate_patch_fails(self, patch_manager_for_attach):
         """Test that attaching a candidate patch raises error."""
         pm, repo, tmp_path, releases_dir, patches_dir = patch_manager_for_attach
@@ -192,33 +134,6 @@ class TestAttachPatch:
         with pytest.raises(PatchManagerError, match="not found"):
             pm.attach_patch('999-unknown', '0.17.0')
 
-    def test_attach_moves_directory_from_detached(self, patch_manager_for_attach):
-        """Test that attach calls git mv to move directory from detached."""
-        pm, repo, tmp_path, releases_dir, patches_dir = patch_manager_for_attach
-
-        pm.attach_patch('123-feature', '0.17.0')
-
-        repo.hgit.mv.assert_called_once()
-        call_args = repo.hgit.mv.call_args[0]
-        assert 'detached' in call_args[0]     # Source: detached/
-        assert '123-feature' in call_args[0]
-        assert '123-feature' in call_args[1]   # Destination: root
-        assert 'detached' not in call_args[1]
-
-    def test_attach_updates_status_cache(self, patch_manager_for_attach):
-        """Test that cache is updated after attach."""
-        pm, repo, tmp_path, releases_dir, patches_dir = patch_manager_for_attach
-
-        # Get initial status
-        status_map = pm.get_patch_status_map()
-        assert status_map.get('123-feature', {}).get('status') == 'detached'
-
-        pm.attach_patch('123-feature', '0.17.0')
-
-        # Verify cache was updated
-        status_map = pm.get_patch_status_map()
-        assert status_map.get('123-feature', {}).get('status') == 'candidate'
-
     def test_attach_invalid_release_fails(self, patch_manager_for_attach):
         """Test that attaching to nonexistent release raises error."""
         pm, repo, tmp_path, releases_dir, patches_dir = patch_manager_for_attach
@@ -226,46 +141,6 @@ class TestAttachPatch:
         with pytest.raises(PatchManagerError, match="Release .* not found"):
             pm.attach_patch('123-feature', '9.9.9')
 
-
-class TestAttachPatchEdgeCases:
-    """Test edge cases for attach_patch."""
-
-    def test_attach_with_missing_directory(self, patch_manager_for_attach):
-        """Test attach when detached directory doesn't exist."""
-        pm, repo, tmp_path, releases_dir, patches_dir = patch_manager_for_attach
-
-        # Remove the detached directory (but keep on filesystem scan)
-        import shutil
-        shutil.rmtree(patches_dir / 'detached' / '123-feature')
-
-        # Manually set status to detached (since filesystem scan won't find it)
-        pm._patch_status_map = {
-            '123-feature': {'status': 'detached'},
-            '456-active': {'status': 'candidate', 'version': '0.17.0'},
-            '789-staged': {'status': 'staged', 'version': '0.17.0'},
-        }
-
-        result = pm.attach_patch('123-feature', '0.17.0')
-
-        # git mv should NOT be called (no directory to move)
-        repo.hgit.mv.assert_not_called()
-
-        # But TOML should still be updated
-        release_file = ReleaseFile('0.17.0', releases_dir)
-        assert '123-feature' in release_file.get_patches()
-
-    def test_attach_preserves_other_patches(self, patch_manager_for_attach):
-        """Test that attaching one patch doesn't affect others."""
-        pm, repo, tmp_path, releases_dir, patches_dir = patch_manager_for_attach
-
-        pm.attach_patch('123-feature', '0.17.0')
-
-        # Verify other patches are preserved
-        release_file = ReleaseFile('0.17.0', releases_dir)
-        patches = release_file.get_patches()
-        assert '123-feature' in patches
-        assert '456-active' in patches
-        assert '789-staged' in patches
 
 class TestAttachExistingDestination:
     """#62: git mv into an existing Patches/<id> nested the directory."""

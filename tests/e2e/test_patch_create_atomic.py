@@ -170,3 +170,17 @@ def test_ho_state_published_in_between_publishes_nothing(project_with_release):
     log = run(['git', 'log', '--format=%s', '-2', 'origin/ho-state']).stdout.split('\n')
     assert log[:2] == ['patch create 1-first → 0.1.0', 'state in between']
     assert (project_dir / '.hop' / 'NOTE.txt').exists()
+
+
+def test_a_number_alone_and_a_description_with_special_characters(project_with_release):
+    run = project_with_release['run']
+    run(['git', 'checkout', 'ho-release/0.1.0'])
+    description = """Add user's "auth" & authorization (OAuth2.0) — é"""
+
+    run(['half_orm', 'dev', 'patch', 'create', '7', '-d', description])
+
+    assert run(['git', 'branch', '--show-current']).stdout.strip() == 'ho-patch/7'
+    readme = project_with_release['project_dir'] / 'Patches' / '7' / 'README.md'
+    assert description in readme.read_text(encoding='utf-8')
+    assert run(['git', 'tag', '-l', '--format=%(contents:subject)', 'ho-patch/7']).stdout.strip() \
+        == f'Patch 7: {description}'

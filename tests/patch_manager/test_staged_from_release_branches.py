@@ -36,9 +36,9 @@ def project(tmp_path):
     return base
 
 
-def _manager(base, branch, shared=True):
+def _manager(base, branch):
     run(base, 'switch', '-q', branch)
-    repo = SimpleNamespace(state_is_shared=shared)
+    repo = SimpleNamespace()
     repo.hgit = SimpleNamespace(branch=branch, _HGit__git_repo=git.Repo(base))
     manager = PatchManager.__new__(PatchManager)
     manager._repo = repo
@@ -60,11 +60,6 @@ def test_on_a_patch_branch_read_on_the_release_branch(project):
 
 def test_on_its_release_branch_the_working_tree(project):
     manager = _manager(project, 'ho-release/0.1.0')
-    assert manager._staged_from_release_branches([('1-alpha', '0.1.0')]) == {}
-
-
-def test_before_2_1_the_working_tree(project):
-    manager = _manager(project, 'ho-patch/2-beta', shared=False)
     assert manager._staged_from_release_branches([('1-alpha', '0.1.0')]) == {}
 
 

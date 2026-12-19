@@ -638,12 +638,11 @@ class ReleaseManager:
         old .hop/ over the state, and leaving it would delete those files.
         Such a commit is checked out without .hop/ (a local commit on top of
         it, never pushed)."""
-        if self._repo.state_is_shared:
-            from half_orm_dev.hop_state import code_commit_without_hop
-            tx = self._repo.transaction()
-            commit = code_commit_without_hop(
-                tx, tx._out('rev-parse', f'{commit}^{{commit}}'),
-                f"[HOP] {commit} without .hop/ (ho-state since 2.1)")
+        from half_orm_dev.hop_state import code_commit_without_hop
+        tx = self._repo.transaction()
+        commit = code_commit_without_hop(
+            tx, tx._out('rev-parse', f'{commit}^{{commit}}'),
+            f"[HOP] {commit} without .hop/ (ho-state since 2.1)")
         self._repo.hgit.checkout(commit)
 
     def _apply_patches_for_version(self, version: str, hotfix=False) -> None:
@@ -2025,54 +2024,41 @@ class ReleaseManager:
         try:
             tx = self._repo.transaction()
             prod = tx.local_sha('ho-prod')
-            if self._repo.state_is_shared:
-                # 2.1 (#92): the release file goes to ho-state; the release
-                # branch is ho-prod as it is.
-                from half_orm_dev.unstaging import Unstaging, UnstageError
-                release_file.create_empty()
-                tx.create(release_branch, prod)
-                unstaging = None
-                message = f"release create {version}"
-                try:
-                    if staged:
-                        # #97: in the same push, the staged patches above
-                        # go back to candidates.
-                        unstaging = Unstaging(
-                            self._repo, tx, staged, f"release create {level} --force-unstage",
-                            self._releases_dir)
-                        unstaging.apply()
-                        message += " --force-unstage"
-                    self._repo.hop_state.add_to(tx, message)
-                    tx.publish(end_on=release_branch)
-                except UnstageError as e:
-                    self._repo.hop_state.refresh()
-                    raise ReleaseManagerError(f"Release {version} not created: {e}") from e
-                except GitTransactionError:
-                    self._repo.hop_state.refresh()
-                    raise
-                except LocalUpdateError:
-                    if unstaging:
-                        click.echo(unstaging.report())
-                    raise
+            # 2.1 (#92): the release file goes to ho-state; the release
+            # branch is ho-prod as it is.
+            from half_orm_dev.unstaging import Unstaging, UnstageError
+            release_file.create_empty()
+            tx.create(release_branch, prod)
+            unstaging = None
+            message = f"release create {version}"
+            try:
+                if staged:
+                    # #97: in the same push, the staged patches above
+                    # go back to candidates.
+                    unstaging = Unstaging(
+                        self._repo, tx, staged, f"release create {level} --force-unstage",
+                        self._releases_dir)
+                    unstaging.apply()
+                    message += " --force-unstage"
+                self._repo.hop_state.add_to(tx, message)
+                tx.publish(end_on=release_branch)
+            except UnstageError as e:
+                self._repo.hop_state.refresh()
+                raise ReleaseManagerError(f"Release {version} not created: {e}") from e
+            except GitTransactionError:
+                self._repo.hop_state.refresh()
+                raise
+            except LocalUpdateError:
                 if unstaging:
                     click.echo(unstaging.report())
-                return {'version': version, 'branch': release_branch, 'patches_file': path}
-            if staged:
-                raise ReleaseManagerError(
-                    "--force-unstage needs the state of half-orm-dev 2.1 (ho-state): "
-                    "run half_orm dev migrate first.")
-            new_prod = tx.commit(
-                prod, f"[HOP] Create release %{version} branch and patches file",
-                {path: tx.blob(ReleaseFile.empty_content())})
-            tx.update('ho-prod', new_prod)
-            tx.create(release_branch, new_prod)
-            self._repo.add_hop_sync(tx, 'ho-prod', new_prod, f"new release {version}")
-            tx.publish(end_on=release_branch)
+                raise
+            if unstaging:
+                click.echo(unstaging.report())
+            return {'version': version, 'branch': release_branch, 'patches_file': path}
         except LocalUpdateError as e:
             # The release is published: nothing to roll back. .hop/ follows
             # what this clone knows of the origin, so that nothing is published again.
-            if self._repo.state_is_shared:
-                self._repo.hop_state.refresh()
+            self._repo.hop_state.refresh()
             click.echo(f"⚠️  Warning: {e}")
         except GitTransactionError as e:
             raise ReleaseManagerError(f"Release {version} not created: {e}") from e
@@ -2290,11 +2276,6 @@ class ReleaseManager:
             else:
                 self._promote_execute_rc(version, rc_number, release_branch, temp_branch, commit_msg, release_file)
 
-            if not self._repo.state_is_shared:
-                return self._promote_finalize(
-                    version, tag, tag_message, target, is_prod, release_branch, detached,
-                    merged_releases, prod_version
-                )
             deleted_branches = self._promote_publish(
                 tag, tag_message, target, release_branch, merged_releases, prod_version)
 
@@ -2651,57 +2632,6 @@ class ReleaseManager:
                     delete(tag.name)
                 except GitCommandError:
                     pass
-
-    def _promote_finalize(
-        self, version: str, tag: str, tag_message: str, target: str, is_prod: bool,
-        release_branch: str, detached: list, merged_releases: list = None,
-        prod_version: str = None
-    ) -> dict:
-        """Before 2.1: push/sync, tag, cleanup branches, build result."""
-        current_branch = self._repo.hgit.branch
-        self._repo.hgit.push_branch(current_branch)
-        # The releases in preparation, ho-prod merged into them (#72).
-        label = 'hotfix' if target == 'hotfix' else 'production'
-        for branch in merged_releases or []:
-            self._repo.hgit.push_branch(branch)
-            click.echo(f"  ✓ Merged {label} {prod_version} into {branch}")
-        self._repo.sync_hop_to_active_branches(reason=f"promote {version} to {target}")
-
-        self._repo.hgit.create_tag(tag, tag_message)
-        self._repo.hgit.push_tag(tag)
-
-        if not is_prod:
-            self._repo.hgit.delete_local_branch(f"ho-promote/{version}-{target}")
-
-        deleted_branches = []
-        if is_prod:
-            deleted_branches = self._cleanup_release_branch(
-                release_branch, self._releases_dir / f"{prod_version}.txt")
-
-        if is_prod:
-            # Create immutable production branch and push to remote so production
-            # servers can checkout it without any git write access.
-            prod_branch = f"ho-prod-{prod_version}"
-            self._repo.hgit.create_branch_from_tag(prod_branch, tag)
-            self._repo.hgit.push_branch(prod_branch)
-            click.echo(f"  ✓ Created production branch {prod_branch}")
-
-            # Remove old ho-prod-* branches beyond retention window.
-            self._cleanup_old_prod_branches(prod_version)
-
-        result = {'version': version, 'tag': tag, 'target': target}
-        if is_prod:
-            result['deleted_branches'] = deleted_branches
-            result['merged_releases'] = list(merged_releases or [])
-            result['prod_branch'] = f"ho-prod-{prod_version}"
-            if target == 'hotfix':
-                result['hotfix_tag'] = tag
-                result['branch'] = release_branch
-            result['detached_patches'] = detached
-            self._drop_migration_tags()
-        else:
-            result['branch'] = release_branch
-        return result
 
     def _cleanup_old_prod_branches(self, current_version: str, retention: int = 3) -> list:
         """Remove ho-prod-* branches beyond the retention window.
@@ -3145,9 +3075,8 @@ class ReleaseManager:
             except GitCommandError:
                 pass
 
-            if self._repo.state_is_shared:
-                # .hop/: the release files and the schema written there.
-                self._repo.hop_state.refresh()
+            # .hop/: the release files and the schema written there.
+            self._repo.hop_state.refresh()
 
             # schema.sql symlink is not restored by git reset --hard.
             if original_schema_link is not None:
@@ -3212,54 +3141,6 @@ class ReleaseManager:
         # Delete TOML patches file
         if toml_file.exists():
             toml_file.unlink()
-
-    def _cleanup_release_branch(self, release_branch: str, snapshot: Optional[Path] = None) -> list:
-        """Delete release branch and its ho-staged/* branches after production promotion.
-
-        Args:
-            snapshot: the release file listing the patches, X.Y.Z.txt by
-                default; X.Y.Z.postN.txt for a hotfix (#68).
-        """
-        deleted_branches = []
-
-        # Delete the release branch itself
-        try:
-            self._repo.hgit.delete_branch(release_branch, force=True)
-            self._repo.hgit.delete_remote_branch(release_branch)
-            deleted_branches.append(release_branch)
-        except Exception as e:
-            print(f"Warning: Failed to delete release branch {release_branch}: {e}", file=sys.stderr)
-
-        # Delete ho-staged/X branches for all patches that were in this release.
-        # At this point the X.Y.Z-patches.toml is already gone (replaced by
-        # X.Y.Z.txt during production promotion), so we read the .txt file.
-        version = release_branch.replace('ho-release/', '')
-        prod_txt = snapshot or Path(self._releases_dir) / f"{version}.txt"
-        if prod_txt.exists():
-            patch_ids = [
-                line.strip()
-                for line in prod_txt.read_text(encoding='utf-8').splitlines()
-                if line.strip()
-            ]
-            for patch_id in patch_ids:
-                staged_branch = f"ho-staged/{patch_id}"
-                try:
-                    if self._repo.hgit.branch_exists(staged_branch):
-                        self._repo.hgit.delete_local_branch(staged_branch)
-                    self._repo.hgit.delete_remote_branch(staged_branch)
-                    deleted_branches.append(staged_branch)
-                except Exception as e:
-                    print(f"Warning: Failed to delete {staged_branch}: {e}", file=sys.stderr)
-
-            # A ho-patch/X left for a promoted patch (brought back by an
-            # older half_orm_dev) would be synced and pushed again (#82).
-            deleted, errors = self.delete_patch_branches(
-                [f"ho-patch/{patch_id}" for patch_id in patch_ids])
-            deleted_branches.extend(deleted)
-            for branch, error in errors:
-                print(f"Warning: Failed to delete {branch}: {error}", file=sys.stderr)
-
-        return deleted_branches
 
     def delete_patch_branches(self, branches: List[str]) -> Tuple[List[str], List[Tuple[str, str]]]:
         """Delete ho-patch/* branches, locally and on the origin, where they
@@ -3555,55 +3436,8 @@ class ReleaseManager:
                     f"Cannot reopen: Already on {release_branch}\n"
                     f"Switch to another branch first: git checkout ho-prod"
                 )
-            if self._repo.state_is_shared:
-                return self._reopen_for_hotfix_atomically(
-                    version, prod_tag, release_branch, staged)
-            if staged:
-                raise ReleaseManagerError(
-                    "--force-unstage needs the state of half-orm-dev 2.1 (ho-state): "
-                    "run half_orm dev migrate first.")
-
-            # 3. Check if branch already exists
-            branch_exists = self._repo.hgit.branch_exists(release_branch)
-
-            if branch_exists:
-                # Delete existing branch (local and remote)
-                try:
-                    self._repo.hgit.delete_branch(release_branch, force=True)
-                except Exception as e:
-                    raise ReleaseManagerError(
-                        f"Failed to delete existing branch {release_branch}: {e}"
-                    )
-
-                try:
-                    self._repo.hgit.delete_remote_branch(release_branch)
-                except GitCommandError:
-                    # Remote branch might not exist, ignore error
-                    pass
-
-            # 4. Create branch from production tag
-            self._repo.hgit.create_branch_from_tag(release_branch, prod_tag)
-            self._repo.hgit.push_branch(release_branch, set_upstream=True)
-            self._repo.hgit.checkout(release_branch)
-
-            # 5. Create TOML patches file for hotfix development
-            release_file = ReleaseFile(version, self._releases_dir)
-            release_file.create_empty()
-
-            # Note: HOTFIX marker is no longer needed in TOML format
-            # The fact that we're on ho-release/X.Y.Z indicates hotfix development
-
-            # 7. Commit and push (TOML file is in .hop/releases/)
-            # This also syncs .hop/ to all active branches automatically
-            toml_file = self._releases_dir / f"{version}-patches.toml"
-            commit_msg = f"[release] Reopen %{version} for hotfix development"
-            self._repo.commit_and_sync_to_active_branches(message=commit_msg)
-
-            return {
-                'version': version,
-                'branch': release_branch,
-                'patches_file': os.path.relpath(toml_file, self._repo.base_dir)
-            }
+            return self._reopen_for_hotfix_atomically(
+                version, prod_tag, release_branch, staged)
 
         except ReleaseManagerError:
             raise

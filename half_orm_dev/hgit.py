@@ -780,20 +780,6 @@ class HGit:
         else:
             self.__git_repo.git.branch(branch_name)
 
-    def create_branch_from_tag(self, branch_name: str, tag_name: str) -> None:
-        """
-        Create a new branch from a specific tag.
-
-        Args:
-            branch_name: Name of the new branch to create
-            tag_name: Tag to create branch from
-
-        Examples:
-            hgit.create_branch_from_tag("ho-release/1.3.5", "v1.3.5")
-            # Creates ho-release/1.3.5 from tag v1.3.5
-        """
-        self.__git_repo.git.branch(branch_name, tag_name)
-
     def rename_branch_with_remote(self, old_name: str, new_name: str, remote: str = 'origin') -> None:
         """
         Rename a branch locally and on the remote.
