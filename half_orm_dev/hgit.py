@@ -153,6 +153,12 @@ class HGit:
         """The URL of this clone's git remote 'origin'."""
         return self.__remote_origin
 
+    def change_origin(self, url: str) -> None:
+        "The project has moved to url (set-git-origin, #101): this clone follows."
+        self.__git_repo.git.remote('set-url', 'origin', url)
+        self.__origin = url
+        self.__remote_origin = self.__git_repo.git.remote('get-url', 'origin')
+
     def _ensure_reference(self) -> None:
         """Refuse any write to origin from a mirror.
 

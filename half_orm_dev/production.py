@@ -90,6 +90,9 @@ class Production:
                 self._repo.hop_state.refresh()
         except Exception as e:
             raise ReleaseManagerError(f"Failed to fetch from origin: {e}")
+        if self._repo.state_is_shared:
+            # An origin the project has left has no new release (#101).
+            self._repo.origin_sync.check_not_moved()
         available_tags = self._get_available_release_tags(allow_rc=allow_rc)
 
         # 2. Read current production version from database

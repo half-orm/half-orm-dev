@@ -164,6 +164,10 @@ Commands depend on where you are (see [Commands](commands.md)). In a mirror,
 half-orm-dev names the reference repository; see
 [Git origin and mirrors](guides/git-origin.md#mirrors).
 
+**"The project has moved to another origin"**
+Someone ran `set-git-origin`. Run the command the message gives; see
+[Changing the origin](guides/git-origin.md#changing-the-origin).
+
 ## Production
 
 **"Snapshot '…_hop_snap_X' already exists"**

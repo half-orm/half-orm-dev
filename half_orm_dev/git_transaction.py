@@ -421,10 +421,13 @@ class GitTransaction:
             message = "The origin refused the push: nothing was published.\n" + details
         raise PushRefusedError(message, refused, stale)
 
-    def publish(self, end_on: Optional[str] = None) -> None:
+    def publish(self, end_on: Optional[str] = None, follow: bool = True) -> None:
         """Push every ref update in one atomic push, then update the local
         refs in one transaction, and check out end_on (or the branch the
         user was on, if it still exists).
+
+        follow=False: push only. For a repository that is not (or will no
+        longer be) the origin of this clone (set-git-origin, #101).
 
         Raises:
             PushRefusedError: the origin refused: nothing was published,
@@ -437,6 +440,8 @@ class GitTransaction:
         if self._before_push:
             self._before_push()
         self._push()
+        if not follow:
+            return
 
         # The origin has everything: from here, a failure is the clone's only.
         current = self._current_branch()

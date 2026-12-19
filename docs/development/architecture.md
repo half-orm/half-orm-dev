@@ -15,6 +15,7 @@ half_orm_dev/
 │   └── commands/         # one module per command or group (patch, release, ...)
 ├── repo.py               # Repo: the repository, migrations, check, hooks; calls the five below
 ├── origin_sync.py        # OriginSync: branches brought up to date, migrations published
+├── origin_change.py      # OriginChange: the project moved to another origin (set-git-origin)
 ├── schema_restore.py     # SchemaRestore: the database from a snapshot or a dump
 ├── schema_sections.py    # where the data goes in a schema snapshot
 ├── config.py             # Config (.hop/config), LocalConfig (.hop/local_config)
@@ -130,6 +131,9 @@ origin, and:
   that change a shared branch.
 - **Mirror detection**: `is_mirror` compares the normalized URL of `origin`
   with `git_origin`.
+- **Change of origin** (`OriginChange`): one atomic push to the new origin, never
+  forced, then the new `git_origin` published on the `ho-state` of the old one:
+  `OriginSync.check_not_moved()` stops the other clones there.
 
 ## PatchManager
 

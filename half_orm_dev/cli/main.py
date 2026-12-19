@@ -39,7 +39,9 @@ def _refuse_in_mirror(hgit, command_path):
         f"    origin:    {hgit.remote_origin}\n"
         f"    reference: {hgit.origin_url}\n\n"
         f"  A mirror runs only: {allowed}.\n"
-        f"  Run '{command_path}' in a clone of the reference repository.\n",
+        f"  Run '{command_path}' in a clone of the reference repository.\n\n"
+        f"  If this clone is not a mirror, but the project has moved to the reference:\n"
+        f"    git remote set-url origin {hgit.origin_url} && git fetch --prune\n",
         err=True)
     sys.exit(1)
 

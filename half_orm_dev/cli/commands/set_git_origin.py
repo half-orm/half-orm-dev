@@ -1,20 +1,30 @@
 """
-set-git-origin command - Update the git remote origin URL
+set-git-origin command - Move the project to another origin
 """
 
+import sys
+
 import click
-from pathlib import Path
-from half_orm_dev.config import _git_origin_to_https, _set_pyproject_homepage
+from half_orm_dev.origin_change import OriginChange
 from half_orm_dev.repo import Repo
 
 
 @click.command('set-git-origin')
 @click.argument('new_origin')
-def set_git_origin(new_origin):
-    """Update the git remote origin URL.
+@click.option(
+    '--without-old-origin', is_flag=True,
+    help='The present origin is gone: move what this clone fetched from it last.')
+def set_git_origin(new_origin, without_old_origin):
+    """Move the project to another origin repository.
 
-    Updates .hop/config, pyproject.toml Homepage, the git remote,
-    and synchronizes all active branches.
+    Pushes the branches and tags of the project to NEW_ORIGIN, with the new
+    address in .hop/config and in the Homepage of pyproject.toml, in one
+    atomic push. Refused, without changing anything, when NEW_ORIGIN cannot
+    be reached or holds something else than this project: it must be empty,
+    or have the same branches, up to date or behind.
+
+    The old origin is told of the move. Every other clone then has to run:
+    git remote set-url origin NEW_ORIGIN
 
     \b
     Examples:
@@ -22,6 +32,7 @@ def set_git_origin(new_origin):
         half_orm dev set-git-origin https://github.com/user/repo.git
     """
     repo = Repo()
+    new_origin = new_origin.strip()
 
     try:
         repo._validate_git_origin_url(new_origin)
@@ -33,105 +44,16 @@ def set_git_origin(new_origin):
         click.echo(f"git-origin is already '{new_origin}'. Nothing to do.")
         return
 
-    additional_files = []
+    result = OriginChange(repo).move_to(new_origin, without_old_origin)
 
-    # 1. Update .hop/config
-    repo.git_origin = new_origin
-    repo.config.write()
-    click.echo(f"  ✓ .hop/config updated")
-
-    # 2. Update pyproject.toml Homepage
-    pyproject_path = Path(repo.base_dir) / 'pyproject.toml'
-    if pyproject_path.exists():
-        content = pyproject_path.read_text()
-        new_homepage = _git_origin_to_https(new_origin)
-        new_content = _set_pyproject_homepage(content, new_homepage)
-        if new_content != content:
-            pyproject_path.write_text(new_content)
-            additional_files.append('pyproject.toml')
-            if new_homepage:
-                click.echo(f"  ✓ pyproject.toml Homepage → '{new_homepage}'")
-            else:
-                click.echo("  ✓ pyproject.toml Homepage removed (the origin is no URL)")
-
-    # 3. Update git remote
-    try:
-        repo.hgit._HGit__git_repo.git.remote('set-url', 'origin', new_origin)
-        click.echo(f"  ✓ git remote origin updated")
-    except Exception as e:
-        click.echo(f"  ⚠️  Could not update git remote: {e}", err=True)
-        click.echo(f"     Run manually: git remote set-url origin {new_origin}", err=True)
-
-    # 3.5. Since 2.1 (#92): the branches of the project as the old origin
-    # has them, ho-state included, and the tags, to the new one; then the
-    # new git-origin is one commit on ho-state.
-    git = repo.hgit._HGit__git_repo.git
-    try:
-        git.push('--force', 'origin',
-                 'refs/remotes/origin/ho-*:refs/heads/ho-*')
-        git.push('origin', '--tags')
-        git.fetch('origin', '--prune')
-        click.echo("  ✓ Branches and tags pushed to the new remote")
-    except Exception as e:
-        click.echo(f"  ⚠️  Could not push the branches to the new remote: {e}", err=True)
-        click.echo("     Run manually: git push --force origin "
-                   "'refs/remotes/origin/ho-*:refs/heads/ho-*' && git push origin --tags",
-                   err=True)
-    try:
-        repo.hop_state.publish(f"set-git-origin {new_origin}")
-        click.echo("  ✓ ho-state updated and pushed")
-    except Exception as e:
-        click.echo(f"  ⚠️  Could not publish ho-state: {e}", err=True)
-    if not additional_files:
-        click.echo(f"\n✓ git-origin: '{old_origin}' → '{new_origin}'")
-        return
-
-    # 4. Commit on ho-prod (requires the lock for the pre-commit hook).
-    lock_tag = None
-    commit_hash = None
-    try:
-        lock_tag = repo.hgit.acquire_branch_lock('ho-prod')
-
-        for f in additional_files:
-            repo.hgit.add(f)
-
-        repo.hgit.commit('-m', f"[HOP] set git-origin to {new_origin}")
-        commit_hash = repo.hgit._HGit__git_repo.git.rev_parse('HEAD')
-        repo.hgit.push_branch('ho-prod')
-        click.echo(f"  ✓ Committed on ho-prod ({commit_hash[:8]})")
-    except Exception as e:
-        click.echo(f"  ⚠️  Commit on ho-prod failed: {e}", err=True)
-    finally:
-        if lock_tag:
-            repo.hgit.release_branch_lock(lock_tag)
-
-    # 5. Cherry-pick the ho-prod commit onto every active branch and push.
-    # This is the simplest and most reliable way to ensure the same change
-    # (new git-origin) appears on every branch, not just on ho-prod.
-    if commit_hash:
-        branches_status = repo.hgit.get_active_branches_status()
-        active_branches = (
-            branches_status.get('patch_branches', []) +
-            branches_status.get('release_branches', [])
-        )
-        for branch_info in active_branches:
-            branch = branch_info['name']
-            try:
-                repo.hgit.checkout(branch)
-                repo.hgit._HGit__git_repo.git.cherry_pick(commit_hash)
-                repo.hgit.push_branch(branch)
-                click.echo(f"  ✓ {branch} updated and pushed")
-            except Exception as e:
-                click.echo(f"  ⚠️  Could not update {branch}: {e}", err=True)
-                # Abort cherry-pick if it left the repo in a bad state
-                try:
-                    repo.hgit._HGit__git_repo.git.cherry_pick('--abort')
-                except Exception:
-                    pass
-        # Return to ho-prod
-        try:
-            repo.hgit.checkout('ho-prod')
-        except Exception:
-            pass
-
+    click.echo(f"  ✓ Branches and tags on the new origin ({result['pushed']} pushed)")
+    if result['branches']:
+        homepage = f"→ '{result['homepage']}'" if result['homepage'] \
+            else "removed (the origin is no URL)"
+        click.echo(f"  ✓ pyproject.toml Homepage {homepage} on {', '.join(result['branches'])}")
     click.echo(f"\n✓ git-origin: '{old_origin}' → '{new_origin}'")
+    for warning in result['warnings']:
+        click.echo(f"\n⚠️  {warning}", err=True)
+    click.echo(f"\nIn every other clone: git remote set-url origin {new_origin}")
+    if result['warnings']:
+        sys.exit(1)

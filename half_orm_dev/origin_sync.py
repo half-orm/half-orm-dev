@@ -21,6 +21,7 @@ from packaging import version
 from half_orm_dev import sync_lock
 from half_orm_dev.config import Config
 from half_orm_dev.errors import OutdatedHalfORMDevError, RepoError
+from half_orm_dev.hgit import same_repository
 from half_orm_dev.hop_state import HopStateError
 from half_orm_dev.release_file import tomli
 
@@ -239,6 +240,25 @@ class OriginSync:
                 f"Dirty files:\n{status}"
             )
 
+    def check_not_moved(self):
+        """
+        Refuse to go on with an origin the project has left (set-git-origin
+        in another clone, #101): .hop/, just brought up to date with it,
+        names the new one.
+
+        Raises:
+            RepoError: the project has moved.
+        """
+        moved_to = Config(self._repo.base_dir).git_origin
+        remote = self._repo.hgit.remote_origin
+        if not same_repository(moved_to, remote):
+            raise RepoError(
+                f"The project has moved to another origin, nothing was changed:\n"
+                f"  it was:    {remote}\n"
+                f"  it is now: {moved_to}\n"
+                f"Bring this clone there, then run the command again:\n"
+                f"  git remote set-url origin {moved_to} && git fetch --prune")
+
     def sync_with_origin(self):
         """
         Bring the local ho-* branches up to date with the origin (#70).
@@ -317,6 +337,8 @@ class OriginSync:
                 self._repo.hop_state.refresh()
             except HopStateError as error:
                 raise RepoError(f"Cannot bring .hop/ up to date with origin/ho-state: {error}")
+
+            self.check_not_moved()
 
         # The rollback of a failed command restores the branches as they are
         # now, up to date, not as they were when the command started.
