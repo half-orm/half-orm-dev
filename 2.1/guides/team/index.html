@@ -669,6 +669,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#reworking-a-merged-patch" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reworking a merged patch
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#several-releases-at-once" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1147,6 +1158,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#reworking-a-merged-patch" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reworking a merged patch
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#several-releases-at-once" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1220,13 +1242,47 @@ code and regenerated classes. To bring it into a patch branch:</p>
 <p><code>patch merge</code> requires it when needed: if regenerating the package on the
 validation branch changes a file, the merge is refused, and the message gives
 these commands.</p>
+<h2 id="reworking-a-merged-patch">Reworking a merged patch<a class="headerlink" href="#reworking-a-merged-patch" title="Permanent link">¶</a></h2>
+<p>A staged patch that needs more work goes back to candidates:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>half_orm<span class="w"> </span>dev<span class="w"> </span>patch<span class="w"> </span>unstage<span class="w"> </span><span class="m">456</span>-user-auth
+</code></pre></div>
+<p>The patches staged after it were validated with it: they go back to
+candidates too, and are merged again after it, which validates them again;
+the ones staged before it stay. <code>ho-release/1.4.0</code> goes back to just before
+the staging of <code>456-user-auth</code>, its branch is <code>ho-patch/456-user-auth</code> again
+(checked out), and a patch branch that holds a patch put back is rebased
+without it, as in an un-staging (see below). Not once the release has a
+release candidate: a fix then goes in a new patch.</p>
 <h2 id="several-releases-at-once">Several releases at once<a class="headerlink" href="#several-releases-at-once" title="Permanent link">¶</a></h2>
 <p>A patch release (1.3.6) and a minor one (1.4.0) can be prepared together,
 but they reach production in order: a patch cannot be merged into 1.4.0
-while 1.3.6 still holds patches, and <code>release promote</code> always promotes the
-smallest release. A patch of 1.4.0 is applied on top of the staged patches
+while 1.3.6 is in preparation, even empty, and <code>release promote</code> always
+promotes the smallest release. A patch of 1.4.0 is applied on top of the staged patches
 of 1.3.6, then of 1.4.0. When 1.3.6 reaches production, its promotion merges
 it into <code>ho-release/1.4.0</code> and regenerates the code there.</p>
+<p>Once 1.4.0 has a staged patch, which was validated without 1.3.6,
+<code>release create patch</code> is refused, and so is a <a href="../hotfix/">hotfix</a> (<code>release
+hotfix</code>): either would reach production before it. <code>release create patch
+--force-unstage</code> puts the staged patches of 1.4.0 back to candidates
+instead, in the same push: <code>ho-release/1.4.0</code> goes back to where it was
+before its first staging, and their developers merge them again once 1.3.6
+is in production. A patch branch of 1.4.0 that holds another patch put
+back to candidates (created after it was staged, or after a merge of the
+release branch) is rebased without it; the others are left as they are,
+and a detached branch is rebased when it is attached again. If a commit of
+such a branch conflicts without the other patch in code you wrote, nothing
+is done. The clone of each developer concerned follows at
+its next <code>half_orm dev</code> command that changes the origin: <code>ho-staged/&lt;id&gt;</code>
+becomes <code>ho-patch/&lt;id&gt;</code>, a rebased branch is moved to the origin's, with
+the commits not pushed yet replayed on it (if they conflict, the command
+stops and gives the <code>git rebase</code> to run). Then <code>patch apply</code> on it.
+<code>release hotfix --force-unstage</code> does the same.</p>
+<p>Once 1.4.0 has a release candidate, it is a production, deployed or not: the
+next ones are its release candidates, then 1.4.0 itself. No release is opened
+below it, <code>--force-unstage</code> or not. A <a href="../hotfix/">hotfix</a> still goes
+through: 1.4.0 keeps its staged patches and gets its own fix, if it needs
+one, in its next release candidate (see
+<a href="../staging/#release-candidates">Release candidates</a>).</p>
 <h2 id="putting-a-patch-aside">Putting a patch aside<a class="headerlink" href="#putting-a-patch-aside" title="Permanent link">¶</a></h2>
 <p>A candidate that will not make it into the release is detached, and attached
 again later: see <a href="../detached-patches/">Detached patches</a>. At

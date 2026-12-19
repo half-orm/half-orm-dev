@@ -1482,8 +1482,7 @@ halfORM's own breaking changes are linked when its major version changes.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>tests/
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>├── &lt;module&gt;/        # unit tests, mirroring half_orm_dev/ (patch_manager/, repo/...)
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>├── cli/             # command modules, with mocks
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>├── cli_integration/ # commands against a database
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>└── e2e/             # whole workflows: the installed CLI, a bare origin, PostgreSQL
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>└── e2e/             # whole workflows: the installed CLI, a bare origin, PostgreSQL
 </code></pre></div>
 <p><code>make test</code> installs the working tree, then runs the unit and integration
 tests, then the e2e ones. See <a href="../contributing/">Contributing</a>.</p>

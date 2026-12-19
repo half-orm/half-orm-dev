@@ -1329,9 +1329,9 @@ install runs the working tree, a released wheel does not.</p>
 <p>The code is described in
 <a href="https://half-orm.github.io/half-orm-dev/latest/development/architecture/">Architecture</a>.</p>
 <h2 id="tests">Tests<a class="headerlink" href="#tests" title="Permanent link">¶</a></h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>pytest<span class="w">                       </span><span class="c1"># unit tests (tests/, cli_integration/ and e2e/ excluded)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>pytest<span class="w">                       </span><span class="c1"># unit tests (tests/, e2e/ excluded)</span>
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>pytest<span class="w"> </span>tests/patch_manager<span class="w">   </span><span class="c1"># one directory</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>make<span class="w"> </span><span class="nb">test</span><span class="w">                    </span><span class="c1"># installs the working tree, then unit and e2e tests</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>make<span class="w"> </span><span class="nb">test</span><span class="w">                    </span><span class="c1"># installs the working tree, then every test, e2e included, in parallel</span>
 </code></pre></div>
 <p>Unit tests mirror the source (<code>tests/patch_manager/</code> for
 <code>half_orm_dev/patch_manager.py</code>, <code>tests/cli/</code> for the command modules) and

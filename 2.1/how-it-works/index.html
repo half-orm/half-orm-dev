@@ -944,6 +944,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#the-shape-of-the-history" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The shape of the history
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1192,6 +1203,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#the-shape-of-the-history" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The shape of the history
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1392,6 +1414,20 @@ with the code of that commit. The <code>.txt</code> files list one patch per lin
 release on the release branch: half-orm-dev never writes on a patch branch
 after creating it, so pushing yours is never in the way of another
 developer's command.</p>
+<h3 id="the-shape-of-the-history">The shape of the history<a class="headerlink" href="#the-shape-of-the-history" title="Permanent link">¶</a></h3>
+<p><code>patch merge</code> always makes a merge commit, even where Git could
+fast-forward: each staged patch is one merge on the first-parent line of
+its release branch, with the patch's own commits on its second parent, and
+that merge is its <code>merge_commit</code>. A promotion merges the release into
+<code>ho-prod</code> the same way. The history reads level by level, without anything
+rewritten:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>git<span class="w"> </span>log<span class="w"> </span>--first-parent<span class="w"> </span>ho-prod<span class="w">                </span><span class="c1"># one merge per release</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>git<span class="w"> </span>log<span class="w"> </span>--first-parent<span class="w"> </span>ho-release/1.4.0<span class="w">       </span><span class="c1"># one merge per staged patch</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>git<span class="w"> </span>log<span class="w"> </span>--first-parent<span class="w"> </span>&lt;merge<span class="w"> </span>of<span class="w"> </span>a<span class="w"> </span>release&gt;^2<span class="w"> </span><span class="c1"># the patches of that release</span>
+</code></pre></div>
+<p>The merge of a patch is also where its release was just before it (its
+first parent): what an un-staging goes back to. (A patch staged by a
+fast-forward, before half-orm-dev 2.1, is found from its first commit.)</p>
 <h2 id="working-with-the-origin">Working with the origin<a class="headerlink" href="#working-with-the-origin" title="Permanent link">¶</a></h2>
 <p>All developers share the origin repository recorded in <code>.hop/config</code>
 (<code>git_origin</code>).</p>
@@ -1408,8 +1444,9 @@ developer's command.</p>
   not have yet). It stops only on what needs you: a shared branch with
   commits that are not on the origin, a branch that has diverged, or an
   origin it cannot reach.</li>
-<li><strong>All or nothing</strong> (<code>release create</code> and <code>patch merge</code>, the other commands
-  to follow): the command builds its commits without touching your working
+<li><strong>All or nothing</strong> (<code>patch create</code>, <code>patch merge</code>, <code>release create</code>,
+  <code>release hotfix</code> and <code>release attach-patch</code>, the other commands to
+  follow): the command builds its commits without touching your working
   tree, then publishes them in one atomic push, each branch checked against
   the state the command started from. If someone pushed on one of them in
   between, nothing is published, and the command says so: run it again.
