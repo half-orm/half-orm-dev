@@ -16,8 +16,10 @@ half_orm_dev/
 ├── hop_state.py          # HopState: .hop/ as the worktree of ho-state (#92)
 ├── hgit.py               # HGit: Git operations, locks, mirror detection
 ├── git_transaction.py    # GitTransaction: commits off the working tree, one atomic push
-├── patch_manager.py      # PatchManager: patch create/apply/detach/attach; calls PatchMerge
+├── patch_manager.py      # PatchManager: patch files, status, patch apply; calls the three below
+├── patch_create.py       # PatchCreate: a new patch in a release
 ├── patch_merge.py        # PatchMerge: validation of a patch and merge into its release
+├── patch_moves.py        # PatchMoves: detach, attach, unstage
 ├── patch_names.py        # branch prefixes and directories of the patches
 ├── release_manager.py    # ReleaseManager: releases (create, hotfix, apply); calls the four below
 ├── promotion.py          # Promotion: promote rc, prod, hotfix
@@ -116,7 +118,7 @@ origin, and:
 
 ## PatchManager
 
-- **`create_patch()`**: validates the ID, takes the lock on the release
+- **`create_patch()`** (`PatchCreate`): validates the ID, takes the lock on the release
   branch, adds the patch to the TOML file, pushes the tag `ho-patch/<number>`
   (the point of no return: the number is reserved), pushes the release
   branch, then creates `ho-patch/<id>` and `Patches/<id>/`. A failure before
@@ -133,7 +135,7 @@ origin, and:
   to `Patches/staged/`, then publishes the release branch, `ho-state` and
   the patch branch renamed `ho-staged/<id>` in one atomic push
   (`_publish_merge()`).
-- **`detach_patch()` / `attach_patch()`**: move between a release and
+- **`detach_patch()` / `attach_patch()`** (`PatchMoves`): move between a release and
   `Patches/detached/`, renaming `ho-patch/<id>` ↔ `ho-detached/<id>`, in
   one atomic push (`_detach_patch_atomically()`,
   `_attach_patch_atomically()`).

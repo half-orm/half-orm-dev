@@ -28,7 +28,7 @@ class TestPatchManagerTagReservation:
         repo.hgit = mock_hgit_complete
 
         # Should not raise
-        patch_mgr._check_patch_id_available("456-user-auth")
+        patch_mgr.patch_create._check_patch_id_available("456-user-auth")
 
         # Should have fetched tags and checked
         mock_hgit_complete.fetch_tags.assert_called_once()
@@ -44,15 +44,15 @@ class TestPatchManagerTagReservation:
 
         # Should raise PatchManagerError
         with pytest.raises(PatchManagerError, match="Patch number 456 already reserved"):
-            patch_mgr._check_patch_id_available("456-user-auth")
+            patch_mgr.patch_create._check_patch_id_available("456-user-auth")
 
         # Error message should mention the tag
         with pytest.raises(PatchManagerError, match="Tag ho-patch/456 exists"):
-            patch_mgr._check_patch_id_available("456-user-auth")
+            patch_mgr.patch_create._check_patch_id_available("456-user-auth")
 
         # Error message should suggest choosing different number
         with pytest.raises(PatchManagerError, match="Choose a different patch number"):
-            patch_mgr._check_patch_id_available("456-user-auth")
+            patch_mgr.patch_create._check_patch_id_available("456-user-auth")
 
     def test_check_patch_id_available_numeric_only(self, patch_manager, mock_hgit_complete):
         """Test check extracts number correctly from numeric-only ID."""
@@ -63,7 +63,7 @@ class TestPatchManagerTagReservation:
         repo.hgit = mock_hgit_complete
 
         # Check with numeric-only ID
-        patch_mgr._check_patch_id_available("456")
+        patch_mgr.patch_create._check_patch_id_available("456")
 
         # Should check for tag ho-patch/456
         mock_hgit_complete.tag_exists.assert_called_once_with("ho-patch/456")
@@ -80,11 +80,11 @@ class TestPatchManagerTagReservation:
 
         # Should raise PatchManagerError about fetch failure
         with pytest.raises(PatchManagerError, match="Failed to fetch tags from remote"):
-            patch_mgr._check_patch_id_available("456-user-auth")
+            patch_mgr.patch_create._check_patch_id_available("456-user-auth")
 
         # Error message should mention network/remote
         with pytest.raises(PatchManagerError, match="Cannot verify patch number availability"):
-            patch_mgr._check_patch_id_available("456-user-auth")
+            patch_mgr.patch_create._check_patch_id_available("456-user-auth")
 
     def test_create_patch_checks_tag_before_branch_creation(self, patch_manager, mock_hgit_complete):
         """Test create_patch checks tag availability before creating branch."""
@@ -126,7 +126,7 @@ class TestPatchManagerTagReservation:
         repo.hgit = mock_hgit_complete
 
         # Check availability
-        patch_mgr._check_patch_id_available("456-user-auth")
+        patch_mgr.patch_create._check_patch_id_available("456-user-auth")
 
         # Should only fetch tags once (efficient)
         mock_hgit_complete.fetch_tags.assert_called_once()
@@ -147,9 +147,9 @@ class TestPatchManagerTagReservation:
 
         # Both should fail (same number, different descriptions)
         with pytest.raises(PatchManagerError, match="Patch number 456 already reserved"):
-            patch_mgr._check_patch_id_available("456-user-auth")
+            patch_mgr.patch_create._check_patch_id_available("456-user-auth")
 
         with pytest.raises(PatchManagerError, match="Patch number 456 already reserved"):
-            patch_mgr._check_patch_id_available("456-security-fix")
+            patch_mgr.patch_create._check_patch_id_available("456-security-fix")
 
         # Tag name is based on number only: ho-patch/456

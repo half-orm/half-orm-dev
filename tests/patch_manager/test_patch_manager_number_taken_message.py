@@ -34,7 +34,7 @@ def mgr(patch_manager):
 
 def _refusal(patch_mgr, patch_id='12-add-index'):
     with pytest.raises(PatchManagerError) as exc:
-        patch_mgr._check_patch_id_available(patch_id)
+        patch_mgr.patch_create._check_patch_id_available(patch_id)
     message = str(exc.value)
     assert 'Another developer' not in message
     return message

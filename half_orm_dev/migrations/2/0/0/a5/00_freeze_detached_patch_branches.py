@@ -16,9 +16,8 @@ is and reported: renaming it would publish one history and drop the other.
 
 from pathlib import Path
 
-from half_orm_dev.patch_manager import (
-    DETACHED_BRANCH_PREFIX, PATCH_BRANCH_PREFIX, PatchManagerError,
-)
+from half_orm_dev.errors import PatchManagerError
+from half_orm_dev.patch_names import DETACHED_BRANCH_PREFIX, PATCH_BRANCH_PREFIX
 
 
 def get_description():

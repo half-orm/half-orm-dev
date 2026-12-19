@@ -28,7 +28,7 @@ class TestPatchManagerRemoteValidation:
         repo.hgit = mock_hgit
 
         # Should not raise any exception
-        patch_mgr._validate_has_remote()
+        patch_mgr.patch_create._validate_has_remote()
 
     def test_validate_has_remote_no_remote(self, patch_manager):
         """Test validation fails when no remote configured."""
@@ -41,15 +41,15 @@ class TestPatchManagerRemoteValidation:
 
         # Should raise PatchManagerError with clear message
         with pytest.raises(PatchManagerError, match="No git remote configured"):
-            patch_mgr._validate_has_remote()
+            patch_mgr.patch_create._validate_has_remote()
 
         # Error message should mention global uniqueness
         with pytest.raises(PatchManagerError, match="globally unique"):
-            patch_mgr._validate_has_remote()
+            patch_mgr.patch_create._validate_has_remote()
 
         # Error message should suggest solution
         with pytest.raises(PatchManagerError, match="git remote add origin"):
-            patch_mgr._validate_has_remote()
+            patch_mgr.patch_create._validate_has_remote()
 
     def test_create_patch_validates_remote_before_branch_creation(self, patch_manager, mock_hgit_complete):
         """Test that remote validation happens before branch creation."""

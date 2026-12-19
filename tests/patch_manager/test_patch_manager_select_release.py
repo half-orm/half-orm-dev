@@ -29,7 +29,7 @@ def mgr(patch_manager, monkeypatch):
     }
     for name in ('_validate_repo_clean', '_validate_has_remote',
                  '_check_patch_id_available', '_fetch_from_remote'):
-        monkeypatch.setattr(patch_mgr, name, Mock())
+        monkeypatch.setattr(patch_mgr.patch_create, name, Mock())
     monkeypatch.setattr(patch_mgr, 'get_patch_status_map', Mock(return_value={}))
     return patch_mgr, repo
 
@@ -46,8 +46,8 @@ def answers(monkeypatch):
             asked.append(text)
             return replies.pop(0)
 
-        monkeypatch.setattr('half_orm_dev.patch_manager.click.confirm', answer)
-        monkeypatch.setattr('half_orm_dev.patch_manager.click.prompt', answer)
+        monkeypatch.setattr('half_orm_dev.patch_create.click.confirm', answer)
+        monkeypatch.setattr('half_orm_dev.patch_create.click.prompt', answer)
         return asked
 
     return script
@@ -81,7 +81,7 @@ class TestChecksFirst:
 
     def test_number_checked_before_any_release_is_created(self, mgr):
         patch_mgr, repo = mgr
-        patch_mgr._check_patch_id_available.side_effect = PatchManagerError('reserved')
+        patch_mgr.patch_create._check_patch_id_available.side_effect = PatchManagerError('reserved')
 
         with pytest.raises(PatchManagerError, match='reserved'):
             patch_mgr.select_release_for_new_patch('12-x', new_release='patch')
@@ -109,7 +109,7 @@ class TestNonInteractive:
         _in_progress(repo, '1.0.1')
 
         assert patch_mgr.select_release_for_new_patch('12-x', release='1.0.1') == '1.0.1'
-        patch_mgr._fetch_from_remote.assert_called_once()
+        patch_mgr.patch_create._fetch_from_remote.assert_called_once()
         repo.hgit.checkout.assert_called_once_with('ho-release/1.0.1')
 
     def test_unknown_release(self, mgr):

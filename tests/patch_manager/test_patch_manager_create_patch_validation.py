@@ -27,7 +27,7 @@ class TestCreatePatchValidation:
         repo.hgit = mock_hgit
 
         # Should not raise any exception
-        patch_mgr._validate_repo_clean()
+        patch_mgr.patch_create._validate_repo_clean()
 
     def test_validate_repo_clean_dirty_repo(self, patch_manager):
         """Test validation fails when repo has uncommitted changes."""
@@ -40,7 +40,7 @@ class TestCreatePatchValidation:
 
         # Should raise PatchManagerError
         with pytest.raises(PatchManagerError, match="Repository has uncommitted changes"):
-            patch_mgr._validate_repo_clean()
+            patch_mgr.patch_create._validate_repo_clean()
 
     def test_validate_repo_clean_untracked_files(self, patch_manager):
         """Test validation fails with untracked files."""
@@ -53,7 +53,7 @@ class TestCreatePatchValidation:
 
         # Should raise PatchManagerError
         with pytest.raises(PatchManagerError, match="Repository has uncommitted changes"):
-            patch_mgr._validate_repo_clean()
+            patch_mgr.patch_create._validate_repo_clean()
 
     def test_create_patch_invalid_patch_id_format(self, patch_manager, mock_hgit_complete):
         """Test create_patch fails with invalid patch ID format."""

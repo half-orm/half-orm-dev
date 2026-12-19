@@ -23,7 +23,7 @@ class TestPatchManagerFetchFromRemote:
         repo.hgit = mock_hgit_complete
 
         # Should not raise
-        patch_mgr._fetch_from_remote()
+        patch_mgr.patch_create._fetch_from_remote()
 
         # Should have called fetch on origin
         mock_hgit_complete.fetch_from_origin.assert_called_once()
@@ -40,11 +40,11 @@ class TestPatchManagerFetchFromRemote:
 
         # Should raise PatchManagerError
         with pytest.raises(PatchManagerError, match="Failed to fetch from remote"):
-            patch_mgr._fetch_from_remote()
+            patch_mgr.patch_create._fetch_from_remote()
 
         # Error message should mention network
         with pytest.raises(PatchManagerError, match="Check network connection"):
-            patch_mgr._fetch_from_remote()
+            patch_mgr.patch_create._fetch_from_remote()
 
     def test_fetch_from_remote_authentication_error(self, patch_manager, mock_hgit_complete):
         """Test fetch failure due to authentication."""
@@ -58,7 +58,7 @@ class TestPatchManagerFetchFromRemote:
 
         # Should raise PatchManagerError
         with pytest.raises(PatchManagerError, match="Failed to fetch from remote"):
-            patch_mgr._fetch_from_remote()
+            patch_mgr.patch_create._fetch_from_remote()
 
     def test_fetch_from_remote_no_remote(self, patch_manager, mock_hgit_complete):
         """Test fetch failure when no remote exists."""
@@ -72,7 +72,7 @@ class TestPatchManagerFetchFromRemote:
 
         # Should raise PatchManagerError
         with pytest.raises(PatchManagerError, match="Failed to fetch from remote"):
-            patch_mgr._fetch_from_remote()
+            patch_mgr.patch_create._fetch_from_remote()
 
     def test_fetch_called_before_availability_check(self, patch_manager, mock_hgit_complete):
         """Test that fetch happens before checking patch availability."""
