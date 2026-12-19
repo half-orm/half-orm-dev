@@ -1360,8 +1360,8 @@ tree and gives access to <code>config</code>, <code>database</code>, <code>hgit<
 <li><strong>Files every shared branch has</strong>: a migration changes some
   (<code>pyproject.toml</code>...). <code>commit_and_sync_to_active_branches()</code> commits them
   on <code>ho-prod</code> and the release branches, never on a patch branch (<a class="magiclink magiclink-github magiclink-issue" href="https://github.com/half-orm/half-orm-dev/issues/93" title="GitHub Issue: half-orm/half-orm-dev #93">#93</a>), and
-  publishes them with <code>ho-state</code> in one atomic push
-  (<code>_commit_and_publish()</code>). <code>patch merge</code> copies nothing: <code>patch apply</code>
+  publishes them with <code>ho-state</code> in one atomic push.
+  <code>patch merge</code> copies nothing: <code>patch apply</code>
   reads the merged patches of its release context on their release branch
   (<code>_staged_from_release_branches()</code>).</li>
 <li><strong>Atomic writes</strong> (<a class="magiclink magiclink-github magiclink-issue" href="https://github.com/half-orm/half-orm-dev/issues/84" title="GitHub Issue: half-orm/half-orm-dev #84">#84</a>): <code>transaction()</code> returns a
