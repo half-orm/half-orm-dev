@@ -1306,36 +1306,39 @@ described in <a href="../../concepts/">Concepts</a>; this page says where it is 
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>├── cli_extension.py      # registers `dev` with the half_orm command
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>├── cli/
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>│   ├── main.py           # Hop (context), the `dev` group, version and mirror checks
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>│   ├── reference.py      # every command, for the documentation
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>│   └── commands/         # one module per command or group (patch, release, ...)
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>├── repo.py               # Repo: the repository, migrations, check, hooks; calls the five below
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>├── origin_sync.py        # OriginSync: branches brought up to date, migrations published
-<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>├── schema_restore.py     # SchemaRestore: the database from a snapshot or a dump
-<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>├── config.py             # Config (.hop/config), LocalConfig (.hop/local_config)
-<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>├── project_init.py       # ProjectInit: init, a new project
-<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>├── project_clone.py      # clone_project(): clone
-<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>├── hop_state.py          # HopState: .hop/ as the worktree of ho-state (#92)
-<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>├── hgit.py               # HGit: Git operations, locks, mirror detection
-<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>├── git_transaction.py    # GitTransaction: commits off the working tree, one atomic push
-<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>├── patch_manager.py      # PatchManager: patch files, status, patch apply; calls the three below
-<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>├── patch_create.py       # PatchCreate: a new patch in a release
-<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>├── patch_merge.py        # PatchMerge: validation of a patch and merge into its release
-<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>├── patch_moves.py        # PatchMoves: detach, attach, unstage
-<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>├── patch_names.py        # branch prefixes and directories of the patches
-<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>├── release_manager.py    # ReleaseManager: releases (create, hotfix, apply); calls the four below
-<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>├── promotion.py          # Promotion: promote rc, prod, hotfix
-<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>├── prod_merge.py         # ProdMerge: ho-prod into the releases in preparation, quick-fix
-<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>├── release_context.py    # ReleaseContext: release files, production version, replay of the patches
-<a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>├── production.py         # Production: upgrade, rollback, staging server
-<a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>├── release_file.py       # ReleaseFile: X.Y.Z-patches.toml
-<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>├── database.py           # Database: connection, schema restore, dumps, snapshots
-<a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>├── modules.py            # code generation (package, base classes, tests)
-<a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a>├── file_executor.py      # runs .sql, .psql and .py files (patches, bootstrap)
-<a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>├── venv_setup.py         # the project's .venv
-<a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a>├── decorators.py         # with_dynamic_branch_lock
-<a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>├── migration_manager.py  # repository migrations between half-orm-dev versions
-<a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a>├── migrations/           # the migrations themselves, and breaking-change notes
-<a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a>└── templates/            # generated files: modules, tests, hooks, pyproject...
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>│   ├── expected_errors.py  # an error of half-orm-dev ends a command with its message
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>│   ├── reference.py      # every command, for the documentation
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>│   └── commands/         # one module per command or group (patch, release, ...)
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>├── repo.py               # Repo: the repository, migrations, check, hooks; calls the five below
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>├── origin_sync.py        # OriginSync: branches brought up to date, migrations published
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>├── schema_restore.py     # SchemaRestore: the database from a snapshot or a dump
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>├── schema_sections.py    # where the data goes in a schema snapshot
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>├── config.py             # Config (.hop/config), LocalConfig (.hop/local_config)
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>├── project_init.py       # ProjectInit: init, a new project
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>├── project_clone.py      # clone_project(): clone
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>├── hop_state.py          # HopState: .hop/ as the worktree of ho-state (#92)
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>├── hgit.py               # HGit: Git operations, locks, mirror detection
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>├── git_transaction.py    # GitTransaction: commits off the working tree, one atomic push
+<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>├── patch_manager.py      # PatchManager: patch files, status, patch apply; calls the three below
+<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>├── patch_create.py       # PatchCreate: a new patch in a release
+<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>├── patch_merge.py        # PatchMerge: validation of a patch and merge into its release
+<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>├── patch_moves.py        # PatchMoves: detach, attach, unstage
+<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>├── patch_names.py        # branch prefixes and directories of the patches
+<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>├── release_manager.py    # ReleaseManager: releases (create, hotfix, apply); calls the four below
+<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>├── promotion.py          # Promotion: promote rc, prod, hotfix
+<a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>├── prod_merge.py         # ProdMerge: ho-prod into the releases in preparation, quick-fix
+<a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>├── release_context.py    # ReleaseContext: release files, production version, replay of the patches
+<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>├── production.py         # Production: upgrade, rollback, staging server
+<a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>├── release_file.py       # ReleaseFile: X.Y.Z-patches.toml
+<a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a>├── database.py           # Database: connection, schema restore, dumps, snapshots
+<a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>├── modules.py            # code generation (package, base classes, tests)
+<a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a>├── file_executor.py      # runs .sql, .psql and .py files (patches, bootstrap)
+<a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>├── venv_setup.py         # the project's .venv
+<a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a>├── errors.py             # HalfORMDevError, the base of every exception, and the shared ones
+<a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a>├── decorators.py         # with_dynamic_branch_lock
+<a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a>├── migration_manager.py  # repository migrations between half-orm-dev versions
+<a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a>├── migrations/           # the migrations themselves, and breaking-change notes
+<a id="__codelineno-0-37" name="__codelineno-0-37" href="#__codelineno-0-37"></a>└── templates/            # generated files: modules, tests, hooks, pyproject...
 </code></pre></div>
 <h2 id="the-command-line">The command line<a class="headerlink" href="#the-command-line" title="Permanent link">¶</a></h2>
 <p>half-orm-dev is an extension of halfORM: <code>cli_extension.py</code> adds the group
@@ -1350,6 +1353,9 @@ described in <a href="../../concepts/">Concepts</a>; this page says where it is 
   mirror, half-orm-dev too old) instead of Click's "No such command".</li>
 <li><code>half_orm dev</code> alone prints the state of the repository and offers the
   pending migration.</li>
+<li>An exception derived from <code>HalfORMDevError</code> ends any command with its message
+  and exit code 1. Any other exception is a defect and keeps its traceback.
+  Derive every new exception from it (a test checks it).</li>
 </ul>
 <p>Command modules stay thin: they parse options, call <code>Repo</code>, <code>PatchManager</code> or
 <code>ReleaseManager</code>, and print the result.</p>
@@ -1388,7 +1394,10 @@ tree and gives access to <code>config</code>, <code>database</code>, <code>hgit<
   <code>with_dynamic_branch_lock(..., sync_hop=False)</code>.</li>
 <li><strong>Database restore</strong> (<code>SchemaRestore</code>): <code>restore_database_from_schema()</code>
   drops the user schemas and loads <code>.hop/model/schema.sql</code> and its <code>data-X.Y.Z.sql</code> with
-  <code>psql</code>, in one transaction.</li>
+  <code>psql</code>, in one transaction. The data is loaded where <code>pg_dump</code> loads it,
+  before the indexes, constraints and triggers of the schema
+  (<code>schema_sections.py</code>): the rows are the published ones, no trigger fires.
+  The materialized views are refreshed last.</li>
 <li><strong>Git hooks</strong>: <code>install_git_hooks()</code> copies <code>templates/git-hooks/</code>.</li>
 <li><strong>Projects</strong>: <code>init_git_centric_project()</code> (<code>ProjectInit</code>) and <code>clone_repo()</code>
   (<code>clone_project()</code>).</li>
@@ -1491,11 +1500,13 @@ file per step, <code>NN_description.py</code>, defining <code>get_description()<
 installed version, in order, on <code>ho-prod</code>, records the migration with a tag
 <code>ho-migration/&lt;version&gt;</code> (used by <code>revert-migration</code>), and syncs the
 branches.</p>
-<p>The notes shown before a migration with breaking changes are
+<p>The notes announced before a migration with breaking changes (the <code>##</code> titles of
+each, and its link on GitHub at the tag of the installed version) are
 <code>migrations/hop/BREAKING_CHANGES-X.Y.Z.md</code>, those of the versions in
 ]current, installed]: compared with the full versions for the note of a
 pre-release (<code>2.0.0-a7</code> is shown from <code>2.0.0-a6</code>), with the base versions
 for the note of a release (<code>1.0.0</code> is shown when migrating to <code>1.0.0-a1</code>).
+A title must tell the change by itself: it is all the terminal shows.
 halfORM's own breaking changes are linked when its major version changes.</p>
 <h2 id="tests">Tests<a class="headerlink" href="#tests" title="Permanent link">¶</a></h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>tests/
