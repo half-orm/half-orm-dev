@@ -1433,8 +1433,10 @@ origin, and:</p>
   for prod and hotfix, with V = <code>X.Y.Z</code> or <code>X.Y.Z.postN</code>: merge into
   <code>ho-prod</code>, <code>schema-V.sql</code>, <code>data-V.sql</code>, <code>V.txt</code>, merge of <code>ho-prod</code> into
   the releases in preparation (<code>_merge_prod_into_releases_in_preparation()</code>,
-  which regenerates their code), tag <code>vV</code>, branch <code>ho-prod-V</code>, cleanup. On
-  failure, <code>_promote_rollback()</code> puts the branches back.</li>
+  which regenerates their code), tag <code>vV</code>, branch <code>ho-prod-V</code>, deletion of
+  the release branch and of its <code>ho-staged/*</code>. All of it is built in the
+  clone, then published in one atomic push (<code>_promote_publish()</code>); on a
+  failure up to there, <code>_promote_rollback()</code> puts the clone back.</li>
 <li><strong><code>reopen_for_hotfix()</code></strong>: <code>ho-release/X.Y.Z</code> from the tag of the
   production version (<code>vX.Y.Z</code> or <code>vX.Y.Z.postN</code>).</li>
 <li><strong><code>apply_release()</code></strong>: <code>release apply</code>, every patch including candidates,

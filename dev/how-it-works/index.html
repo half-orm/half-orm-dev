@@ -1445,14 +1445,15 @@ fast-forward, before half-orm-dev 2.1, is found from its first commit.)</p>
   commits that are not on the origin, a branch that has diverged, or an
   origin it cannot reach.</li>
 <li><strong>All or nothing</strong> (<code>patch create</code>, <code>patch merge</code>, <code>patch detach</code>,
-  <code>patch unstage</code>, <code>release create</code>, <code>release hotfix</code> and
-  <code>release attach-patch</code>, the other commands to follow): the command builds its commits without touching your working
-  tree, then publishes them in one atomic push, each branch checked against
-  the state the command started from. If someone pushed on one of them in
-  between, nothing is published, and the command says so: run it again.
-  This needs Git 2.38 or later. The other commands still push branch by
-  branch; if one stops half-way, <code>half_orm dev recover</code> finishes or cleans
-  up (see <a href="../troubleshooting/#shared-branches">Troubleshooting</a>).</li>
+  <code>patch unstage</code>, <code>release create</code>, <code>release hotfix</code>,
+  <code>release attach-patch</code> and <code>release promote</code>): the command publishes
+  everything it changes (branches, tags, <code>ho-state</code>) in one atomic push,
+  each branch checked against the state the command started from. If someone
+  pushed on one of them in between, nothing is published, your clone is as
+  it was, and the command says so: run it again. This needs Git 2.38 or
+  later. A migration still pushes branch by branch; if it stops half-way,
+  <code>half_orm dev recover</code> finishes or cleans up (see
+  <a href="../troubleshooting/#shared-branches">Troubleshooting</a>).</li>
 </ul>
 <p>A clone whose <code>origin</code> is another repository is a <em>mirror</em>: it can apply
 patches but pushes nothing. See <a href="../guides/git-origin/">Git origin and mirrors</a>.</p>
