@@ -36,7 +36,7 @@
         }
     ],
     "dateCreated": "2021-08-26T11:23:32Z+0200",
-    "dateModified": "2026-12-19T16:14:31Z",
+    "dateModified": "2026-12-19T21:05:31Z",
     "description": "half_orm development Framework.",
     "developmentStatus": "https://www.repostatus.org/#wip",
     "identifier": "half-orm-dev",
@@ -119,5 +119,5 @@
         }
     ],
     "url": "https://github.com/half-orm/half-orm-dev",
-    "version": "2.2.0-a2"
+    "version": "2.2.0-a3"
 }
