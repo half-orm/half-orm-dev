@@ -16,6 +16,7 @@ half_orm_dev/
 ├── repo.py               # Repo: the repository, migrations, check, hooks; calls the five below
 ├── origin_sync.py        # OriginSync: branches brought up to date, migrations published
 ├── schema_restore.py     # SchemaRestore: the database from a snapshot or a dump
+├── schema_sections.py    # where the data goes in a schema snapshot
 ├── config.py             # Config (.hop/config), LocalConfig (.hop/local_config)
 ├── project_init.py       # ProjectInit: init, a new project
 ├── project_clone.py      # clone_project(): clone
@@ -103,7 +104,10 @@ It also gives access to what spans the whole repository:
   `with_dynamic_branch_lock(..., sync_hop=False)`.
 - **Database restore** (`SchemaRestore`): `restore_database_from_schema()`
   drops the user schemas and loads `.hop/model/schema.sql` and its `data-X.Y.Z.sql` with
-  `psql`, in one transaction.
+  `psql`, in one transaction. The data is loaded where `pg_dump` loads it,
+  before the indexes, constraints and triggers of the schema
+  (`schema_sections.py`): the rows are the published ones, no trigger fires.
+  The materialized views are refreshed last.
 - **Git hooks**: `install_git_hooks()` copies `templates/git-hooks/`.
 - **Projects**: `init_git_centric_project()` (`ProjectInit`) and `clone_repo()`
   (`clone_project()`).

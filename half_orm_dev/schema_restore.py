@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Optional, Tuple
 
 from half_orm_dev.errors import RepoError
+from half_orm_dev.schema_sections import REFRESH_MATERIALIZED_VIEWS, split_at_post_data
 
 
 def _pg_command_error_detail(e: Exception) -> str:
@@ -81,7 +82,25 @@ class SchemaRestore:
             statements.append('GRANT ALL ON SCHEMA public TO public')
         return statements
 
-    def _replace_database_contents(self, sql_files) -> None:
+    @staticmethod
+    def _append_file(script, sql_file) -> None:
+        script.write(f'\n-- {Path(sql_file).name}\n')
+        with open(sql_file, encoding='utf-8') as source:
+            shutil.copyfileobj(source, script)
+        script.write('\n')
+
+    @classmethod
+    def _append_snapshot(cls, script, schema_file, data_file) -> None:
+        """The published schema and data, in the order of pg_dump: the data
+        before the indexes, constraints and triggers, so that the rows are
+        restored as they were published (see schema_sections)."""
+        before, after = split_at_post_data(Path(schema_file).read_text(encoding='utf-8'))
+        script.write(f'\n-- {Path(schema_file).name}\n{before}\n')
+        cls._append_file(script, data_file)
+        script.write(f'\n-- {Path(schema_file).name}, after the data\n{after}\n')
+        script.write(REFRESH_MATERIALIZED_VIEWS)
+
+    def _replace_database_contents(self, sql_files, snapshot: bool = False) -> None:
         """Replace every user schema with what `sql_files` create, atomically.
 
         The drops and the files run in one psql transaction (`-1`, with
@@ -93,6 +112,11 @@ class SchemaRestore:
 
         The files are concatenated into one script after the drops: psql -f
         through Docker reads a single file (from stdin).
+
+        Args:
+            sql_files: the files to load, in this order.
+            snapshot: `sql_files` is the schema and the data of a published
+                version: the data is loaded inside the schema.
 
         Raises:
             RepoError: if the restore fails (the database is unchanged), or
@@ -108,11 +132,11 @@ class SchemaRestore:
                 'w', encoding='utf-8', suffix='.sql', prefix='hop-restore-', delete=False)
             with script:
                 script.write(''.join(f'{statement};\n' for statement in statements))
-                for sql_file in sql_files:
-                    script.write(f'\n-- {Path(sql_file).name}\n')
-                    with open(sql_file, encoding='utf-8') as source:
-                        shutil.copyfileobj(source, script)
-                    script.write('\n')
+                if snapshot:
+                    self._append_snapshot(script, *sql_files)
+                else:
+                    for sql_file in sql_files:
+                        self._append_file(script, sql_file)
                 # The snapshot carries the half_orm_meta of its time (#68)
                 from half_orm_dev.database import HALF_ORM_META_UPDATES
                 script.write('\n-- half_orm_meta-updates.sql\n')
@@ -150,8 +174,9 @@ class SchemaRestore:
         Process:
         1. Verify model/schema.sql exists (file or symlink)
         2. Drop all user schemas with CASCADE (no superuser privileges needed)
-        3. Load schema structure from model/schema.sql using psql -f
-        4. Load data from model/data-X.Y.Z.sql using psql -f (if exists)
+        3. Load model/schema.sql, with model/data-X.Y.Z.sql (if it exists)
+           before its indexes, constraints and triggers
+        4. Fill the materialized views
         5. Reload halfORM Model metadata cache
 
         The method uses DROP SCHEMA CASCADE instead of dropdb/createdb, allowing
@@ -224,10 +249,10 @@ class SchemaRestore:
         A missing data file is not an error (backward compatibility: older
         releases published the schema only).
         """
-        files = [schema_path]
         if data_path is not None and data_path.exists():
-            files.append(data_path)
-        self._replace_database_contents(files)
+            self._replace_database_contents([schema_path, data_path], snapshot=True)
+        else:
+            self._replace_database_contents([schema_path])
 
     def restore_database_from_version_schema(self, version: str) -> None:
         """
