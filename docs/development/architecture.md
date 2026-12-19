@@ -18,6 +18,7 @@ half_orm_dev/
 ├── git_transaction.py    # GitTransaction: commits off the working tree, one atomic push
 ├── patch_manager.py      # PatchManager: patch create/apply/merge/detach/attach
 ├── release_manager.py    # ReleaseManager: releases, promotion
+├── release_context.py    # ReleaseContext: release files, production version, replay of the patches
 ├── production.py         # Production: upgrade, rollback, staging server
 ├── release_file.py       # ReleaseFile: X.Y.Z-patches.toml
 ├── database.py           # Database: connection, schema restore, dumps, snapshots
@@ -118,7 +119,7 @@ origin, and:
   the tag is pushed rolls everything back.
 - **`apply_patch_complete_workflow()`**: restores the database, applies the
   release context of the patch's release
-  (`ReleaseManager.get_release_context_patches()`: the releases in
+  (`ReleaseContext.get_release_context_patches()`: the releases in
   preparation up to it, from `Patches/staged/`), then the patch, and
   regenerates the package (`modules.generate()`).
 - **`merge_patch()`**: checks the release order, validates on

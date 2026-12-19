@@ -66,7 +66,7 @@ def mock_workflow_with_release_context(patch_manager):
 
     # Create real ReleaseManager with mocked production version
     release_mgr = ReleaseManager(repo)
-    release_mgr._get_production_version = Mock(return_value="1.3.5")
+    release_mgr.context._get_production_version = Mock(return_value="1.3.5")
     repo.release_manager = release_mgr
 
     return (patch_mgr, repo, schema_file, mock_model, mock_execute,

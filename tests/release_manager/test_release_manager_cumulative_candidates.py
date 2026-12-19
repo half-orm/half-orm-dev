@@ -8,11 +8,11 @@ ho-state and does not move with the checkouts.
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from half_orm_dev.release_manager import ReleaseManager
+from half_orm_dev.release_context import ReleaseContext
 
 
 def test_each_patch_of_the_candidates_is_applied_once():
-    mgr = ReleaseManager.__new__(ReleaseManager)
+    mgr = ReleaseContext.__new__(ReleaseContext)
     mgr._repo = Mock()
     mgr._repo.state_is_shared = True
     mgr._repo.transaction.return_value.entries.return_value = {}  # no .hop/ of before 2.1
@@ -24,7 +24,7 @@ def test_each_patch_of_the_candidates_is_applied_once():
     mgr._get_label_files = Mock(return_value=[Path(name) for name in candidates])
     mgr.read_release_patches_with_commits = lambda name: candidates[name]
 
-    with patch('half_orm_dev.release_manager.ReleaseFile') as release_file:
+    with patch('half_orm_dev.release_context.ReleaseFile') as release_file:
         release_file.return_value.exists.return_value = False
         mgr._apply_patches_for_version('0.1.1')
 
