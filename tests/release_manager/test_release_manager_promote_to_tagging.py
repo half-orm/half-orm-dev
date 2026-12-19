@@ -47,6 +47,7 @@ def release_manager_for_rc_tagging(tmp_path):
 
     # Mock Repo
     mock_repo = Mock()
+    mock_repo.state_is_shared = False  # the promotion before 2.1; since 2.1 (#94): e2e
     # Merge commits checked out as they are (none of before 2.1).
     mock_repo.transaction.return_value.entries.return_value = {}
     mock_repo.base_dir = str(tmp_path)
@@ -114,6 +115,7 @@ def release_manager_for_prod_tagging(tmp_path):
 
     # Mock Repo
     mock_repo = Mock()
+    mock_repo.state_is_shared = False  # the promotion before 2.1; since 2.1 (#94): e2e
     # Merge commits checked out as they are (none of before 2.1).
     mock_repo.transaction.return_value.entries.return_value = {}
     mock_repo.base_dir = str(tmp_path)

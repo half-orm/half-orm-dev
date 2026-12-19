@@ -2290,10 +2290,13 @@ class ReleaseManager:
             else:
                 self._promote_execute_rc(version, rc_number, release_branch, temp_branch, commit_msg, release_file)
 
-            return self._promote_finalize(
-                version, tag, tag_message, target, is_prod, release_branch, detached,
-                merged_releases, prod_version
-            )
+            if not self._repo.state_is_shared:
+                return self._promote_finalize(
+                    version, tag, tag_message, target, is_prod, release_branch, detached,
+                    merged_releases, prod_version
+                )
+            deleted_branches = self._promote_publish(
+                tag, tag_message, target, release_branch, merged_releases, prod_version)
 
         except Exception as e:
             self._promote_rollback(
@@ -2302,6 +2305,11 @@ class ReleaseManager:
             if isinstance(e, ReleaseManagerError):
                 raise
             raise ReleaseManagerError(f"Failed to promote to {target}: {e}") from e
+
+        # Published: from here, nothing is rolled back.
+        return self._promote_finish(
+            version, tag, target, release_branch, temp_branch, detached,
+            merged_releases, deleted_branches, prod_version)
 
     def _ensure_production_is_last_rc(self, version: str, release_file: ReleaseFile) -> None:
         """
@@ -2531,12 +2539,125 @@ class ReleaseManager:
         self._repo.hgit.checkout(release_branch)
         self._repo.hgit.merge(temp_branch, message=commit_msg)
 
+    def _promote_publish(
+        self, tag: str, tag_message: str, target: str, release_branch: str,
+        merged_releases: list, prod_version: Optional[str]
+    ) -> list:
+        """
+        Publish a promotion in one atomic push (2.1, #94): the branches as
+        they were built in this clone, under the lock, and what goes with
+        them.
+
+        - rc: the release branch, the tag, ho-state (X.Y.Z-rcN.txt).
+        - prod, hotfix: ho-prod, the releases in preparation it was merged
+          into, the tag, the branch ho-prod-X.Y.Z the production servers
+          follow, ho-state (X.Y.Z.txt, the schema and the data), and the
+          deletion of the release branch and of the branches of its patches.
+
+        Returns:
+            The branches deleted.
+
+        Raises:
+            ReleaseManagerError: the origin refused: nothing was published
+                (the caller rolls back this clone).
+        """
+        from half_orm_dev.git_transaction import GitTransactionError, LocalUpdateError
+        hgit = self._repo.hgit
+        tx = self._repo.transaction()
+        for branch in [release_branch] if target == 'rc' else ['ho-prod', *merged_releases]:
+            tx.update(branch, tx.local_sha(branch))
+
+        ended = []
+        if prod_version:
+            patch_ids = self.read_release_patches(f"{prod_version}.txt")
+            # A ho-patch/X left for a promoted patch (brought back by an
+            # older half_orm_dev) would be pushed again (#82).
+            ended = [release_branch] + [f"{prefix}{patch_id}" for patch_id in patch_ids
+                                        for prefix in ('ho-staged/', 'ho-patch/')]
+            ended = [b for b in ended if tx.remote_sha(b) or tx.local_sha(b)]
+
+        hgit.create_tag(tag, tag_message)
+        try:
+            tag_object = hgit._HGit__git_repo.git.rev_parse(f'refs/tags/{tag}')
+            tx.create_tag(tag, tag_object)
+            if prod_version:
+                # The production servers check it out, without any git write
+                # access.
+                tx.create(f"ho-prod-{prod_version}", tx.local_sha('ho-prod'))
+            for branch in ended:
+                if tx.remote_sha(branch):
+                    tx.delete(branch)
+            self._repo.hop_state.add_to(tx, f"release promote {target} {tag[1:]}")
+            tx.publish()
+        except LocalUpdateError as e:
+            # Published: nothing to roll back. .hop/ follows what this clone
+            # knows of the origin, so that nothing is published again.
+            self._repo.hop_state.refresh()
+            click.echo(f"⚠️  Warning: {e}")
+        except Exception as e:
+            hgit.delete_local_tag(tag)
+            if isinstance(e, GitTransactionError):
+                raise ReleaseManagerError(f"{tag} was not published: {e}") from e
+            raise
+        return ended
+
+    def _promote_finish(
+        self, version: str, tag: str, target: str, release_branch: str,
+        temp_branch: str, detached: list, merged_releases: list,
+        deleted_branches: list, prod_version: Optional[str]
+    ) -> dict:
+        """What follows the publication of a promotion: the leftovers of this
+        clone, the old production branches, the tags that allow to revert a
+        migration. A failure here only leaves something to clean up."""
+        hgit = self._repo.hgit
+        for branch in deleted_branches + [temp_branch]:
+            try:
+                if hgit.branch_exists(branch):
+                    hgit.delete_branch(branch, force=True)
+            except GitCommandError as e:
+                print(f"Warning: Failed to delete {branch}: {e}", file=sys.stderr)
+
+        result = {'version': version, 'tag': tag, 'target': target}
+        if target == 'rc':
+            result['branch'] = release_branch
+            return result
+
+        label = 'hotfix' if target == 'hotfix' else 'production'
+        for branch in merged_releases:
+            click.echo(f"  ✓ Merged {label} {prod_version} into {branch}")
+        prod_branch = f"ho-prod-{prod_version}"
+        click.echo(f"  ✓ Created production branch {prod_branch}")
+        self._cleanup_old_prod_branches(prod_version)
+        self._drop_migration_tags()
+
+        result['deleted_branches'] = deleted_branches
+        result['merged_releases'] = list(merged_releases)
+        result['prod_branch'] = prod_branch
+        if target == 'hotfix':
+            result['hotfix_tag'] = tag
+            result['branch'] = release_branch
+        result['detached_patches'] = detached
+        return result
+
+    def _drop_migration_tags(self) -> None:
+        """Delete the ho-migration/* tags: revert_migration() is no longer
+        possible once a release reached production."""
+        hgit = self._repo.hgit
+        for tag in list(hgit._HGit__git_repo.tags):
+            if not tag.name.startswith('ho-migration/'):
+                continue
+            for delete in (hgit.delete_local_tag, hgit.delete_remote_tag):
+                try:
+                    delete(tag.name)
+                except GitCommandError:
+                    pass
+
     def _promote_finalize(
         self, version: str, tag: str, tag_message: str, target: str, is_prod: bool,
         release_branch: str, detached: list, merged_releases: list = None,
         prod_version: str = None
     ) -> dict:
-        """Push/sync, tag, cleanup branches, build result."""
+        """Before 2.1: push/sync, tag, cleanup branches, build result."""
         current_branch = self._repo.hgit.branch
         self._repo.hgit.push_branch(current_branch)
         # The releases in preparation, ho-prod merged into them (#72).
@@ -2577,15 +2698,7 @@ class ReleaseManager:
                 result['hotfix_tag'] = tag
                 result['branch'] = release_branch
             result['detached_patches'] = detached
-            # Lock migration revert: delete all ho-migration/* tags so that
-            # revert_migration() is no longer possible after going to production.
-            for t in list(self._repo.hgit._HGit__git_repo.tags):
-                if t.name.startswith('ho-migration/'):
-                    self._repo.hgit.delete_local_tag(t.name)
-                    try:
-                        self._repo.hgit.delete_remote_tag(t.name)
-                    except Exception:
-                        pass
+            self._drop_migration_tags()
         else:
             result['branch'] = release_branch
         return result
@@ -3031,6 +3144,10 @@ class ReleaseManager:
                 print(f"  Deleted temporary branch {temp_branch}")
             except GitCommandError:
                 pass
+
+            if self._repo.state_is_shared:
+                # .hop/: the release files and the schema written there.
+                self._repo.hop_state.refresh()
 
             # schema.sql symlink is not restored by git reset --hard.
             if original_schema_link is not None:
