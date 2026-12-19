@@ -293,21 +293,8 @@ class GitTransaction:
         Raises:
             CherryPickConflictError: a conflict and no resolve.
         """
-        parent = self._out('rev-parse', f'{commit}^1')
-        result = self._run('merge-tree', '--write-tree', '-z',
-                           f'--merge-base={parent}', onto, commit, check=False)
-        if result.returncode not in (0, 1):
-            raise GitTransactionError(f"git merge-tree failed: {result.stderr.strip()}")
-        fields = result.stdout.split('\0')
-        tree = fields[0]
-        if result.returncode == 1:
-            stages: Dict[str, Dict[int, Tuple[str, str]]] = {}
-            for field in fields[1:]:
-                if not field:
-                    break
-                meta, path = field.split('\t', 1)
-                mode, obj, stage = meta.split()
-                stages.setdefault(path, {})[int(stage)] = (mode, obj)
+        tree, stages = self._merge_tree(self._out('rev-parse', f'{commit}^1'), onto, commit)
+        if stages:
             if resolve is None:
                 raise CherryPickConflictError(commit, sorted(stages))
             tree = self._tree_with(tree, {path: resolve(path, found)
@@ -319,6 +306,43 @@ class GitTransaction:
         ).split('\0', 3)
         return self.commit_tree(tree, onto, message.rstrip('\n'), env={
             'GIT_AUTHOR_NAME': name, 'GIT_AUTHOR_EMAIL': email, 'GIT_AUTHOR_DATE': date})
+
+    def revert(self, commit: str, onto: str) -> str:
+        """Undo commit (not a merge) on top of onto, as `git revert` would,
+        without touching the working tree nor the index.
+
+        Returns:
+            The new commit, or onto if it has nothing of commit any more.
+
+        Raises:
+            CherryPickConflictError: what commit changed was changed since.
+        """
+        tree, stages = self._merge_tree(commit, onto, self._out('rev-parse', f'{commit}^1'))
+        if stages:
+            raise CherryPickConflictError(commit, sorted(stages))
+        if tree == self._out('rev-parse', f'{onto}^{{tree}}'):
+            return onto
+        subject = self._out('log', '-1', '--format=%s', commit)
+        return self.commit_tree(
+            tree, onto, f'Revert "{subject}"\n\nThis reverts commit {commit}.')
+
+    def _merge_tree(self, base: str, onto: str, other: str) -> tuple:
+        """Bring to onto the changes from base to other: (tree, conflicts),
+        conflicts being {path: {stage: (mode, object)}}."""
+        result = self._run('merge-tree', '--write-tree', '-z',
+                           f'--merge-base={base}', onto, other, check=False)
+        if result.returncode not in (0, 1):
+            raise GitTransactionError(f"git merge-tree failed: {result.stderr.strip()}")
+        fields = result.stdout.split('\0')
+        stages: Dict[str, Dict[int, Tuple[str, str]]] = {}
+        if result.returncode == 1:
+            for field in fields[1:]:
+                if not field:
+                    break
+                meta, path = field.split('\t', 1)
+                mode, obj, stage = meta.split()
+                stages.setdefault(path, {})[int(stage)] = (mode, obj)
+        return fields[0], stages
 
     # ── ref updates ──────────────────────────────────────────────────────
 
@@ -349,6 +373,13 @@ class GitTransaction:
         if expected is None:
             expected = self.remote_sha(branch)
         self._add(RefUpdate(branch, None, expected))
+
+    def delete_tag(self, name: str):
+        """Delete the tag name of this clone; the origin must have the same.
+        One the origin does not have is not in the push."""
+        ref = f'refs/tags/{name}'
+        if self._out('ls-remote', self._remote, ref):
+            self._add(RefUpdate(ref, None, self._out('rev-parse', ref)))
 
     @property
     def updates(self) -> List[RefUpdate]:

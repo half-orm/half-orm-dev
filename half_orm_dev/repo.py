@@ -1124,10 +1124,10 @@ class Repo:
             source.rmdir()
         return left
 
-    def revert_migration(self) -> None:
-        """Revert the most recently tagged migration. Delegates to MigrationManager."""
-        mgr = MigrationManager(self)
-        mgr.revert_migration()
+    def revert_migration(self) -> str:
+        """Revert the most recently tagged migration; returns the version the
+        repository is back to. Delegates to MigrationManager."""
+        return MigrationManager(self).revert_migration()
 
     @property
     def base_dir(self):

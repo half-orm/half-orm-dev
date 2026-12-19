@@ -141,6 +141,13 @@ def test_project_of_2_0_migrates_to_ho_state(project_of_2_0):
     assert run(['git', 'rev-parse', '--abbrev-ref', 'HEAD']).stdout.strip() == 'ho-patch/2-post'
     assert run(['git', 'merge-base', '--is-ancestor', unpushed, 'HEAD'], check=False).returncode == 0
 
+    # This migration cannot be reverted: 2.0 does not know ho-state (#94).
+    refs = run(['git', 'ls-remote', 'origin']).stdout
+    result = run(['half_orm', 'dev', 'revert-migration'], check=False)
+    assert result.returncode != 0
+    assert 'cannot be reverted' in result.stdout + result.stderr
+    assert run(['git', 'ls-remote', 'origin']).stdout == refs
+
     # half-orm-dev 2.0 does not work on the migrated repository (it would
     # not see the state, in ho-state): it installs the version required.
     # Its venv has no pip here, so it stops there, having changed nothing.

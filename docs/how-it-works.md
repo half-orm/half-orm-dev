@@ -135,7 +135,8 @@ All developers share the origin repository recorded in `.hop/config`
   origin it cannot reach.
 - **All or nothing** (`patch create`, `patch merge`, `patch detach`,
   `patch unstage`, `release create`, `release hotfix`,
-  `release attach-patch`, `release promote` and `migrate`): the command publishes
+  `release attach-patch`, `release promote`, `migrate` and
+  `revert-migration`): the command publishes
   everything it changes (branches, tags, `ho-state`) in one atomic push,
   each branch checked against the state the command started from. If someone
   pushed on one of them in between, nothing is published, your clone is as

@@ -1,15 +1,8 @@
 """
-Tests for MigrationManager.revert_migration() and related helpers.
-
-Covers:
-- _create_migration_tag(): annotated tag creation with correct annotation
-- revert_migration(): happy path (lock acquired, commits reverted, tag deleted)
-- revert_migration(): no tag → MigrationManagerError
-- revert_migration(): malformed tag annotation → MigrationManagerError
-- revert_migration(): LIFO order with multiple migration tags
+Tests for MigrationManager._create_migration_tag() and revert_migration().
 """
 import pytest
-from unittest.mock import Mock, call, patch
+from unittest.mock import Mock
 from packaging import version as pkg_version
 from half_orm_dev.migration_manager import MigrationManager, MigrationManagerError
 
@@ -55,14 +48,6 @@ def _make_mgr(extra_tags=None):
     mock_hgit.acquire_branch_lock = Mock(return_value='lock-ho-prod-99999')
     mock_hgit.release_branch_lock = Mock()
     mock_repo.hgit = mock_hgit
-
-    # sync_and_validate_ho_prod (called by decorator)
-    mock_repo.sync_and_validate_ho_prod = Mock()
-    # sync_hop_to_active_branches (called by decorator after success)
-    mock_repo.sync_hop_to_active_branches = Mock(return_value={
-        'synced_branches': [], 'skipped_branches': [], 'errors': [],
-        'branch_commits': {},
-    })
 
     def compare_versions(v1, v2):
         p1 = pkg_version.parse(v1)
@@ -131,109 +116,82 @@ class TestCreateMigrationTag:
 # ---------------------------------------------------------------------------
 
 class TestRevertMigration:
+    """Which commits are reverted. On real repositories, end to end:
+    tests/e2e/test_revert_migration.py."""
 
-    def _annotation(self, from_v, to_v, branch_shas: dict) -> str:
-        lines = [f"Migration from {from_v} to {to_v}", f"ho-prod:prodSHA"]
-        for branch, sha in branch_shas.items():
-            lines.append(f"{branch}:{sha}")
-        return '\n'.join(lines)
+    def _mgr(self, *versions, branches=(), subject=None):
+        tags = []
+        for from_v, to_v in versions:
+            lines = [f"Migration from {from_v} to {to_v}", "ho-prod:prodSHA"]
+            tags.append(_make_mock_tag(
+                f'ho-migration/{to_v}', '\n'.join(lines + [f"{b}:{sha}" for b, sha in branches])))
+        mgr, mock_repo, _ = _make_mgr(extra_tags=tags)
+        tx = mock_repo.transaction.return_value
+        tx.remote_sha.side_effect = lambda b: None if b == 'ho-release/gone' else f'head of {b}'
+        subjects = [f"[HOP] Migration from {f} to {t}" for f, t in versions]
+        tx._out.side_effect = lambda *args: (
+            '\n'.join(f'state{i} {s}' for i, s in enumerate(subjects))
+            if args[1] != '-1' else subject or subjects[-1])
+        tx.revert.side_effect = lambda sha, onto: f'revert of {sha}'
+        return mgr, mock_repo, tx
 
-    def test_revert_calls_git_revert_on_each_branch(self):
-        """git revert is called for each branch listed in the tag annotation."""
-        ann = self._annotation('0.17.0', '0.18.0', {
-            'ho-patch/3-foo': 'patchSHA',
-            'ho-release/0.18.0': 'relSHA',
-        })
-        tag = _make_mock_tag('ho-migration/0.18.0', ann)
-        mgr, mock_repo, mock_git_repo = _make_mgr(extra_tags=[tag])
+    def test_the_branches_the_state_and_the_tag_in_one_push(self):
+        mgr, repo, tx = self._mgr(
+            ('2.1.0-a1', '2.1.0-a2'), branches=[('ho-release/1.0.0', 'relSHA')])
 
-        mgr.revert_migration()
+        assert mgr.revert_migration() == '2.1.0-a1'
 
-        revert_calls = mock_git_repo.git.revert.call_args_list
-        reverted_shas = [c.args[0] for c in revert_calls]
-        assert 'patchSHA' in reverted_shas
-        assert 'relSHA' in reverted_shas
-        assert 'prodSHA' in reverted_shas
+        assert [c.args for c in tx.update.call_args_list] == [
+            ('ho-state', 'revert of state0'), ('ho-prod', 'revert of prodSHA'),
+            ('ho-release/1.0.0', 'revert of relSHA')]
+        tx.delete_tag.assert_called_once_with('ho-migration/2.1.0-a2')
+        tx.publish.assert_called_once()
+        repo.hgit.acquire_branch_lock.assert_called_once_with('ho-prod', timeout_minutes=30)
+        repo.hgit.release_branch_lock.assert_called_once()
 
-    def test_ho_prod_reverted_last(self):
-        """ho-prod commit is reverted after the active-branch sync commits."""
-        ann = self._annotation('0.17.0', '0.18.0', {'ho-patch/3-foo': 'patchSHA'})
-        tag = _make_mock_tag('ho-migration/0.18.0', ann)
-        mgr, mock_repo, mock_git_repo = _make_mgr(extra_tags=[tag])
-
-        mgr.revert_migration()
-
-        revert_calls = mock_git_repo.git.revert.call_args_list
-        shas_in_order = [c.args[0] for c in revert_calls]
-        # ho-prod revert must be last
-        assert shas_in_order[-1] == 'prodSHA'
-        assert shas_in_order[0] == 'patchSHA'
-
-    def test_tag_deleted_after_revert(self):
-        """Migration tag is deleted (local + remote) after successful revert."""
-        ann = self._annotation('0.17.0', '0.18.0', {})
-        tag = _make_mock_tag('ho-migration/0.18.0', ann)
-        mgr, mock_repo, mock_git_repo = _make_mgr(extra_tags=[tag])
+    def test_the_commit_of_someone_else_is_not_reverted(self):
+        "Nothing to commit on ho-prod: the tag has the commit that was there."
+        mgr, _, tx = self._mgr(('2.1.0-a1', '2.1.0-a2'), subject='[HOP] Merge release 1.0.0')
 
         mgr.revert_migration()
 
-        mock_repo.hgit.delete_local_tag.assert_called_once_with('ho-migration/0.18.0')
-        mock_repo.hgit.delete_remote_tag.assert_called_once_with('ho-migration/0.18.0')
+        assert [c.args[0] for c in tx.update.call_args_list] == ['ho-state']
 
-    def test_branches_pushed_after_revert(self):
-        """All affected branches are pushed after reverting."""
-        ann = self._annotation('0.17.0', '0.18.0', {'ho-patch/3-foo': 'patchSHA'})
-        tag = _make_mock_tag('ho-migration/0.18.0', ann)
-        mgr, mock_repo, mock_git_repo = _make_mgr(extra_tags=[tag])
+    def test_a_branch_no_longer_on_the_origin_is_skipped(self):
+        mgr, _, tx = self._mgr(
+            ('2.1.0-a1', '2.1.0-a2'), branches=[('ho-release/gone', 'relSHA')])
 
         mgr.revert_migration()
 
-        pushed = [c.args[0] for c in mock_repo.hgit.push_branch.call_args_list]
-        assert 'ho-patch/3-foo' in pushed
-        assert 'ho-prod' in pushed
+        assert [c.args[0] for c in tx.update.call_args_list] == ['ho-state', 'ho-prod']
+
+    def test_the_last_migration_first(self):
+        mgr, _, tx = self._mgr(('2.1.0-a1', '2.1.0-a2'), ('2.1.0-a2', '2.1.0-a10'))
+
+        assert mgr.revert_migration() == '2.1.0-a2'
+
+        tx.delete_tag.assert_called_once_with('ho-migration/2.1.0-a10')
+        assert tx.update.call_args_list[0].args == ('ho-state', 'revert of state1')
+
+    @pytest.mark.parametrize('from_v, to_v', [('2.0.0-a12', '2.1.0-a2'), ('1.0.0', '2.1.0')])
+    def test_the_migration_to_2_1_is_refused(self, from_v, to_v):
+        mgr, _, tx = self._mgr((from_v, to_v))
+
+        with pytest.raises(MigrationManagerError, match="cannot be reverted.*ho-state"):
+            mgr.revert_migration()
+        tx.publish.assert_not_called()
 
     def test_no_tag_raises_error(self):
-        """MigrationManagerError raised when no ho-migration/* tag exists."""
-        mgr, mock_repo, _ = _make_mgr(extra_tags=[])
+        mgr, _, _ = _make_mgr(extra_tags=[])
 
         with pytest.raises(MigrationManagerError, match="No migration tag found"):
             mgr.revert_migration()
 
-    def test_malformed_tag_missing_ho_prod_raises_error(self):
-        """MigrationManagerError raised when annotation is missing ho-prod SHA."""
-        # Annotation without ho-prod line
-        ann = "Migration from 0.17.0 to 0.18.0\nho-patch/3-foo:patchSHA"
-        tag = _make_mock_tag('ho-migration/0.18.0', ann)
-        mgr, mock_repo, _ = _make_mgr(extra_tags=[tag])
+    @pytest.mark.parametrize('annotation', [
+        "Migration from 2.1.0-a1 to 2.1.0-a2\nho-release/1.0.0:relSHA",
+        "something else\nho-prod:prodSHA"])
+    def test_malformed_tag_raises_error(self, annotation):
+        mgr, _, _ = _make_mgr(extra_tags=[_make_mock_tag('ho-migration/2.1.0-a2', annotation)])
 
         with pytest.raises(MigrationManagerError, match="malformed"):
             mgr.revert_migration()
-
-    def test_lifo_highest_version_reverted_first(self):
-        """With multiple migration tags, the highest version is reverted."""
-        ann_018 = self._annotation('0.17.0', '0.18.0', {})
-        ann_100 = self._annotation('0.18.0', '1.0.0', {})
-        tag_018 = _make_mock_tag('ho-migration/0.18.0', ann_018)
-        tag_100 = _make_mock_tag('ho-migration/1.0.0', ann_100)
-        # Provide in reverse insertion order to ensure sorting works
-        mgr, mock_repo, mock_git_repo = _make_mgr(extra_tags=[tag_018, tag_100])
-
-        mgr.revert_migration()
-
-        # Only the 1.0.0 tag should be deleted (highest version)
-        deleted = [c.args[0] for c in mock_repo.hgit.delete_local_tag.call_args_list]
-        assert 'ho-migration/1.0.0' in deleted
-        assert 'ho-migration/0.18.0' not in deleted
-
-    def test_lock_acquired_on_ho_prod(self):
-        """Branch lock on ho-prod is acquired (and released) by the decorator."""
-        ann = self._annotation('0.17.0', '0.18.0', {})
-        tag = _make_mock_tag('ho-migration/0.18.0', ann)
-        mgr, mock_repo, _ = _make_mgr(extra_tags=[tag])
-
-        mgr.revert_migration()
-
-        mock_repo.hgit.acquire_branch_lock.assert_called_once_with(
-            'ho-prod', timeout_minutes=30
-        )
-        mock_repo.hgit.release_branch_lock.assert_called_once()

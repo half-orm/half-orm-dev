@@ -384,24 +384,35 @@ class MigrationManager:
             for line in run.stdout.strip().splitlines()[-15:-1]:
                 print(f"    {line}")
 
-    @with_dynamic_branch_lock(lambda self, *args, **kwargs: 'ho-prod')
-    def revert_migration(self) -> None:
+    @with_dynamic_branch_lock(lambda self, *args, **kwargs: 'ho-prod', sync_hop=False)
+    def revert_migration(self) -> str:
         """
-        Revert the most recently tagged migration.
+        Revert the most recently tagged migration, in one atomic push (#94).
 
-        Acquires a lock on ho-prod (via decorator), finds the ho-migration/*
-        tag with the highest version, and runs `git revert --no-edit` on each
-        affected branch (active branches first, then ho-prod).  The tag is
-        deleted (local + remote) after a successful revert.
+        Under the lock of ho-prod, finds the ho-migration/* tag with the
+        highest version and publishes together, or not at all:
+        - on ho-prod and the release branches the migration committed on, a
+          commit that reverts its commit;
+        - the same on ho-state: the repository is at its former version;
+        - the deletion of the tag.
+
+        Built off the working tree: refused, or in conflict with a later
+        change, nothing changes, here or on the origin. The modules the
+        migration regenerated stay as they are.
+
+        Returns:
+            The version the repository is back to.
 
         Raises:
-            MigrationManagerError: if no migration tag exists (never migrated,
-                or already locked by a production promotion).
+            MigrationManagerError: no migration tag (never migrated, or
+                locked by a production promotion), the migration to 2.1, a
+                conflict, or the origin refused.
         """
-        git_repo = self._repo.hgit._HGit__git_repo
-
+        from half_orm_dev.git_transaction import (
+            CherryPickConflictError, GitTransactionError, LocalUpdateError)
         migration_tags = sorted(
-            [t for t in git_repo.tags if t.name.startswith('ho-migration/')],
+            [t for t in self._repo.hgit._HGit__git_repo.tags
+             if t.name.startswith('ho-migration/')],
             key=lambda t: version.parse(t.name[len('ho-migration/'):]),
             reverse=True,
         )
@@ -413,37 +424,62 @@ class MigrationManager:
             )
         tag = migration_tags[0]
 
-        # Parse annotation: "Migration from X to Y\nho-prod:<sha>\nbranch:<sha>…"
-        shas: Dict = {}
-        for line in tag.tag.message.splitlines()[1:]:
-            if ':' in line:
-                branch, sha = line.split(':', 1)
-                shas[branch.strip()] = sha.strip()
-
-        if 'ho-prod' not in shas:
+        # "Migration from X to Y\nho-prod:<sha>\nbranch:<sha>…"
+        title, *lines = tag.tag.message.splitlines()
+        shas = dict(line.strip().split(':', 1) for line in lines if ':' in line)
+        found = re.match(r'Migration from (\S+) to (\S+)$', title.strip())
+        if 'ho-prod' not in shas or not found:
             raise MigrationManagerError(
-                f"Migration tag {tag.name} is malformed (missing ho-prod SHA)."
-            )
+                f"Migration tag {tag.name} is malformed "
+                f"(missing {'ho-prod SHA' if found else 'versions'}).")
+        from_version = found.group(1)
+        if version.parse(from_version) < version.parse('2.1.0a1'):
+            raise MigrationManagerError(
+                f"The migration from {from_version} to {found.group(2)} cannot be reverted: "
+                f"it moved .hop/ out of the branches, to ho-state, and half-orm-dev "
+                f"{from_version} does not know ho-state. Nothing was changed.")
 
-        # Revert sync commits on active branches first
-        for branch, sha in shas.items():
-            if branch == 'ho-prod':
-                continue
-            git_repo.git.checkout(branch)
-            git_repo.git.revert(sha, '--no-edit')
-            self._repo.hgit.push_branch(branch)
+        tx = self._repo.transaction()
+        subject = f"[HOP] {title.strip()}"
+        state = tx.remote_sha('ho-state')
+        state_commit = next(
+            (line.split(' ', 1)[0] for line in
+             tx._out('log', '--format=%H %s', state).splitlines()
+             if line.split(' ', 1)[1:] == [subject]), None)
+        if state_commit is None:
+            raise MigrationManagerError(
+                f"No commit '{subject}' on ho-state: nothing was reverted.")
+        # Nothing to commit on ho-prod, the migration tagged the commit that
+        # was there: not its own.
+        if tx._out('log', '-1', '--format=%s', shas['ho-prod']) != subject:
+            del shas['ho-prod']
 
-        # Revert migration commit on ho-prod last
-        git_repo.git.checkout('ho-prod')
-        git_repo.git.revert(shas['ho-prod'], '--no-edit')
-        self._repo.hgit.push_branch('ho-prod')
-
-        # Remove tag (local + remote)
-        self._repo.hgit.delete_local_tag(tag.name)
+        branch = 'ho-state'
         try:
-            self._repo.hgit.delete_remote_tag(tag.name)
-        except Exception:
-            pass  # remote tag may already be gone
+            tx.update(branch, tx.revert(state_commit, state))
+            for branch, sha in shas.items():
+                head = tx.remote_sha(branch)
+                if head is None:
+                    continue  # no longer on the origin
+                new = tx.revert(sha, head)
+                if new != head:
+                    tx.update(branch, new)
+            tx.delete_tag(tag.name)
+            tx.publish()
+        except LocalUpdateError as e:
+            # Published: the next command brings this clone up to date.
+            print(f"⚠️  Warning: {e}", file=sys.stderr)
+        except CherryPickConflictError as e:
+            raise MigrationManagerError(
+                f"The migration cannot be reverted on {branch}: what it changed was "
+                f"changed since, in {', '.join(e.paths)}. Nothing was changed.") from e
+        except GitTransactionError as e:
+            raise MigrationManagerError(f"Migration not reverted: {e}") from e
+        self._repo.hop_state.refresh()
+        self._repo.hgit.update_snapshot()
+        if self._repo.hgit.tag_exists(tag.name):  # the origin did not have it
+            self._repo.hgit.delete_local_tag(tag.name)
+        return from_version
 
     def _regenerate_modules_after_migration(
         self, from_version: str, to_version: str

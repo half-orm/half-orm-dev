@@ -72,6 +72,14 @@ half_orm dev revert-migration
 ```
 
 From `ho-prod`, `revert-migration` reverts the last migration on every branch
-it touched (it finds them with the tag `ho-migration/<version>`). Call it
-again to revert the one before. It is no longer possible once a release has
-been promoted to production since the migration.
+it committed on (it finds the commits with the tag `ho-migration/<version>`)
+and puts the repository back to its former version, in one push: all of it,
+or nothing. Then install that version, which the command names. With it, call
+`revert-migration` again to revert the migration before.
+
+The modules the migration regenerated stay as they are. Reverting is refused,
+and nothing is changed:
+
+- once a release has been promoted to production since the migration;
+- for the migration from 2.0 to 2.1, which moved `.hop/` to `ho-state`;
+- when what the migration changed was changed since.

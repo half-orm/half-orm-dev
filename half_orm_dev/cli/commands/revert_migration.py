@@ -18,18 +18,20 @@ def revert_migration() -> None:
     """
     Revert the last migration applied by 'half_orm dev migrate'.
 
-    Uses the annotated tag ho-migration/<version> to locate the exact
-    commits and runs 'git revert --no-edit' on each affected branch.
+    Finds the commits of the migration with the tag ho-migration/<version>,
+    and publishes what reverts them in one push: the branches, and the
+    version of the repository. All of it, or nothing is changed.
 
     \b
     Constraints:
       • Must be on ho-prod branch
       • Not possible after a production promotion
+      • The migration from 2.0 to 2.1 cannot be reverted
 
     \b
     Multiple migrations:
-      Call repeatedly to roll back a chain of migrations (LIFO order).
-      Each call reverts the migration with the highest version number.
+      Each call reverts the last one. Install the version the repository
+      is back to before reverting the one before.
     """
     try:
         repo = Repo()
@@ -38,8 +40,10 @@ def revert_migration() -> None:
             click.echo(utils.Color.red("❌ Not in a hop repository"), err=True)
             raise click.Abort()
 
-        repo.revert_migration()
+        back_to = repo.revert_migration()
         click.echo(f"✓ {utils.Color.green('Migration reverted successfully.')}")
+        click.echo(f"  The repository is back to half-orm-dev {back_to}. Install it:\n"
+                   f"    pip install half-orm-dev=={back_to}")
 
     except (RepoError, MigrationManagerError) as e:
         click.echo(utils.Color.red(f"❌ {e}"), err=True)
