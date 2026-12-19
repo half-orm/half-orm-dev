@@ -1265,9 +1265,17 @@ behind your back: install it yourself with
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>half_orm<span class="w"> </span>dev<span class="w"> </span>revert-migration
 </code></pre></div>
 <p>From <code>ho-prod</code>, <code>revert-migration</code> reverts the last migration on every branch
-it touched (it finds them with the tag <code>ho-migration/&lt;version&gt;</code>). Call it
-again to revert the one before. It is no longer possible once a release has
-been promoted to production since the migration.</p>
+it committed on (it finds the commits with the tag <code>ho-migration/&lt;version&gt;</code>)
+and puts the repository back to its former version, in one push: all of it,
+or nothing. Then install that version, which the command names. With it, call
+<code>revert-migration</code> again to revert the migration before.</p>
+<p>The modules the migration regenerated stay as they are. Reverting is refused,
+and nothing is changed:</p>
+<ul>
+<li>once a release has been promoted to production since the migration;</li>
+<li>for the migration from 2.0 to 2.1, which moved <code>.hop/</code> to <code>ho-state</code>;</li>
+<li>when what the migration changed was changed since.</li>
+</ul>
 
 
 

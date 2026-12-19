@@ -1446,7 +1446,8 @@ fast-forward, before half-orm-dev 2.1, is found from its first commit.)</p>
   origin it cannot reach.</li>
 <li><strong>All or nothing</strong> (<code>patch create</code>, <code>patch merge</code>, <code>patch detach</code>,
   <code>patch unstage</code>, <code>release create</code>, <code>release hotfix</code>,
-  <code>release attach-patch</code>, <code>release promote</code> and <code>migrate</code>): the command publishes
+  <code>release attach-patch</code>, <code>release promote</code>, <code>migrate</code> and
+  <code>revert-migration</code>): the command publishes
   everything it changes (branches, tags, <code>ho-state</code>) in one atomic push,
   each branch checked against the state the command started from. If someone
   pushed on one of them in between, nothing is published, your clone is as

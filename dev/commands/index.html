@@ -2140,15 +2140,17 @@ if RELEASE is neither published nor in preparation.</p>
 </code></pre></div>
 <h3 id="half_orm-dev-revert-migration">half_orm dev revert-migration<a class="headerlink" href="#half_orm-dev-revert-migration" title="Permanent link">¶</a></h3>
 <p>Revert the last migration applied by 'half_orm dev migrate'.</p>
-<p>Uses the annotated tag ho-migration/&lt;version&gt; to locate the exact
-commits and runs 'git revert --no-edit' on each affected branch.</p>
+<p>Finds the commits of the migration with the tag ho-migration/&lt;version&gt;,
+and publishes what reverts them in one push: the branches, and the
+version of the repository. All of it, or nothing is changed.</p>
 <p><strong>Constraints</strong></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-59-1" name="__codelineno-59-1" href="#__codelineno-59-1"></a>• Must be on ho-prod branch
 <a id="__codelineno-59-2" name="__codelineno-59-2" href="#__codelineno-59-2"></a>• Not possible after a production promotion
+<a id="__codelineno-59-3" name="__codelineno-59-3" href="#__codelineno-59-3"></a>• The migration from 2.0 to 2.1 cannot be reverted
 </code></pre></div>
 <p><strong>Multiple migrations</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-60-1" name="__codelineno-60-1" href="#__codelineno-60-1"></a>Call repeatedly to roll back a chain of migrations (LIFO order).
-<a id="__codelineno-60-2" name="__codelineno-60-2" href="#__codelineno-60-2"></a>Each call reverts the migration with the highest version number.
+<div class="highlight"><pre><span></span><code><a id="__codelineno-60-1" name="__codelineno-60-1" href="#__codelineno-60-1"></a>Each call reverts the last one. Install the version the repository
+<a id="__codelineno-60-2" name="__codelineno-60-2" href="#__codelineno-60-2"></a>is back to before reverting the one before.
 </code></pre></div>
 <p><strong>Usage:</strong></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-61-1" name="__codelineno-61-1" href="#__codelineno-61-1"></a>half_orm dev revert-migration [OPTIONS]
