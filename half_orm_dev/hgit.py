@@ -211,24 +211,6 @@ class HGit:
         "Returns the active branch"
         return str(self.__git_repo.active_branch)
 
-    def current_branch(self):
-        "Returns the active branch"
-        return str(self.__git_repo.active_branch)
-
-    @property
-    def current_release(self):
-        "Returns the current branch name without 'hop_'"
-        return self.branch.replace('hop_', '')
-
-    @property
-    def is_hop_patch_branch(self):
-        "Returns True if we are on a hop patch branch hop_X.Y.Z."
-        try:
-            major, minor, patch = self.current_release.split('.')
-            return bool(1 + int(major) + int(minor) + int(patch))
-        except ValueError:
-            return False
-
     def repos_is_clean(self):
         "Returns True if the git repository is clean, False otherwise."
         return not self.__git_repo.is_dirty(untracked_files=True)
@@ -287,10 +269,6 @@ class HGit:
         assert self.__git_repo.head.commit.hexsha[0:8] == commit
         return commit
 
-    def branch_exists(self, branch):
-        "Returns True if branch is in branches"
-        return branch in self.__git_repo.heads
-
     def _state_is_shared(self) -> bool:
         "Whether .hop/ is the worktree of ho-state (2.1, #92)."
         try:
@@ -334,10 +312,6 @@ class HGit:
                 and not self.__git_repo.git.diff('--cached', '--name-only').strip()):
             return ''
         return self.__git_repo.git.commit(*args, **kwargs)
-
-    def rebase(self, *args, **kwargs):
-        "Proxy to git.commit method"
-        return self.__git_repo.git.rebase(*args, **kwargs)
 
     def checkout(self, *args, **kwargs):
         "Proxy to git.commit method"
@@ -461,18 +435,10 @@ class HGit:
 
         return result
 
-    def pull(self, *args, **kwargs):
-        "Proxy to git.pull method"
-        return self.__git_repo.git.pull(*args, **kwargs)
-
     def push(self, *args, **kwargs):
         "Proxy to git.push method"
         self._ensure_reference()
         return self.__git_repo.git.push(*args, **kwargs)
-
-    def merge(self, *args, **kwargs):
-        "Proxy to git.merge method"
-        return self.__git_repo.git.merge(*args, **kwargs)
 
     def mv(self, *args, **kwargs):
         "Proxy to git.mv method"
