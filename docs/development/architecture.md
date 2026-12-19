@@ -12,7 +12,10 @@ half_orm_dev/
 │   ├── main.py           # Hop (context), the `dev` group, version and mirror checks
 │   ├── reference.py      # every command, for the documentation
 │   └── commands/         # one module per command or group (patch, release, ...)
-├── repo.py               # Repo: the repository, its config, hooks
+├── repo.py               # Repo: the repository, its synchronization, hooks
+├── config.py             # Config (.hop/config), LocalConfig (.hop/local_config)
+├── project_init.py       # ProjectInit: init, a new project
+├── project_clone.py      # clone_project(): clone
 ├── hop_state.py          # HopState: .hop/ as the worktree of ho-state (#92)
 ├── hgit.py               # HGit: Git operations, locks, mirror detection
 ├── git_transaction.py    # GitTransaction: commits off the working tree, one atomic push
@@ -95,7 +98,8 @@ It also owns what spans the whole repository:
   schemas and loads `.hop/model/schema.sql` and its `data-X.Y.Z.sql` with
   `psql`, in one transaction.
 - **Git hooks**: `install_git_hooks()` copies `templates/git-hooks/`.
-- **Projects**: `init_git_centric_project()` and `clone_repo()`.
+- **Projects**: `init_git_centric_project()` (`ProjectInit`) and `clone_repo()`
+  (`clone_project()`).
 
 `.hop/config` holds the shared settings (`hop_version`, `git_origin`,
 `devel`, `package_name`...). What belongs to one machine is not committed:

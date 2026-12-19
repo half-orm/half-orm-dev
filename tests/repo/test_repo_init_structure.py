@@ -36,7 +36,7 @@ class TestGitCentricStructureCreation:
         repo._Repo__config = Mock()
         repo.config.devel = True
 
-        repo._create_git_centric_structure()
+        repo.project_init._create_git_centric_structure()
 
         # Should create all required directories
         expected_calls = [
@@ -56,7 +56,7 @@ class TestGitCentricStructureCreation:
         repo._Repo__config = Mock()
         repo.config.devel = False  # Sync-only mode
 
-        repo._create_git_centric_structure()
+        repo.project_init._create_git_centric_structure()
 
         # Should NOT create directories in sync-only mode
         mock_makedirs.assert_not_called()
@@ -71,7 +71,7 @@ class TestGitCentricStructureCreation:
         repo._Repo__config = Mock()
         repo.config.devel = True
 
-        repo._create_git_centric_structure()
+        repo.project_init._create_git_centric_structure()
 
         # Should create Patches/README.md
         expected_path = "/test/project/Patches/README.md"
@@ -92,7 +92,7 @@ class TestGitCentricStructureCreation:
         repo._Repo__config = Mock()
         repo.config.devel = True
 
-        repo._create_git_centric_structure()
+        repo.project_init._create_git_centric_structure()
 
         # Should create releases/README.md
         expected_path = "/test/project/.hop/releases/README.md"
@@ -115,7 +115,7 @@ class TestGitCentricStructureCreation:
         repo.config.devel = True
 
         with pytest.raises(PermissionError):
-            repo._create_git_centric_structure()
+            repo.project_init._create_git_centric_structure()
 
     @patch('builtins.open', new_callable=mock_open)
     @patch('os.makedirs')
@@ -127,7 +127,7 @@ class TestGitCentricStructureCreation:
         repo._Repo__config = Mock()
         repo.config.devel = True
 
-        repo._create_git_centric_structure()
+        repo.project_init._create_git_centric_structure()
 
         # Verify exact number of makedirs calls (5 directories)
         assert mock_makedirs.call_count == 5

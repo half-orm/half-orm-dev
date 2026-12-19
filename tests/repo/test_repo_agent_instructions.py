@@ -61,6 +61,6 @@ def test_the_template_files_write_them(repo, tmp_path, monkeypatch):
     "_generate_template_files, called by init, writes them with the others."
     repo._Repo__config = SimpleNamespace(package_name='blog')
     monkeypatch.setattr(Repo, 'git_origin', 'https://example.com/blog.git', raising=False)
-    repo._generate_template_files()
+    repo.project_init._generate_template_files()
     for name in ('README.md', 'pyproject.toml', '.gitignore', 'AGENTS.md', 'CLAUDE.md'):
         assert (tmp_path / name).is_file(), name

@@ -35,7 +35,7 @@ class TestConfigurationInitialization:
         repo._Repo__checked = False
         repo._Repo__base_dir = "/test/project"
 
-        repo._initialize_configuration("my_blog", devel_mode=True, git_origin="git@git.example.com:user/repo")
+        repo.project_init._initialize_configuration("my_blog", devel_mode=True, git_origin="git@git.example.com:user/repo")
 
         # Should create .hop directory
         expected_hop_dir = "/test/project/.hop"
@@ -52,7 +52,7 @@ class TestConfigurationInitialization:
         repo._Repo__checked = False
         repo._Repo__base_dir = "/test/project"
 
-        repo._initialize_configuration("my_blog", devel_mode=True, git_origin="git@git.example.com:user/repo")
+        repo.project_init._initialize_configuration("my_blog", devel_mode=True, git_origin="git@git.example.com:user/repo")
 
         # Should open config file for writing
         expected_config_path = "/test/project/.hop/config"
@@ -66,7 +66,7 @@ class TestConfigurationInitialization:
         repo._Repo__checked = False
         repo._Repo__base_dir = "/test/project"
 
-        repo._initialize_configuration("my_blog", devel_mode=True, git_origin="git@git.example.com:user/repo")
+        repo.project_init._initialize_configuration("my_blog", devel_mode=True, git_origin="git@git.example.com:user/repo")
 
         # Verify written content
         handle = mock_file()
@@ -89,7 +89,7 @@ class TestConfigurationInitialization:
         repo._Repo__checked = False
         repo._Repo__base_dir = "/test/project"
 
-        repo._initialize_configuration("legacy_app", devel_mode=False, git_origin="git@git.example.com:user/repo")
+        repo.project_init._initialize_configuration("legacy_app", devel_mode=False, git_origin="git@git.example.com:user/repo")
 
         # Verify written content
         handle = mock_file()
@@ -109,7 +109,7 @@ class TestConfigurationInitialization:
         repo._Repo__checked = False
         repo._Repo__base_dir = "/test/project"
 
-        repo._initialize_configuration("my_blog", devel_mode=True, git_origin="git@git.example.com:user/repo")
+        repo.project_init._initialize_configuration("my_blog", devel_mode=True, git_origin="git@git.example.com:user/repo")
 
         # Should have created and stored Config instance
         assert hasattr(repo, 'config')
@@ -124,7 +124,7 @@ class TestConfigurationInitialization:
         repo._Repo__checked = False
         repo._Repo__base_dir = "/test/project"
 
-        repo._initialize_configuration("my_blog", devel_mode=True, git_origin="git@git.example.com:user/repo")
+        repo.project_init._initialize_configuration("my_blog", devel_mode=True, git_origin="git@git.example.com:user/repo")
 
         config = repo.config
 
@@ -144,7 +144,7 @@ class TestConfigurationInitialization:
         repo._Repo__base_dir = "/readonly/project"
 
         with pytest.raises(PermissionError):
-            repo._initialize_configuration("my_blog", devel_mode=True, git_origin="git@git.example.com:user/repo")
+            repo.project_init._initialize_configuration("my_blog", devel_mode=True, git_origin="git@git.example.com:user/repo")
 
     @patch('os.makedirs')
     @patch('builtins.open', new_callable=mock_open)
@@ -157,4 +157,4 @@ class TestConfigurationInitialization:
         repo._Repo__base_dir = "/test/project"
 
         with pytest.raises(OSError):
-            repo._initialize_configuration("my_blog", devel_mode=True, git_origin="git@git.example.com:user/repo")
+            repo.project_init._initialize_configuration("my_blog", devel_mode=True, git_origin="git@git.example.com:user/repo")

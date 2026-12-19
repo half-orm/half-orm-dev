@@ -14,7 +14,7 @@ it is, is left alone.
 
 from pathlib import Path
 
-from half_orm_dev.repo import (
+from half_orm_dev.config import (
     _git_origin_to_https, _homepage_is_valid, _set_pyproject_homepage,
 )
 

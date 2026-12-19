@@ -35,7 +35,7 @@ class TestCloneRepoSuccess:
     @patch('os.chdir')
     @patch('pathlib.Path.cwd')
     @patch('pathlib.Path.exists')
-    @patch('half_orm_dev.repo.Config')
+    @patch('half_orm_dev.project_clone.Config')
     @patch('half_orm_dev.database.Database.setup_database')
     def test_clone_repo_basic_success(
         self, mock_setup_db, mock_config, mock_exists, mock_cwd,
@@ -97,7 +97,7 @@ class TestCloneRepoSuccess:
     @patch('os.chdir')
     @patch('pathlib.Path.cwd')
     @patch('pathlib.Path.exists')
-    @patch('half_orm_dev.repo.Config')
+    @patch('half_orm_dev.project_clone.Config')
     @patch('half_orm_dev.database.Database.setup_database')
     def test_clone_repo_removes_git_extension(
         self, mock_setup_db, mock_config, mock_exists, mock_cwd,
@@ -136,7 +136,7 @@ class TestCloneRepoSuccess:
     @patch('pathlib.Path.cwd')
     @patch('pathlib.Path.exists')
     @patch('builtins.open', new_callable=mock_open)
-    @patch('half_orm_dev.repo.Config')
+    @patch('half_orm_dev.project_clone.Config')
     @patch('half_orm_dev.database.Database.setup_database')
     def test_clone_repo_creates_alt_config(
         self, mock_setup_db, mock_config, mock_file, mock_exists,
@@ -189,7 +189,7 @@ class TestCloneRepoSuccess:
     @patch('pathlib.Path.exists')
     @patch('pathlib.Path.mkdir')
     @patch('pathlib.Path.touch')
-    @patch('half_orm_dev.repo.Config')
+    @patch('half_orm_dev.project_clone.Config')
     @patch('half_orm_dev.database.Database.setup_database')
     def test_clone_repo_uses_production_parameter(
         self, mock_setup_db, mock_config, mock_touch, mock_mkdir,
@@ -226,12 +226,12 @@ class TestCloneRepoSuccess:
         mock_touch.assert_called()
 
     @patch('half_orm_dev.venv_setup.create_project_venv')
-    @patch('half_orm_dev.repo.execute_bootstrap_files')
+    @patch('half_orm_dev.project_clone.execute_bootstrap_files')
     @patch('subprocess.run')
     @patch('os.chdir')
     @patch('pathlib.Path.cwd')
     @patch('pathlib.Path.exists', autospec=True)
-    @patch('half_orm_dev.repo.Config')
+    @patch('half_orm_dev.project_clone.Config')
     @patch('half_orm_dev.database.Database.setup_database')
     def test_clone_repo_creates_venv_when_requirements_txt_present(
         self, mock_setup_db, mock_config, mock_exists, mock_cwd, mock_chdir,
@@ -266,12 +266,12 @@ class TestCloneRepoSuccess:
         assert kwargs['database_name'] == 'project'
 
     @patch('half_orm_dev.venv_setup.create_project_venv')
-    @patch('half_orm_dev.repo.execute_bootstrap_files')
+    @patch('half_orm_dev.project_clone.execute_bootstrap_files')
     @patch('subprocess.run')
     @patch('os.chdir')
     @patch('pathlib.Path.cwd')
     @patch('pathlib.Path.exists')
-    @patch('half_orm_dev.repo.Config')
+    @patch('half_orm_dev.project_clone.Config')
     @patch('half_orm_dev.database.Database.setup_database')
     def test_clone_repo_skips_venv_without_requirements_txt(
         self, mock_setup_db, mock_config, mock_exists, mock_cwd, mock_chdir,
@@ -306,6 +306,6 @@ def _no_state_worktree():
     """These tests mock subprocess.run: the checkout of ho-state at .hop/
     (#92) is tested in tests/hop_state and the e2e tests."""
     from unittest.mock import patch
-    with patch('half_orm_dev.repo.HopState') as state:
+    with patch('half_orm_dev.project_clone.HopState') as state:
         state.return_value.origin_sha = None
         yield state

@@ -129,7 +129,7 @@ class TestCloneRepoErrors:
     @patch('os.chdir')
     @patch('pathlib.Path.cwd')
     @patch('pathlib.Path.exists')
-    @patch('half_orm_dev.repo.Config')
+    @patch('half_orm_dev.project_clone.Config')
     @patch('half_orm_dev.database.Database.setup_database')
     def test_clone_repo_database_setup_fails(
         self, mock_setup_db, mock_config, mock_exists, mock_cwd,
@@ -154,7 +154,7 @@ class TestCloneRepoErrors:
     @patch('os.chdir')
     @patch('pathlib.Path.cwd')
     @patch('pathlib.Path.exists')
-    @patch('half_orm_dev.repo.Config')
+    @patch('half_orm_dev.project_clone.Config')
     @patch('half_orm_dev.database.Database.setup_database')
     def test_clone_repo_schema_restoration_fails(
         self, mock_setup_db, mock_config, mock_exists, mock_cwd,
@@ -189,7 +189,7 @@ class TestCloneRepoErrors:
         mock_subprocess.return_value = Mock(returncode=0, stderr='', stdout='')
 
         with patch('os.chdir'), \
-             patch('half_orm_dev.repo.Config') as mock_config, \
+             patch('half_orm_dev.project_clone.Config') as mock_config, \
              patch('half_orm_dev.database.Database.setup_database'):
 
             mock_config_instance = Mock()
@@ -222,6 +222,6 @@ def _no_state_worktree():
     """These tests mock subprocess.run: the checkout of ho-state at .hop/
     (#92) is tested in tests/hop_state and the e2e tests."""
     from unittest.mock import patch
-    with patch('half_orm_dev.repo.HopState') as state:
+    with patch('half_orm_dev.project_clone.HopState') as state:
         state.return_value.origin_sha = None
         yield state

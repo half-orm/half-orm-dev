@@ -34,75 +34,75 @@ class TestPackageNameValidation:
         repo = Repo()
 
         # Should not raise any exception
-        repo._validate_package_name("my_blog")
-        repo._validate_package_name("my_app")
-        repo._validate_package_name("database_project")
+        repo.project_init._validate_package_name("my_blog")
+        repo.project_init._validate_package_name("my_app")
+        repo.project_init._validate_package_name("database_project")
 
     def test_validate_package_name_valid_with_numbers(self):
         """Test validation of package name with numbers."""
         repo = Repo()
 
         # Should not raise - numbers allowed after first character
-        repo._validate_package_name("app2024")
-        repo._validate_package_name("my_app_v2")
+        repo.project_init._validate_package_name("app2024")
+        repo.project_init._validate_package_name("my_app_v2")
 
     def test_validate_package_name_valid_with_hyphen_converted(self):
         """Test package name with hyphens (should be converted to underscores)."""
         repo = Repo()
 
         # Hyphens are common in project names, should convert to underscores
-        repo._validate_package_name("my-blog")  # Internally converts to my_blog
-        repo._validate_package_name("my-app-v2")
+        repo.project_init._validate_package_name("my-blog")  # Internally converts to my_blog
+        repo.project_init._validate_package_name("my-app-v2")
 
     def test_validate_package_name_empty_raises_error(self):
         """Test validation rejects empty package name."""
         repo = Repo()
 
         with pytest.raises(ValueError, match="Package name cannot be empty"):
-            repo._validate_package_name("")
+            repo.project_init._validate_package_name("")
 
         with pytest.raises(ValueError, match="Package name cannot be empty"):
-            repo._validate_package_name("   ")
+            repo.project_init._validate_package_name("   ")
 
     def test_validate_package_name_none_raises_error(self):
         """Test validation rejects None package name."""
         repo = Repo()
 
         with pytest.raises(ValueError, match="Package name cannot be None"):
-            repo._validate_package_name(None)
+            repo.project_init._validate_package_name(None)
 
     def test_validate_package_name_starts_with_digit_raises_error(self):
         """Test validation rejects package name starting with digit."""
         repo = Repo()
 
         with pytest.raises(ValueError, match="cannot start with a digit"):
-            repo._validate_package_name("9app")
+            repo.project_init._validate_package_name("9app")
 
         with pytest.raises(ValueError, match="cannot start with a digit"):
-            repo._validate_package_name("2024_project")
+            repo.project_init._validate_package_name("2024_project")
 
     def test_validate_package_name_invalid_characters_raises_error(self):
         """Test validation rejects invalid characters."""
         repo = Repo()
 
         with pytest.raises(ValueError, match="invalid characters"):
-            repo._validate_package_name("my blog")  # Space
+            repo.project_init._validate_package_name("my blog")  # Space
 
         with pytest.raises(ValueError, match="invalid characters"):
-            repo._validate_package_name("my@app")  # Special char
+            repo.project_init._validate_package_name("my@app")  # Special char
 
         with pytest.raises(ValueError, match="invalid characters"):
-            repo._validate_package_name("my.app")  # Dot (not valid in Python package)
+            repo.project_init._validate_package_name("my.app")  # Dot (not valid in Python package)
 
     def test_validate_package_name_not_string_raises_error(self):
         """Test validation rejects non-string types."""
         repo = Repo()
 
         with pytest.raises(ValueError, match="must be a string"):
-            repo._validate_package_name(123)
+            repo.project_init._validate_package_name(123)
 
         with pytest.raises(ValueError, match="must be a string"):
-            repo._validate_package_name(['my_app'])
+            repo.project_init._validate_package_name(['my_app'])
 
     def test_validate_package_name_reserved_keywords_warning(self):
         """Test validation warns about Python reserved keywords."""
@@ -110,10 +110,10 @@ class TestPackageNameValidation:
 
         # Should raise warning or error for reserved keywords
         with pytest.raises(ValueError, match="reserved keyword"):
-            repo._validate_package_name("import")
+            repo.project_init._validate_package_name("import")
 
         with pytest.raises(ValueError, match="reserved keyword"):
-            repo._validate_package_name("class")
+            repo.project_init._validate_package_name("class")
 
 
 class TestProjectDirectoryCreation:
@@ -140,7 +140,7 @@ class TestProjectDirectoryCreation:
         repo._Repo__checked = False
         repo._Repo__base_dir = None
 
-        repo._create_project_directory("my_blog")
+        repo.project_init._create_project_directory("my_blog")
 
         # Should create directory
         expected_path = "/current/path/my_blog"
@@ -162,7 +162,7 @@ class TestProjectDirectoryCreation:
         repo._Repo__base_dir = None
 
         with pytest.raises(FileExistsError, match="already exists"):
-            repo._create_project_directory("existing_project")
+            repo.project_init._create_project_directory("existing_project")
 
     @patch('os.makedirs')
     @patch('os.path.exists')
@@ -179,4 +179,4 @@ class TestProjectDirectoryCreation:
         repo._Repo__base_dir = None
 
         with pytest.raises(PermissionError):
-            repo._create_project_directory("my_blog")
+            repo.project_init._create_project_directory("my_blog")

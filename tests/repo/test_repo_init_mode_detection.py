@@ -40,7 +40,7 @@ class TestDevelopmentModeDetection:
         repo._Repo__checked = False
 
         # Should return True (full development mode)
-        result = repo._detect_development_mode("my_blog")
+        result = repo.project_init._detect_development_mode("my_blog")
 
         assert result is True
 
@@ -63,7 +63,7 @@ class TestDevelopmentModeDetection:
         repo._Repo__checked = False
 
         # Should return False (sync-only mode)
-        result = repo._detect_development_mode("legacy_db")
+        result = repo.project_init._detect_development_mode("legacy_db")
 
         assert result is False
 
@@ -84,7 +84,7 @@ class TestDevelopmentModeDetection:
         repo._Repo__checked = False
 
         # Call detection
-        repo._detect_development_mode("my_blog")
+        repo.project_init._detect_development_mode("my_blog")
 
         # Model should only be created once (efficiency)
         mock_model.assert_called_once_with("my_blog")
@@ -103,13 +103,13 @@ class TestDevelopmentModeDetection:
         mock_model.return_value = mock_model_with_metadata
         repo1 = Repo.__new__(Repo)
         repo1._Repo__checked = False
-        result1 = repo1._detect_development_mode("dev_db")
+        result1 = repo1.project_init._detect_development_mode("dev_db")
 
         # Second call: database without metadata
         mock_model.return_value = mock_model_without_metadata
         repo2 = Repo.__new__(Repo)
         repo2._Repo__checked = False
-        result2 = repo2._detect_development_mode("legacy_db")
+        result2 = repo2.project_init._detect_development_mode("legacy_db")
 
         # Results should differ based on metadata presence
         assert result1 is True   # dev_db has metadata
@@ -125,7 +125,7 @@ class TestDevelopmentModeDetection:
         repo = Repo.__new__(Repo)
         repo._Repo__checked = False
 
-        repo._detect_development_mode("test_db")
+        repo.project_init._detect_development_mode("test_db")
 
         # Must check for the exact metadata table
         mock_model_instance.has_relation.assert_called_with('half_orm_meta.hop_release')
@@ -143,7 +143,7 @@ class TestDevelopmentModeDetection:
         repo.database.model = existing_model
 
         # Detection should reuse existing model, not create new one
-        result = repo._detect_development_mode("my_blog")
+        result = repo.project_init._detect_development_mode("my_blog")
 
         assert result is True
 
@@ -169,4 +169,4 @@ class TestDevelopmentModeDetection:
 
             # Should propagate Model creation exceptions
             with pytest.raises(Exception, match="Database connection error"):
-                repo._detect_development_mode("test_db")
+                repo.project_init._detect_development_mode("test_db")
