@@ -109,6 +109,7 @@ nav:
   # One page per note of half_orm_dev/migrations/hop/, newest first: `migrate`
   # links to them.
   - Breaking changes:
+    - 2.2.0-a3: breaking-changes/2.2.0-a3.md
     - 2.2.0-a2: breaking-changes/2.2.0-a2.md
     - 2.2.0-a1: breaking-changes/2.2.0-a1.md
     - 2.1.0-a2: breaking-changes/2.1.0-a2.md
