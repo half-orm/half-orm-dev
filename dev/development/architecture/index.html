@@ -1416,7 +1416,9 @@ origin, and:</p>
   the patch branch renamed <code>ho-staged/&lt;id&gt;</code> in one atomic push
   (<code>_publish_merge()</code>).</li>
 <li><strong><code>detach_patch()</code> / <code>attach_patch()</code></strong>: move between a release and
-  <code>Patches/detached/</code>, renaming <code>ho-patch/&lt;id&gt;</code> ↔ <code>ho-detached/&lt;id&gt;</code>.</li>
+  <code>Patches/detached/</code>, renaming <code>ho-patch/&lt;id&gt;</code> ↔ <code>ho-detached/&lt;id&gt;</code>, in
+  one atomic push (<code>_detach_patch_atomically()</code>,
+  <code>_attach_patch_atomically()</code>).</li>
 </ul>
 <h2 id="releasemanager">ReleaseManager<a class="headerlink" href="#releasemanager" title="Permanent link">¶</a></h2>
 <ul>

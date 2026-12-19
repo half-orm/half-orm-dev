@@ -1154,7 +1154,8 @@ again.</p>
 </code></pre></div>
 <p>The patch leaves the release, its directory moves to
 <code>Patches/detached/9-later/</code>, and its branch
-<code>ho-patch/9-later</code> is renamed <code>ho-detached/9-later</code>.</p>
+<code>ho-patch/9-later</code> is renamed <code>ho-detached/9-later</code>, with the commits you had
+not pushed yet. All of it is published in one push, or nothing is.</p>
 <p>The <code>ho-detached/*</code> branch is frozen: it no longer receives
 commits, and the commit hook refuses commits on it. To also block
 force-pushes, protect <code>ho-detached/*</code> on your Git forge.</p>

@@ -1444,9 +1444,9 @@ fast-forward, before half-orm-dev 2.1, is found from its first commit.)</p>
   not have yet). It stops only on what needs you: a shared branch with
   commits that are not on the origin, a branch that has diverged, or an
   origin it cannot reach.</li>
-<li><strong>All or nothing</strong> (<code>patch create</code>, <code>patch merge</code>, <code>release create</code>,
-  <code>release hotfix</code> and <code>release attach-patch</code>, the other commands to
-  follow): the command builds its commits without touching your working
+<li><strong>All or nothing</strong> (<code>patch create</code>, <code>patch merge</code>, <code>patch detach</code>,
+  <code>patch unstage</code>, <code>release create</code>, <code>release hotfix</code> and
+  <code>release attach-patch</code>, the other commands to follow): the command builds its commits without touching your working
   tree, then publishes them in one atomic push, each branch checked against
   the state the command started from. If someone pushed on one of them in
   between, nothing is published, and the command says so: run it again.
