@@ -128,7 +128,9 @@ origin, and:
   the patch branch renamed `ho-staged/<id>` in one atomic push
   (`_publish_merge()`).
 - **`detach_patch()` / `attach_patch()`**: move between a release and
-  `Patches/detached/`, renaming `ho-patch/<id>` ↔ `ho-detached/<id>`.
+  `Patches/detached/`, renaming `ho-patch/<id>` ↔ `ho-detached/<id>`, in
+  one atomic push (`_detach_patch_atomically()`,
+  `_attach_patch_atomically()`).
 
 ## ReleaseManager
 

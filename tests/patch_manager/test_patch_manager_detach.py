@@ -63,6 +63,7 @@ def patch_manager_for_detach(tmp_path):
     repo = Mock(spec=Repo)
     repo.base_dir = str(base_dir)
     repo.releases_dir = str(releases_dir)
+    repo.state_is_shared = False  # the detach before 2.1; since 2.1 (#94): e2e
 
     # Mock HGit
     repo.hgit = Mock()

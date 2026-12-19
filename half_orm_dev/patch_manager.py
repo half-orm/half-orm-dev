@@ -1842,19 +1842,7 @@ class PatchManager:
         # replaced, unless it holds commits the patch branch does not have.
         staged_branch = f"{STAGED_BRANCH_PREFIX}{patch_id}"
         if self._repo.state_is_shared:
-            tx = self._repo.transaction()
-            leftover = tx.remote_sha(staged_branch)
-            if leftover and not tx.is_ancestor(leftover, tx.local_sha(patch_branch)):
-                raise PatchManagerError(
-                    f"Cannot merge {patch_branch}: it is renamed {staged_branch} once "
-                    f"merged, and origin/{staged_branch} already exists, with commits "
-                    f"that {patch_branch} does not have.\n"
-                    f"Look at them:\n"
-                    f"  git log {patch_branch}..origin/{staged_branch}\n"
-                    f"Bring those you need into {patch_branch}, delete {staged_branch}, "
-                    f"then merge again:\n"
-                    f"  git push origin --delete {staged_branch}"
-                )
+            self._ensure_name_is_free(self._repo.transaction(), patch_branch, staged_branch, "merge")
 
         # 3. Validate patch before merge (apply + tests)
         self._validate_patch_before_merge(patch_id, version, release_branch, patch_branch)
@@ -1940,6 +1928,33 @@ class PatchManager:
             'merged_into': release_branch,
             'staged_branch': staged_branch,
         }
+
+    @staticmethod
+    def _ensure_name_is_free(tx, branch: str, new_name: str, command: str) -> None:
+        """
+        Before `command` renames branch to new_name (#94): a new_name left
+        on the origin by an earlier run is replaced, unless it holds commits
+        that branch does not have.
+
+        Raises:
+            PatchManagerError: new_name holds commits of its own.
+        """
+        leftover = tx.remote_sha(new_name)
+        if not leftover:
+            return
+        tip = tx.local_sha(branch) or tx.remote_sha(branch)
+        if tip and tx.is_ancestor(leftover, tip):
+            return
+        raise PatchManagerError(
+            f"Cannot {command} {branch}: the command renames it {new_name}, and "
+            f"origin/{new_name} already exists, with commits that {branch} does "
+            f"not have.\n"
+            f"Look at them:\n"
+            f"  git log {branch}..origin/{new_name}\n"
+            f"Bring those you need into {branch}, delete {new_name}, "
+            f"then {command} again:\n"
+            f"  git push origin --delete {new_name}"
+        )
 
     def _abort_merge_in_progress(self) -> None:
         """
@@ -3001,8 +3016,11 @@ class PatchManager:
                 [self._relative(self.get_patch_directory_path(patch_id, "candidate")),
                  self._relative(detached_path)])
 
-        # 3. Remove from TOML
         release_file = ReleaseFile(version, self._releases_dir)
+        if self._repo.state_is_shared:
+            return self._detach_patch_atomically(patch_id, version, release_file)
+
+        # 3. Remove from TOML
         release_file.remove_patch(patch_id)
         self._repo.hgit.add(str(release_file.file_path))
 
@@ -3045,6 +3063,87 @@ class PatchManager:
             'version': version,
             'detached_path': str(new_path),
             'branch': detached_branch,
+        }
+
+    def _detach_patch_atomically(self, patch_id: str, version: str,
+                                 release_file: ReleaseFile) -> dict:
+        """Detach a candidate patch in one atomic push (2.1, #94).
+
+        Built off the working tree, published together or not at all:
+        - ho-state: the patch out of its release;
+        - the patch's branch, with its commits not pushed yet: its directory
+          moved to Patches/detached/<id>, renamed ho-detached/<id>;
+        - ho-prod and the release branches: a copy of that directory, by
+          which every branch knows the patch is detached. Always the one of
+          the patch's branch, which has the patch's work, wherever the
+          command is run from.
+
+        Refused (someone pushed meanwhile): .hop/ is brought back to
+        origin/ho-state; nothing was published, nothing changed locally.
+        """
+        from half_orm_dev.git_transaction import GitTransactionError, LocalUpdateError
+        hgit = self._repo.hgit
+        patch_branch = f"{PATCH_BRANCH_PREFIX}{patch_id}"
+        detached_branch = f"{DETACHED_BRANCH_PREFIX}{patch_id}"
+        root = f"Patches/{patch_id}"
+        detached = f"Patches/{DETACHED_DIR}/{patch_id}"
+        message = f"[HOP] detach patch #{patch_id} from release %{version}"
+
+        tx = self._repo.transaction()
+        tip = tx.local_sha(patch_branch) or tx.remote_sha(patch_branch)
+        if tip:
+            self._ensure_name_is_free(tx, patch_branch, detached_branch, "detach")
+            if tx.entries(tip, root) and tx.entries(tip, detached):
+                raise self._two_copies_error(patch_id, [root, detached])
+        # A patch without a branch: what its release knows of it.
+        files = {}
+        for commit in (tip, tx.local_sha(f"ho-release/{version}")):
+            files = files or (tx.entries(commit, root) if commit else {})
+
+        def moved(commit):
+            "commit, with the directory of the patch at Patches/detached/<id> only."
+            changes = {path: None for where in (root, detached)
+                       for path in tx.entries(commit, where)}
+            changes.update({detached + path[len(root):]: entry
+                            for path, entry in files.items()})
+            return tx.commit(commit, message, changes) if changes else None
+
+        current = hgit.branch
+        targets, _ = self._repo.hop_sync_targets(patch_branch)
+        release_file.remove_patch(patch_id)
+        try:
+            for branch in targets:
+                new = moved(tx.remote_sha(branch))
+                if new:
+                    tx.update(branch, new)
+            if tip:
+                tx.update(detached_branch, moved(tip) or tip)
+                if tx.remote_sha(patch_branch):
+                    tx.delete(patch_branch)
+            self._repo.hop_state.add_to(tx, f"patch detach {patch_id} from {version}")
+            tx.publish(end_on=detached_branch if current == patch_branch else current)
+            if tip and hgit.branch_exists(patch_branch):
+                # Gone from the origin already: only the local one was left.
+                hgit.delete_branch(patch_branch, force=True)
+        except LocalUpdateError as e:
+            # Detached on the origin: nothing to roll back. .hop/ follows
+            # what this clone knows of the origin, so that nothing is published again.
+            self._repo.hop_state.refresh()
+            click.echo(f"⚠️  Warning: {e}")
+        except GitTransactionError as e:
+            self._repo.hop_state.refresh()
+            raise PatchManagerError(
+                f"Patch {patch_id} not detached (nothing was published): {e}") from e
+
+        # `release promote prod` detaches the candidates first: if it fails
+        # afterwards, its rollback must not undo what is published here.
+        hgit.update_snapshot()
+        self._update_patch_status_cache(patch_id, "detached")
+        return {
+            'patch_id': patch_id,
+            'version': version,
+            'detached_path': str(self._schema_patches_dir / DETACHED_DIR / patch_id),
+            'branch': detached_branch if tip else None,
         }
 
     def unstage_plan(self, patch_id: str) -> Tuple[str, List[str]]:

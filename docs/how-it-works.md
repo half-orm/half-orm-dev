@@ -133,9 +133,9 @@ All developers share the origin repository recorded in `.hop/config`
   not have yet). It stops only on what needs you: a shared branch with
   commits that are not on the origin, a branch that has diverged, or an
   origin it cannot reach.
-- **All or nothing** (`patch create`, `patch merge`, `release create`,
-  `release hotfix` and `release attach-patch`, the other commands to
-  follow): the command builds its commits without touching your working
+- **All or nothing** (`patch create`, `patch merge`, `patch detach`,
+  `patch unstage`, `release create`, `release hotfix` and
+  `release attach-patch`, the other commands to follow): the command builds its commits without touching your working
   tree, then publishes them in one atomic push, each branch checked against
   the state the command started from. If someone pushed on one of them in
   between, nothing is published, and the command says so: run it again.
