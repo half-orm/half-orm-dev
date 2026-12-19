@@ -1319,7 +1319,7 @@ described in <a href="../../concepts/">Concepts</a>; this page says where it is 
 <a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>├── modules.py            # code generation (package, base classes, tests)
 <a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>├── file_executor.py      # runs .sql, .psql and .py files (patches, bootstrap)
 <a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>├── venv_setup.py         # the project's .venv
-<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>├── decorators.py         # with_dynamic_branch_lock (locks and sync recovery)
+<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>├── decorators.py         # with_dynamic_branch_lock
 <a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>├── migration_manager.py  # repository migrations between half-orm-dev versions
 <a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>├── migrations/           # the migrations themselves, and breaking-change notes
 <a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>└── templates/            # generated files: modules, tests, hooks, pyproject...
@@ -1357,14 +1357,14 @@ tree and gives access to <code>config</code>, <code>database</code>, <code>hgit<
   on <code>ho-state</code> (<code>HopState.publish()</code>, or <code>add_to()</code> in the command's own
   transaction). <code>HGit.add()</code> leaves the paths of <code>.hop/</code> to it; the code
   branches ignore <code>/.hop/</code>.</li>
-<li><strong>Sync of the other files</strong>: <code>commit_and_sync_to_active_branches()</code> still
-  copies given files, such as <code>Patches/detached/&lt;id&gt;</code>, to <code>ho-prod</code> and the
-  release branches, never to a patch branch (<a class="magiclink magiclink-github magiclink-issue" href="https://github.com/half-orm/half-orm-dev/issues/93" title="GitHub Issue: half-orm/half-orm-dev #93">#93</a>). <code>patch merge</code> copies
-  nothing: <code>patch apply</code> reads the merged patches of its release context on
-  their release branch (<code>_staged_from_release_branches()</code>). A file <code>.git/hop-sync-lock</code> marks a sync in progress;
-  if it survives a crash, every command stops until <code>half_orm dev recover</code>.
-  Before 2.1, <code>.hop/</code> itself was copied this way.</li>
-<li><strong>Atomic writes</strong> (<a class="magiclink magiclink-github magiclink-issue" href="https://github.com/half-orm/half-orm-dev/issues/84" title="GitHub Issue: half-orm/half-orm-dev #84">#84</a>, step by step): <code>transaction()</code> returns a
+<li><strong>Files every shared branch has</strong>: a migration changes some
+  (<code>pyproject.toml</code>...). <code>commit_and_sync_to_active_branches()</code> commits them
+  on <code>ho-prod</code> and the release branches, never on a patch branch (<a class="magiclink magiclink-github magiclink-issue" href="https://github.com/half-orm/half-orm-dev/issues/93" title="GitHub Issue: half-orm/half-orm-dev #93">#93</a>), and
+  publishes them with <code>ho-state</code> in one atomic push
+  (<code>_commit_and_publish()</code>). <code>patch merge</code> copies nothing: <code>patch apply</code>
+  reads the merged patches of its release context on their release branch
+  (<code>_staged_from_release_branches()</code>).</li>
+<li><strong>Atomic writes</strong> (<a class="magiclink magiclink-github magiclink-issue" href="https://github.com/half-orm/half-orm-dev/issues/84" title="GitHub Issue: half-orm/half-orm-dev #84">#84</a>): <code>transaction()</code> returns a
   <code>GitTransaction</code> (<code>git_transaction.py</code>), which builds commits off the
   working tree (temporary index, <code>commit-tree</code>), collects the ref updates
   with the value each must have on the origin, publishes them in one
